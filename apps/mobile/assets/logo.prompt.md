@@ -1,3 +1,5 @@
+**Status:** a refazer (item 6.4 da fase 2). O prompt abaixo usou como entrada uma imagem de referência com marca d'água e assinatura de terceiro (linha "Input images").
+
 # Provenance
 
 - **Source:** Google Flow project `Castle Royale` inspected on 2026-09-09; new Flow generation was unavailable because the account showed `0 credits`.

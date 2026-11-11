@@ -50,3 +50,9 @@ Fixed during Phase 00 — do not reintroduce:
   upstream failed. Emit a metric; do not let it heal invisibly.
 - **Skia has no free accessibility.** The map is a canvas, so hit-testing and
   screen-reader support are built explicitly (Phases 06 and 41).
+- **Licence mismatch, undecided.** `LICENSE` is proprietary ("All rights
+  reserved"), the root `package.json` says `UNLICENSED`, and
+  `apps/api/composer.json:12` declares `MIT`. Recorded on 2026-11-11 without a
+  decision; which one is right is the owner's call.
+- **Castle key art and logo must be redone** (portfolio phase 2, item 6.4). See
+  `docs/visuals/ASSET_CATALOG.md` § "A refazer".
