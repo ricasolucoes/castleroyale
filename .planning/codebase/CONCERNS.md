@@ -27,6 +27,7 @@ suite — use `make test-postgres` or the CI run.
 | DEBT-005 | `npm audit` reports moderate advisories in the Expo dependency tree | Transitive, no known exploit path in a mobile bundle | 37 |
 | DEBT-006 | No Filament resources exist beyond the default dashboard | Back office is empty | 34 |
 | DEBT-007 | Game data packages are scaffolded but hold no datasets or validator | Balance cannot be imported | 09 (first dataset), validator in 10 |
+| DEBT-008 | `apps/mobile/src/features/auth/firebaseAuth.ts:45-51` (`getGoogleFirebaseIdentityToken`) returns the typed e-mail, or a fixed address, instead of a Google/Firebase ID token | The API now rejects it unless `APP_ENV` is `local`/`testing` and `AUTH_SOCIAL_UNVERIFIED_FALLBACK=true`, so the app's social login does not work against a production API | 03 (Identity) |
 
 ## Traps that have already cost time
 
