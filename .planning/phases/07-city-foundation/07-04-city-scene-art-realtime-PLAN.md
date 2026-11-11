@@ -570,7 +570,7 @@ cd apps/api && ./vendor/bin/pint --test
 Also confirm no secret entered the tree before committing:
 
 ```bash
-git diff --cached | grep -nE 'AQ\.Ab8RN6|sk-proj-|REVERB_APP_SECRET=' || echo "clean"
+git diff --cached | grep -nE 'GEMINI_API_KEY=|OPENAI_API_KEY=|REVERB_APP_SECRET=' || echo "clean"
 ```
 
 ## Success Criteria
