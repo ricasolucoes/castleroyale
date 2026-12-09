@@ -11,6 +11,17 @@ title = "castleroyale"
 [extend]
 useDefault = true
 
+# Falsos positivos conferidos à mão em 2026-12-09 (regra generic-api-key):
+# - graphify-out/ saiu do git nessa data, mas segue no histórico, e os hashes de
+#   graphify-out/cache/stat-index.json parecem chave;
+# - o valor do cabeçalho Idempotency-Key nos testes é um identificador de
+#   requisição, não um segredo (o gitleaks 8.30 acusa; o 8.21 da CI não).
+[allowlist]
+description = "Falsos positivos conferidos: saída do graphify e Idempotency-Key"
+paths = ['''^graphify-out/''']
+regexTarget = "line"
+regexes = ['''Idempotency-Key''']
+
 # Host RDS e senha literal entre aspas no mesmo trecho, em qualquer ordem
 # (pymysql.connect(host='...', password='...'), arrays PHP, objetos JS, YAML).
 [[rules]]

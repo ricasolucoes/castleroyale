@@ -45,6 +45,9 @@ apps/mobile/expo-env.d.ts
 coverage/
 *.tsbuildinfo
 .eslintcache
+# Saída do graphify: gerada localmente. O cache stat-index.json disparava a
+# regra generic-api-key do gitleaks na CI.
+graphify-out/
 
 # --- Infrastructure ----------------------------------------------------------
 infrastructure/terraform/.terraform/
