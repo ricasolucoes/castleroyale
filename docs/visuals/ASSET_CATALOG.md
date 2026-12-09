@@ -83,3 +83,21 @@ na tela militar, e os 54 renders de `apps/mobile/assets/buildings/` no detalhe
 dos prédios da cidade. Os quatro arquivos de mundo aparecem na galeria
 cartográfica como referência visual, enquanto o mapa em runtime permanece
 baseado nos tiles e marcadores autoritativos do servidor.
+
+## A refazer (item 6.4 da fase 2)
+
+Arte de terceiro saiu do repositório em 2026-11-11: `assets/castle-royale.webp`
+(render com assinatura do autor), a cópia `apps/api/public/images/castle-royale-vertical.webp`
+e `assets/mecanicawebp` (captura da tela do Blender de outra pessoa). Continuam no
+histórico do git até a reescrita (item 2.3).
+
+A key art do castelo precisa ser gerada de novo, sem referência de terceiro.
+Arquivos e onde aparecem:
+
+| Arquivo | Origem | Uso |
+|---------|--------|-----|
+| `assets/castelo_principal.jpg` | original | nenhum uso direto |
+| `apps/mobile/assets/game/castle-hero.jpg` | cópia idêntica | `LoginScreen.tsx:145`, `IntroCinematicScreen.tsx:36` |
+| `apps/api/public/images/hero-castle.jpg` | cópia idêntica | nenhum uso direto |
+| `apps/api/public/images/hero-castle.webp` | conversão, 1024×1024 | `home.blade.php:46,101`, `og:image`, `twitter:image` e JSON-LD em `layouts/institutional.blade.php:19,26,47`, `resources/css/app.css:291`, `lang/*/institutional.php:98` |
+| `apps/mobile/assets/logo.png` | gerado com referência que tinha marca d'água e assinatura (`logo.prompt.md`) | `LoginScreen.tsx:155` |

@@ -1,3 +1,5 @@
+**Status:** a refazer (item 6.4 da fase 2). Key art usada no login do app, no site institucional e no `og:image`; a auditoria de 2026-11-11 a aponta como derivada de referência com assinatura de terceiro, o que este registro não confirma nem descarta.
+
 # Provenance
 
 - **Asset:** `castle-hero.jpg`
