@@ -132,6 +132,10 @@ return [
         'refresh_token_ttl_days' => (int) env('AUTH_REFRESH_TOKEN_TTL_DAYS', 30),
         'max_device_sessions' => (int) env('AUTH_MAX_DEVICE_SESSIONS', 5),
         'rate_limit_per_minute' => (int) env('RATE_LIMIT_AUTH_PER_MINUTE', 10),
+        // Login social sem verificar a assinatura do token (o app de
+        // desenvolvimento manda tokens falsos). Só tem efeito com APP_ENV local
+        // ou testing; em qualquer outro ambiente é ignorado.
+        'social_unverified_fallback' => (bool) env('AUTH_SOCIAL_UNVERIFIED_FALLBACK', false),
     ],
 
     /*
