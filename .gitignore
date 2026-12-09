@@ -22,6 +22,8 @@ apps/api/public/storage
 apps/api/public/hot
 apps/api/database/*.sqlite
 apps/api/database/*.sqlite-journal
+# SQLite local criado sem extensão na raiz da API (tinha dados de usuário)
+apps/api/castleroyale
 apps/api/.phpunit.result.cache
 apps/api/.phpstan.cache/
 

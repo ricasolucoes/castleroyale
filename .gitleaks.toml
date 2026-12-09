@@ -1,0 +1,35 @@
+# Configuração do gitleaks lida pela etapa "Scan for committed secrets" da CI
+# (gitleaks detect --source=/repo encontra este arquivo na raiz).
+#
+# Mantém as regras padrão e acrescenta as de host Amazon RDS com senha. Nos
+# scripts de consulta com host, usuário e senha de MySQL versionados de
+# 2026-08-31 a 2026-11-11, só a regra genérica (por entropia) pegou a senha;
+# uma senha de baixa entropia passaria.
+
+title = "castleroyale"
+
+[extend]
+useDefault = true
+
+# Host RDS e senha literal entre aspas no mesmo trecho, em qualquer ordem
+# (pymysql.connect(host='...', password='...'), arrays PHP, objetos JS, YAML).
+[[rules]]
+id = "rds-host-with-password"
+description = "Host Amazon RDS acompanhado de senha literal"
+regex = '''(?is)(?:\.rds\.amazonaws\.com.{0,400}?pass(?:word|wd)?['"]?\s*(?:=>|[:=])\s*['"]([^'"\s]{4,})['"]|pass(?:word|wd)?['"]?\s*(?:=>|[:=])\s*['"]([^'"\s]{4,})['"].{0,400}?\.rds\.amazonaws\.com)'''
+keywords = ["rds.amazonaws.com"]
+
+# Mesmo caso em arquivo de ambiente sem aspas (DB_HOST=...rds... e DB_PASSWORD=...).
+[[rules]]
+id = "rds-host-with-password-env"
+description = "Host Amazon RDS e senha em arquivo de ambiente"
+regex = '''(?im)(?:\.rds\.amazonaws\.com[\s\S]{0,400}?^[A-Z0-9_]*PASS(?:WORD|WD)?[A-Z0-9_]*\s*=\s*([^\s'"$]{4,})\s*$|^[A-Z0-9_]*PASS(?:WORD|WD)?[A-Z0-9_]*\s*=\s*([^\s'"$]{4,})\s*$[\s\S]{0,400}?\.rds\.amazonaws\.com)'''
+keywords = ["rds.amazonaws.com"]
+
+# Senha embutida em URI de conexão: esquema, usuário e senha antes do @ e host RDS.
+[[rules]]
+id = "rds-uri-with-password"
+description = "URI de conexão com senha para host Amazon RDS"
+regex = '''(?i)[a-z][a-z0-9+.-]*://[^\s:/@'"]+:([^\s/@'"]{4,})@[a-z0-9.-]+\.rds\.amazonaws\.com'''
+secretGroup = 1
+keywords = ["rds.amazonaws.com"]

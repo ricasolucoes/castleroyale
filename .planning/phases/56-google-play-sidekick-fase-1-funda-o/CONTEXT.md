@@ -19,4 +19,4 @@ Instrumentar o sistema com eventos analíticos essenciais (`gamification_viewed`
 
 
 ## Referência de Gamificação
-As missões diárias, semanais e mensais do MissionRuleEngine são definidas para este jogo.
+As missões diárias, semanais e mensais do MissionRuleEngine são definidas para este jogo. O documento de referência que vinha de outro produto foi retirado do repositório.

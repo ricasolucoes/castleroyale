@@ -1,7 +1,7 @@
 # Guia Mestre de Prompts para Google Flow (Veo) — Castle Royale
 
 > Este documento estabelece o catálogo exaustivo de prompts para geração de vídeos cinemáticos, aberturas narrativas e ambientação no **Google Flow** (Google Labs / Veo) utilizando a conta oficial:
-> **Conta Google**: `goncalvesgraziely130@gmail.com`
+> **Conta Google**: a conta do projeto, definida fora do repositório
 >
 > Todos os clipes gerados devem ser exportados em formato **MP4 (H.264)** ou **WebM**, resolução mínima **1080p (24fps)**, e depositados no diretório do aplicativo mobile:
 > `apps/mobile/assets/videos/`
@@ -70,7 +70,7 @@ Para garantir identidade coesa entre todas as gerações no Google Flow:
 
 ## 3. Instruções de Operação no Google Flow
 
-1. Acesse o **Google Flow** conectado com a conta `goncalvesgraziely130@gmail.com`.
+1. Acesse o **Google Flow** conectado com a conta do projeto.
 2. Para cada um dos 4 clipes acima:
    - Cole o prompt em inglês na caixa de geração do Veo.
    - Configure a resolução para **1080p** ou **4K**, taxa de **24fps**.
