@@ -172,6 +172,7 @@ final class OidcIdentityVerifier implements SocialIdentityVerifier
         return "\x03".$this->asn1Length(strlen($value) + 1)."\x00".$value;
     }
 
+    /** @param int<0, max> $length */
     private function asn1Length(int $length): string
     {
         if ($length < 128) {
@@ -180,7 +181,9 @@ final class OidcIdentityVerifier implements SocialIdentityVerifier
 
         $encoded = ltrim(pack('N', $length), "\x00");
 
-        return chr(128 + strlen($encoded)).$encoded;
+        // Forma longa do DER: 0x80 mais a quantidade de bytes que vêm a seguir
+        // (1 a 4, porque pack('N') gera 4 bytes).
+        return pack('C', 128 + strlen($encoded)).$encoded;
     }
 
     private function invalidToken(): GameException
