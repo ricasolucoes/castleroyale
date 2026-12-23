@@ -46,21 +46,66 @@ describe('WorldTileDetailSheet', () => {
   };
 
   it('renders server terrain and coordinate values when ready', () => {
-    const { getByText } = render(
+    const { getByText, queryByText } = render(
       <WorldTileDetailSheet
         tile={mockTile}
         status="ready"
         open={true}
+        distance={3}
         onClose={jest.fn()}
         onRetry={jest.fn()}
         onReset={jest.fn()}
       />,
     );
 
-    expect(getByText('world.selected_tile')).toBeTruthy();
+    expect(getByText('world.terrain_name_forest')).toBeTruthy();
     expect(getByText('world.coordinates {"x":10,"y":20}')).toBeTruthy();
-    expect(getByText('world.terrain {"terrain":"forest"}')).toBeTruthy();
-    expect(getByText('world.region {"region":"region-456"}')).toBeTruthy();
+    expect(getByText('world.terrain_desc_forest')).toBeTruthy();
+    expect(getByText('world.distance_from_city {"tiles":3}')).toBeTruthy();
+    // Neither the raw terrain value nor the region's id is for the player.
+    expect(queryByText(/region-456/)).toBeNull();
+    expect(queryByText('world.selected_tile')).toBeNull();
+  });
+
+  it('is titled by the city when there is one, and says whose it is', () => {
+    const props = {
+      tile: mockTile,
+      status: 'ready' as const,
+      open: true,
+      onClose: jest.fn(),
+      onRetry: jest.fn(),
+      onReset: jest.fn(),
+    };
+    const city = { id: 'c', name_key: 'city.starter_name', x: 10, y: 20, is_player_city: false };
+    const { getByRole, getByText, queryByText, rerender } = render(
+      <WorldTileDetailSheet {...props} city={city} distance={4} />,
+    );
+    expect(getByRole('header')).toHaveTextContent('city.starter_name');
+    expect(getByText('world.other_city')).toBeTruthy();
+
+    rerender(
+      <WorldTileDetailSheet {...props} city={{ ...city, is_player_city: true }} distance={0} />,
+    );
+    expect(getByText('world.your_city')).toBeTruthy();
+    expect(queryByText(/world\.distance_from_city/)).toBeNull();
+  });
+
+  it('closes from a labelled 44pt button', () => {
+    const onClose = jest.fn();
+    const { getByLabelText } = render(
+      <WorldTileDetailSheet
+        tile={mockTile}
+        status="ready"
+        open
+        onClose={onClose}
+        onRetry={jest.fn()}
+        onReset={jest.fn()}
+      />,
+    );
+    const button = getByLabelText('common.close');
+    expect(button).toHaveStyle({ width: 44, height: 44 });
+    fireEvent.press(button);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('mounts the sheet only while open, with its content in a measured container', () => {
@@ -78,7 +123,7 @@ describe('WorldTileDetailSheet', () => {
 
     rerender(<WorldTileDetailSheet {...props} open={true} />);
     const content = within(getByTestId('gorhom-bottom-sheet')).getByTestId('gorhom-scroll-view');
-    expect(within(content).getByText('world.selected_tile')).toBeTruthy();
+    expect(within(content).getByText('world.terrain_name_forest')).toBeTruthy();
   });
 
   it('renders error state and localized text without guessing terrain', () => {
@@ -95,7 +140,7 @@ describe('WorldTileDetailSheet', () => {
 
     expect(getByText('world.tile_error')).toBeTruthy();
     expect(getByText('common.retry')).toBeTruthy();
-    expect(queryByText('world.terrain')).toBeNull();
+    expect(queryByText(/world\.terrain_/)).toBeNull();
   });
 
   it('renders empty state and reset action', () => {
@@ -115,7 +160,7 @@ describe('WorldTileDetailSheet', () => {
     // In Button component, title uses inner Text component
     const resetButton = getByText('world.reset_to_city');
     expect(resetButton).toBeTruthy();
-    expect(queryByText('world.terrain')).toBeNull();
+    expect(queryByText(/world\.terrain_/)).toBeNull();
 
     fireEvent.press(resetButton);
     expect(onReset).toHaveBeenCalled();

@@ -1,12 +1,17 @@
 export type MapLod = 'far' | 'mid' | 'near';
 
-export const MID_LOD_ZOOM = 1.5;
-export const NEAR_LOD_ZOOM = 3;
+/** Tile edge on screen, in points, from which a terrain mark still reads as a shape. */
+export const MID_LOD_TILE = 28;
+export const NEAR_LOD_TILE = 132;
 
-export function lodForZoom(zoom: number): MapLod {
+/**
+ * Detail follows the size a tile really has on the screen. Zoom alone says
+ * nothing: zoom 1 is a 44pt tile on a phone and a 91pt one on a tablet.
+ */
+export function lodForTileSize(tileSizeOnScreen: number): MapLod {
   'worklet';
-  if (zoom >= NEAR_LOD_ZOOM) return 'near';
-  if (zoom >= MID_LOD_ZOOM) return 'mid';
+  if (tileSizeOnScreen >= NEAR_LOD_TILE) return 'near';
+  if (tileSizeOnScreen >= MID_LOD_TILE) return 'mid';
 
   return 'far';
 }

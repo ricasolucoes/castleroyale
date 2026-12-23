@@ -14,7 +14,7 @@ jest.mock('react-native-mmkv', () => ({
 
 import { cullTiles, expandBounds } from '../src/features/world/rendering/cull';
 import { groupTileBatches } from '../src/features/world/rendering/batches';
-import { lodForZoom } from '../src/features/world/rendering/lod';
+import { lodForTileSize } from '../src/features/world/rendering/lod';
 import { applyTileDelta } from '../src/features/world/rendering/delta';
 import {
   buildMapDrawCommands,
@@ -69,7 +69,7 @@ describe('world map camera and culling', () => {
     expect(source).not.toContain('<Path');
     expect(source).not.toMatch(/\.map\([^)]*\)\s*=>\s*\(?\s*</);
     expect(source.match(/<Picture/g)).toHaveLength(1);
-    expect(source).toContain('lodForZoom');
+    expect(source).toContain('lodForTileSize');
   });
 
   it('expands bounds by a whole-screen margin and culls outside tiles', () => {
@@ -85,9 +85,10 @@ describe('world map camera and culling', () => {
   });
 
   it('selects the documented LOD tiers and stable terrain batches', () => {
-    expect(lodForZoom(1)).toBe('far');
-    expect(lodForZoom(2)).toBe('mid');
-    expect(lodForZoom(3)).toBe('near');
+    expect(lodForTileSize(16)).toBe('far');
+    expect(lodForTileSize(44)).toBe('mid');
+    expect(lodForTileSize(44 * MIN_MAP_ZOOM)).toBe('mid');
+    expect(lodForTileSize(44 * 3)).toBe('near');
     expect(groupTileBatches([tiles[1]!, tiles[0]!, tiles[2]!]).map((batch) => batch.terrain)).toEqual([
       'forest',
       'hills',

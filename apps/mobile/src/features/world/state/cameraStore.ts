@@ -9,6 +9,8 @@ export type CameraState = {
   zoom: number;
   selectedX: number | null;
   selectedY: number | null;
+  /** Counts the requests to go back to the city, so the map can answer one from outside it. */
+  resetCount: number;
   setCamera: (centerX: number, centerY: number, zoom: number) => void;
   selectCoordinate: (x: number, y: number) => void;
   clearSelection: () => void;
@@ -26,8 +28,17 @@ export const useCameraStore = create<CameraState>((set) => ({
   zoom: 1,
   selectedX: null,
   selectedY: null,
+  resetCount: 0,
   setCamera: (centerX, centerY, zoom) => set({ centerX, centerY, zoom: clampZoom(zoom) }),
   selectCoordinate: (selectedX, selectedY) => set({ selectedX, selectedY }),
   clearSelection: () => set({ selectedX: null, selectedY: null }),
-  resetTo: (centerX, centerY) => set({ centerX, centerY, zoom: 1, selectedX: null, selectedY: null }),
+  resetTo: (centerX, centerY) =>
+    set((state) => ({
+      centerX,
+      centerY,
+      zoom: 1,
+      selectedX: null,
+      selectedY: null,
+      resetCount: state.resetCount + 1,
+    })),
 }));

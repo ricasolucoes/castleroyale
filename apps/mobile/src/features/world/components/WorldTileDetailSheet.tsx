@@ -1,10 +1,9 @@
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { WorldTile } from '@castleroyale/contracts';
 
-import { Badge } from '@/shared/components/Badge';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
-import { Card } from '@/shared/components/Card';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -16,6 +15,10 @@ export type WorldTileDetailSheetProps = {
   status: TileDetailStatus;
   open: boolean;
   city?: { id: string; name_key: string; x: number; y: number; is_player_city: boolean } | null;
+  /** Steps from the player's city, or null when the city's position is unknown. */
+  distance?: number | null;
+  /** Reports how much of the scene the content covers, so it can move out of the way. */
+  onHeightChange?: (height: number) => void;
   onClose: () => void;
   onRetry: () => void;
   onReset: () => void;
@@ -26,6 +29,8 @@ export function WorldTileDetailSheet({
   status,
   open,
   city = null,
+  distance = null,
+  onHeightChange,
   onClose,
   onRetry,
   onReset,
@@ -35,57 +40,84 @@ export function WorldTileDetailSheet({
 
   if (!open) return null;
 
+  const title = city
+    ? t(city.name_key)
+    : status === 'ready' && tile
+      ? t(`world.terrain_name_${tile.terrain}`)
+      : t('world.selected_tile');
+
   return (
-    <BottomSheet
-      accessibilityViewIsModal
-      enablePanDownToClose
-      onClose={onClose}
-    >
-      <View style={{ gap: theme.spacing.md, padding: theme.spacing.lg }}>
-        <Text accessibilityRole="header" variant="heading">
-          {t('world.selected_tile')}
-        </Text>
+    <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
+      <View
+        onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}
+        style={{
+          gap: theme.spacing.sm,
+          paddingHorizontal: theme.spacing.lg,
+          paddingBottom: theme.spacing.lg,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+          <Text accessibilityRole="header" variant="heading" style={{ flex: 1 }}>
+            {title}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close')}
+            onPress={onClose}
+            style={({ pressed }) => ({
+              width: theme.minTouchTarget,
+              height: theme.minTouchTarget,
+              alignItems: 'center',
+              justifyContent: 'center',
+              // The icon, not its touch area, lines up with the content's edge.
+              marginRight: -theme.spacing.sm,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <MaterialCommunityIcons
+              aria-hidden
+              name="close"
+              size={theme.spacing.xl}
+              color={theme.color.text.secondary}
+            />
+          </Pressable>
+        </View>
         {status === 'loading' && <Text>{t('world.tile_loading')}</Text>}
         {status === 'stale' && (
-          <Card>
+          <>
             <Text>{t('world.tile_stale')}</Text>
             <Button title={t('common.retry')} variant="secondary" onPress={onRetry} />
-          </Card>
+          </>
         )}
         {status === 'empty' && (
-          <Card>
+          <>
             <Text>{t('world.no_tiles')}</Text>
             <Button title={t('world.reset_to_city')} variant="secondary" onPress={onReset} />
-          </Card>
+          </>
         )}
         {status === 'error' && (
-          <Card>
-            <Text color={theme.color.danger}>{t('world.tile_error')}</Text>
+          <>
+            <Text>{t('world.tile_error')}</Text>
             <Button title={t('common.retry')} variant="secondary" onPress={onRetry} />
-          </Card>
+          </>
         )}
         {status === 'ready' && tile && (
-          <View style={{ gap: theme.spacing.sm }}>
+          <>
             {city && (
-              <View style={{ gap: theme.spacing.xs, marginBottom: theme.spacing.xs }}>
-                <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
-                  <Badge
-                    label={city.is_player_city ? t('world.your_city') : t('world.selected_city')}
-                    variant={city.is_player_city ? 'warning' : 'neutral'}
-                  />
-                </View>
-                <Text variant="heading">{t(city.name_key)}</Text>
-              </View>
+              <Text variant="label">
+                {t(city.is_player_city ? 'world.your_city' : 'world.other_city')}
+              </Text>
             )}
-            <Text variant="label">{t('world.coordinates', { x: tile.x, y: tile.y })}</Text>
-            <View style={{ flexDirection: 'row', gap: theme.spacing.sm }}>
-              <Badge label={t('world.terrain', { terrain: tile.terrain })} variant="neutral" />
-              <Badge label={t('world.region', { region: tile.region_id })} variant="neutral" />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
+              <Text variant="label">{t('world.coordinates', { x: tile.x, y: tile.y })}</Text>
+              {distance !== null && distance > 0 && (
+                <Text variant="label">{t('world.distance_from_city', { tiles: distance })}</Text>
+              )}
             </View>
-            <Text variant="caption" color={theme.color.text.secondary}>
+            <Text color={theme.color.text.secondary}>
               {t(`world.terrain_desc_${tile.terrain}`)}
             </Text>
-          </View>
+          </>
         )}
       </View>
     </BottomSheet>

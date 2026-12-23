@@ -1,35 +1,64 @@
-import { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import { Canvas, PaintStyle, Picture, Skia, type SkCanvas, type SkPath } from '@shopify/react-native-skia';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import {
+  Canvas,
+  Group,
+  PaintStyle,
+  Picture,
+  Skia,
+  StrokeCap,
+  type SkCanvas,
+  type SkPath,
+} from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
+import {
   runOnJS,
   useAnimatedReaction,
-  useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import type { WorldTile } from '@castleroyale/contracts';
 
+import {
+  clampCamera,
+  homeCamera,
+  mapOrigin,
+  panCamera,
+  revealTile,
+  tileAtPoint,
+  tileExtent,
+  tileSizeForFrame,
+  zoomCamera,
+  type MapCamera,
+  type MapFrame,
+  type MapView,
+} from '@/features/world/rendering/camera';
 import { type TileBounds } from '@/features/world/rendering/cull';
 import { buildMapDrawCommands, type MapMarker } from '@/features/world/rendering/commands';
-import { lodForZoom } from '@/features/world/rendering/lod';
+import { MARK_INK, mapInks } from '@/features/world/rendering/ink';
+import { lodForTileSize } from '@/features/world/rendering/lod';
 import { clampZoom, useCameraStore } from '@/features/world/state/cameraStore';
 import { selectionFeedback } from '@/shared/feedback/haptics';
-import { Text } from '@/shared/components/Text';
+import { Button } from '@/shared/components/Button';
 import { useTheme, type AppTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
-const AnimatedView = Animated.createAnimatedComponent(View);
-
 export type MapCanvasProps = {
+  /** Everything loaded. The map reaches as far as these do. */
   tiles: readonly WorldTile[];
+  /** The window that sets the scale at zoom 1: it fits across the shortest edge. */
   bounds: TileBounds;
   playerX: number;
   playerY: number;
   cities?: readonly MapMarker[];
-  /** Drawn as a reticle when it falls inside `bounds`. */
+  /** Drawn as a reticle when it falls inside the loaded map. */
   selectedX?: number | null;
   selectedY?: number | null;
+  /** Height of the sheet open over the map, so the selected tile is kept above it. */
+  coveredBottom?: number;
+  /** Extra controls, beside the one that returns to the city. */
+  actions?: ReactNode;
   onTilePress?: (x: number, y: number) => void;
 };
 
@@ -46,7 +75,12 @@ type Rect = { x: number; y: number; width: number; height: number };
  * Insets are fractions of the tile, never pixels: the tile size is derived
  * from the measured frame at runtime, so a pixel inset would drift.
  */
-function addTerrainMark(path: SkPath, terrain: WorldTile['terrain'], rect: Rect): void {
+function addTerrainMark(
+  path: SkPath,
+  terrain: WorldTile['terrain'],
+  rect: Rect,
+  runsDown: boolean,
+): void {
   const { x, y, width: w, height: h } = rect;
 
   switch (terrain) {
@@ -140,21 +174,17 @@ function addTerrainMark(path: SkPath, terrain: WorldTile['terrain'], rect: Rect)
       path.quadTo(x + w * 0.7, y + h * 0.72, x + w * 0.84, y + h * 0.54);
       return;
 
-    // Road: Defined cobblestone highway with stone borders.
+    // Road: a pair of wheel ruts, along the way it runs.
     case 'road':
-      // Left border of roadway
-      path.moveTo(x, y + h * 0.36);
-      path.lineTo(x + w, y + h * 0.36);
-      // Right border of roadway
-      path.moveTo(x, y + h * 0.64);
-      path.lineTo(x + w, y + h * 0.64);
-      // Cobblestone paving segments
-      path.moveTo(x + w * 0.22, y + h * 0.36);
-      path.lineTo(x + w * 0.22, y + h * 0.64);
-      path.moveTo(x + w * 0.48, y + h * 0.36);
-      path.lineTo(x + w * 0.48, y + h * 0.64);
-      path.moveTo(x + w * 0.74, y + h * 0.36);
-      path.lineTo(x + w * 0.74, y + h * 0.64);
+      for (const rut of [0.34, 0.66]) {
+        if (runsDown) {
+          path.moveTo(x + w * rut, y);
+          path.lineTo(x + w * rut, y + h);
+        } else {
+          path.moveTo(x, y + h * rut);
+          path.lineTo(x + w, y + h * rut);
+        }
+      }
       return;
 
     default:
@@ -162,16 +192,20 @@ function addTerrainMark(path: SkPath, terrain: WorldTile['terrain'], rect: Rect)
   }
 }
 
+/** Names the cell `down` rows below a tile's own, to look its neighbour up. */
+function cellKey(rect: Rect, down: number): string {
+  return `${Math.round(rect.x / rect.width)}:${Math.round(rect.y / rect.height) + down}`;
+}
+
 /** Draw a medieval citadel/castle for city markers. */
 function addCastleFigure(path: SkPath, marker: 'player' | 'city', rect: Rect): void {
   const { x, y, width: w, height: h } = rect;
   const cx = x + w * 0.5;
-  const cy = y + h * 0.5;
-  const cw = w * 0.56;
-  const ch = h * 0.56;
+  const cw = w * (marker === 'player' ? 0.82 : 0.68);
+  const ch = h * (marker === 'player' ? 0.66 : 0.56);
   const left = cx - cw * 0.5;
   const right = cx + cw * 0.5;
-  const bottom = cy + ch * 0.45;
+  const bottom = y + h * 0.92;
   const towerW = cw * 0.26;
   const towerH = ch * 0.72;
   const keepW = cw * 0.48;
@@ -222,21 +256,24 @@ function addCastleFigure(path: SkPath, marker: 'player' | 'city', rect: Rect): v
   path.quadTo(cx, bottom - gateH, cx + gateW * 0.5, bottom - gateH * 0.6);
   path.lineTo(cx + gateW * 0.5, bottom);
 
-  // Royal heraldic crown crest for player capital, or faction banner for other cities
+  // What tells the two apart without colour: a crown over the player's own keep,
+  // a banner on a pole over anyone else's.
+  const top = bottom - keepH;
   if (marker === 'player') {
-    const crownY = bottom - keepH - ch * 0.08;
-    path.moveTo(cx - keepW * 0.25, crownY);
-    path.lineTo(cx - keepW * 0.12, crownY - ch * 0.14);
-    path.lineTo(cx, crownY - ch * 0.04);
-    path.lineTo(cx + keepW * 0.12, crownY - ch * 0.14);
-    path.lineTo(cx + keepW * 0.25, crownY);
+    const base = top - ch * 0.1;
+    path.moveTo(cx - keepW * 0.5, base);
+    path.lineTo(cx - keepW * 0.5, base - ch * 0.26);
+    path.lineTo(cx - keepW * 0.22, base - ch * 0.12);
+    path.lineTo(cx, base - ch * 0.3);
+    path.lineTo(cx + keepW * 0.22, base - ch * 0.12);
+    path.lineTo(cx + keepW * 0.5, base - ch * 0.26);
+    path.lineTo(cx + keepW * 0.5, base);
     path.close();
   } else {
-    const flagY = bottom - towerH;
-    path.moveTo(left + towerW * 0.5, flagY);
-    path.lineTo(left + towerW * 0.5, flagY - ch * 0.22);
-    path.lineTo(left + towerW * 0.5 + cw * 0.18, flagY - ch * 0.14);
-    path.lineTo(left + towerW * 0.5, flagY - ch * 0.06);
+    path.moveTo(cx, top);
+    path.lineTo(cx, top - ch * 0.42);
+    path.lineTo(cx + cw * 0.34, top - ch * 0.28);
+    path.lineTo(cx, top - ch * 0.14);
   }
 }
 
@@ -248,7 +285,8 @@ function drawSelection(canvas: SkCanvas, theme: AppTheme, rect: Rect, strokeWidt
   const fillPath = Skia.Path.Make();
   fillPath.addRect(Skia.XYWHRect(x, y, w, h));
   const fillPaint = Skia.Paint();
-  fillPaint.setColor(Skia.Color('rgba(212, 160, 23, 0.18)'));
+  fillPaint.setColor(Skia.Color(theme.color.accent.gold));
+  fillPaint.setAlphaf(0.18);
   canvas.drawPath(fillPath, fillPaint);
 
   const paint = Skia.Paint();
@@ -272,17 +310,41 @@ function drawSelection(canvas: SkCanvas, theme: AppTheme, rect: Rect, strokeWidt
   path.lineTo(x, y + h);
   path.lineTo(x, y + h - arm);
 
-  // Center crosshair pip
-  const pip = Math.max(1.5, strokeWidth * 0.8);
-  path.moveTo(x + w * 0.5 - pip, y + h * 0.5);
-  path.lineTo(x + w * 0.5 + pip, y + h * 0.5);
-  path.moveTo(x + w * 0.5, y + h * 0.5 - pip);
-  path.lineTo(x + w * 0.5, y + h * 0.5 + pip);
-
+  // Gold alone is under 3:1 on hills, plains and road: the dark edge carries it.
+  const edgePaint = Skia.Paint();
+  edgePaint.setColor(Skia.Color(mapInks(theme).dark));
+  edgePaint.setStyle(PaintStyle.Stroke);
+  edgePaint.setStrokeWidth(strokeWidth * 2);
+  edgePaint.setStrokeCap(StrokeCap.Square);
+  canvas.drawPath(path, edgePaint);
   canvas.drawPath(path, paint);
 }
 
-export function MapCanvas({
+export function MapCanvas(props: MapCanvasProps) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const [frame, setFrame] = useState<MapFrame | null>(null);
+
+  return (
+    <View
+      style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.color.bg.sunken }}
+      accessibilityLabel={t('world.map_accessibility')}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setFrame((current) =>
+          current?.width === width && current.height === height ? current : { width, height },
+        );
+      }}
+    >
+      {/* Nothing is drawn, or tappable, at a guessed size: a map that appears
+          small and then grows reads a tap against a grid no longer on screen. */}
+      {frame && frame.width > 0 && frame.height > 0 && <MapScene {...props} frame={frame} />}
+    </View>
+  );
+}
+
+function MapScene({
+  frame,
   tiles,
   bounds,
   playerX,
@@ -290,41 +352,44 @@ export function MapCanvas({
   cities = [],
   selectedX = null,
   selectedY = null,
+  coveredBottom = 0,
+  actions,
   onTilePress,
-}: MapCanvasProps) {
+}: MapCanvasProps & { frame: MapFrame }) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const zoom = useSharedValue(1);
-  const translateX = useSharedValue(0);
-  const translateY = useSharedValue(0);
-  const startZoom = useSharedValue(1);
-  const startTranslateX = useSharedValue(0);
-  const startTranslateY = useSharedValue(0);
   const resetTo = useCameraStore((state) => state.resetTo);
+  const resetCount = useCameraStore((state) => state.resetCount);
   const selectCoordinate = useCameraStore((state) => state.selectCoordinate);
-  const [lod, setLod] = useState(() => lodForZoom(zoom.value));
 
-  // The frame is measured, never assumed. The tile size follows from it, so
-  // the viewport fills whatever space the screen gives the map instead of the
-  // fixed 16pt tile that used to leave a 144pt map floating in a card.
-  const [frame, setFrame] = useState({ width: 0, height: 0 });
+  const tileSize = tileSizeForFrame(frame, bounds, theme.minTouchTarget);
+  const extent = useMemo(() => tileExtent(tiles) ?? bounds, [tiles, bounds]);
+  const width = (extent.maxX - extent.minX + 1) * tileSize;
+  const height = (extent.maxY - extent.minY + 1) * tileSize;
 
-  const tilesAcross = Math.max(1, bounds.maxX - bounds.minX + 1);
-  const tilesDown = Math.max(1, bounds.maxY - bounds.minY + 1);
-  const shortestFrameEdge = Math.min(frame.width, frame.height);
-  const tileSize =
-    shortestFrameEdge > 0
-      ? shortestFrameEdge / Math.max(tilesAcross, tilesDown)
-      : theme.spacing.lg;
-  const width = tilesAcross * tileSize;
-  const height = tilesDown * tileSize;
+  const view = useMemo<MapView>(
+    () => ({
+      frame,
+      extent,
+      homeX: playerX,
+      homeY: playerY,
+      tileSize,
+      edgeSlack: theme.minTouchTarget * 2,
+      coveredBottom,
+    }),
+    [frame, extent, playerX, playerY, tileSize, theme.minTouchTarget, coveredBottom],
+  );
 
-  // Camera stays UI-thread only; React only re-renders when a LOD tier
-  // boundary is crossed, never per pan/zoom frame.
+  // The camera lives on the UI thread. React re-renders only when a LOD tier is
+  // crossed, never per pan or zoom frame.
+  const [initialCamera] = useState<MapCamera>(() => homeCamera(view));
+  const camera = useSharedValue<MapCamera>(initialCamera);
+  const [lod, setLod] = useState(() => lodForTileSize(tileSize));
+
   useAnimatedReaction(
     () => {
       'worklet';
-      return lodForZoom(zoom.value);
+      return lodForTileSize(tileSize * camera.value.zoom);
     },
     (next, previous) => {
       'worklet';
@@ -334,18 +399,48 @@ export function MapCanvas({
     },
   );
 
+  // One effect for everything that moves the camera from outside a gesture: two
+  // of them could each start from a camera the other had not written yet.
+  const answeredReset = useRef(resetCount);
+  const lastHome = useRef(initialCamera);
+  useEffect(() => {
+    const current = camera.value;
+    const home = lastHome.current;
+    // Until the player moves it, a camera at home follows the home of the new view.
+    const isHome = current.x === home.x && current.y === home.y && current.zoom === home.zoom;
+    lastHome.current = homeCamera(view);
+    if (answeredReset.current !== resetCount) {
+      answeredReset.current = resetCount;
+      camera.value = lastHome.current;
+      return;
+    }
+
+    // A new frame, new terrain or a sheet opening or closing moves the limits.
+    const next =
+      selectedY !== null
+        ? revealTile(selectedY, current, view, theme.minTouchTarget)
+        : isHome
+          ? lastHome.current
+          : clampCamera(current, view);
+    if (next.x !== current.x || next.y !== current.y) {
+      camera.value = withTiming(next, { duration: theme.motion.base });
+    }
+  }, [camera, view, resetCount, selectedX, selectedY, theme.minTouchTarget, theme.motion.base]);
+
   const commands = useMemo(
-    () => buildMapDrawCommands({ tiles, markers: cities, bounds, tileSize, lod }),
-    [tiles, cities, bounds, tileSize, lod],
+    () => buildMapDrawCommands({ tiles, markers: cities, bounds: extent, tileSize, lod }),
+    [tiles, cities, extent, tileSize, lod],
   );
 
+  // Recorded once and replayed under the camera's transform. Nothing here may
+  // depend on the camera itself.
   const picture = useMemo(() => {
     const recorder = Skia.PictureRecorder();
     const canvas = recorder.beginRecording(Skia.XYWHRect(0, 0, width, height));
-    // Terrain marks are detail: at the far tier they would collapse into
-    // noise a pixel wide, so only the fill is recorded there.
-    const drawsTerrainDetail = lod !== 'far' && tileSize >= theme.spacing.lg;
-    const hairline = Math.max(1, tileSize * 0.045);
+    // At the far tier the marks would collapse into noise a pixel wide.
+    const drawsTerrainDetail = lod !== 'far';
+    const hairline = Math.max(1, tileSize * 0.04);
+    const inks = mapInks(theme);
 
     // 1. Draw terrain base fills
     for (const command of commands) {
@@ -361,11 +456,15 @@ export function MapCanvas({
 
         if (drawsTerrainDetail) {
           const markPath = Skia.Path.Make();
+          const cells = new Set(command.rects.map((rect) => cellKey(rect, 0)));
           for (const rect of command.rects) {
-            addTerrainMark(markPath, command.terrain, rect);
+            const runsDown = cells.has(cellKey(rect, -1)) || cells.has(cellKey(rect, 1));
+            addTerrainMark(markPath, command.terrain, rect, runsDown);
           }
           const markPaint = Skia.Paint();
-          markPaint.setColor(Skia.Color(terrain.detail));
+          const { ink, opacity } = MARK_INK[command.terrain];
+          markPaint.setColor(Skia.Color(inks[ink]));
+          markPaint.setAlphaf(opacity);
           markPaint.setStyle(PaintStyle.Stroke);
           markPaint.setStrokeWidth(hairline);
           canvas.drawPath(markPath, markPaint);
@@ -373,43 +472,32 @@ export function MapCanvas({
       }
     }
 
-    // 2. Tactical 3D Tile Relief: Bevel sunlight and shadow on terrain tiles
-    if (tileSize >= theme.spacing.md) {
-      const bevelHighlight = Skia.Path.Make();
-      const bevelShadow = Skia.Path.Make();
-      for (const command of commands) {
-        if (command.kind === 'terrain') {
-          for (const rect of command.rects) {
-            // Top and left edge highlight
-            bevelHighlight.moveTo(rect.x, rect.y + rect.height);
-            bevelHighlight.lineTo(rect.x, rect.y);
-            bevelHighlight.lineTo(rect.x + rect.width, rect.y);
-            // Bottom and right edge shadow
-            bevelShadow.moveTo(rect.x + rect.width, rect.y);
-            bevelShadow.lineTo(rect.x + rect.width, rect.y + rect.height);
-            bevelShadow.lineTo(rect.x, rect.y + rect.height);
-          }
-        }
-      }
-      const highlightPaint = Skia.Paint();
-      highlightPaint.setColor(Skia.Color('rgba(255, 255, 255, 0.12)'));
-      highlightPaint.setStyle(PaintStyle.Stroke);
-      highlightPaint.setStrokeWidth(Math.max(1, hairline * 0.8));
-      canvas.drawPath(bevelHighlight, highlightPaint);
-
-      const shadowPaint = Skia.Paint();
-      shadowPaint.setColor(Skia.Color('rgba(0, 0, 0, 0.25)'));
-      shadowPaint.setStyle(PaintStyle.Stroke);
-      shadowPaint.setStrokeWidth(Math.max(1, hairline * 0.8));
-      canvas.drawPath(bevelShadow, shadowPaint);
-    }
-
-    // 3. Draw markers (dots, discs, rings, and medieval citadels)
+    // 2. Grid: the top and left edge of every tile, enough to count tiles by eye.
+    const gridPath = Skia.Path.Make();
     for (const command of commands) {
-      if (command.kind === 'marker') {
-        const paint = Skia.Paint();
-        const color = command.marker === 'player' ? theme.color.accent.gold : theme.color.accent.steel;
-        paint.setColor(Skia.Color(color));
+      if (command.kind !== 'terrain') continue;
+      for (const rect of command.rects) {
+        gridPath.moveTo(rect.x, rect.y + rect.height);
+        gridPath.lineTo(rect.x, rect.y);
+        gridPath.lineTo(rect.x + rect.width, rect.y);
+      }
+    }
+    const gridPaint = Skia.Paint();
+    gridPaint.setColor(Skia.Color(theme.color.hud.panel));
+    gridPaint.setAlphaf(0.35);
+    gridPaint.setStyle(PaintStyle.Stroke);
+    gridPaint.setStrokeWidth(1);
+    canvas.drawPath(gridPath, gridPaint);
+
+    // 3. Cities: a filled castle once a tile is big enough to hold one, a dot below that.
+    for (const command of commands) {
+      if (command.kind !== 'marker') continue;
+      const color =
+        command.marker === 'player' ? theme.color.accent.gold : theme.color.text.primary;
+      const paint = Skia.Paint();
+      paint.setColor(Skia.Color(color));
+
+      if (command.shape === 'ring' || lod === 'far') {
         if (command.shape === 'ring') {
           paint.setStyle(PaintStyle.Stroke);
           paint.setStrokeWidth(hairline);
@@ -417,43 +505,46 @@ export function MapCanvas({
         for (const point of command.points) {
           canvas.drawCircle(point.cx, point.cy, point.r, paint);
         }
-
-        // In near and mid LOD, draw a majestic medieval citadel figure for cities
-        if (lod !== 'far' && tileSize >= theme.spacing.lg && command.shape !== 'ring') {
-          const castlePath = Skia.Path.Make();
-          for (const point of command.points) {
-            addCastleFigure(castlePath, command.marker, {
-              x: point.cx - tileSize * 0.5,
-              y: point.cy - tileSize * 0.5,
-              width: tileSize,
-              height: tileSize,
-            });
-          }
-          const castlePaint = Skia.Paint();
-          castlePaint.setColor(Skia.Color(color));
-          castlePaint.setStyle(PaintStyle.Stroke);
-          castlePaint.setStrokeWidth(Math.max(1.2, hairline * 1.1));
-          canvas.drawPath(castlePath, castlePaint);
-        }
+        continue;
       }
+
+      const castlePath = Skia.Path.Make();
+      for (const point of command.points) {
+        addCastleFigure(castlePath, command.marker, {
+          x: point.cx - tileSize * 0.5,
+          y: point.cy - tileSize * 0.5,
+          width: tileSize,
+          height: tileSize,
+        });
+      }
+      // The dark edge goes under the fill, so a castle stands off any terrain,
+      // and again thinly over it, to keep the towers and the gate apart.
+      const edgePaint = Skia.Paint();
+      edgePaint.setColor(Skia.Color(theme.color.hud.panel));
+      edgePaint.setStyle(PaintStyle.Stroke);
+      edgePaint.setStrokeWidth(hairline * 2.5);
+      canvas.drawPath(castlePath, edgePaint);
+      canvas.drawPath(castlePath, paint);
+      edgePaint.setStrokeWidth(hairline * 0.6);
+      canvas.drawPath(castlePath, edgePaint);
     }
 
     // 4. Selection Reticle
     const hasSelection =
       selectedX !== null &&
       selectedY !== null &&
-      selectedX >= bounds.minX &&
-      selectedX <= bounds.maxX &&
-      selectedY >= bounds.minY &&
-      selectedY <= bounds.maxY;
+      selectedX >= extent.minX &&
+      selectedX <= extent.maxX &&
+      selectedY >= extent.minY &&
+      selectedY <= extent.maxY;
 
     if (hasSelection) {
       drawSelection(
         canvas,
         theme,
         {
-          x: (selectedX - bounds.minX) * tileSize,
-          y: (selectedY - bounds.minY) * tileSize,
+          x: (selectedX - extent.minX) * tileSize,
+          y: (selectedY - extent.minY) * tileSize,
           width: tileSize,
           height: tileSize,
         },
@@ -464,148 +555,116 @@ export function MapCanvas({
     const nextPicture = recorder.finishRecordingAsPicture();
     recorder.dispose();
     return nextPicture;
-  }, [commands, theme, width, height, lod, tileSize, selectedX, selectedY, bounds]);
+  }, [commands, theme, width, height, lod, tileSize, selectedX, selectedY, extent]);
 
   const selectAt = (pointX: number, pointY: number) => {
-    let x = Math.floor(pointX / tileSize) + bounds.minX;
-    let y = Math.floor(pointY / tileSize) + bounds.minY;
-
-    let closestDist = Infinity;
-    for (const city of cities) {
-      const cx = (city.x - bounds.minX + 0.5) * tileSize;
-      const cy = (city.y - bounds.minY + 0.5) * tileSize;
-      const dist = Math.sqrt((pointX - cx) ** 2 + (pointY - cy) ** 2);
-      if (dist <= theme.minTouchTarget / 2 && dist < closestDist) {
-        closestDist = dist;
-        x = city.x;
-        y = city.y;
-      }
-    }
+    const tile = tileAtPoint(pointX, pointY, camera.value, view, cities, theme.minTouchTarget);
+    if (!tile) return;
 
     selectionFeedback();
-    selectCoordinate(x, y);
-    onTilePress?.(x, y);
+    selectCoordinate(tile.x, tile.y);
+    onTilePress?.(tile.x, tile.y);
   };
 
-  const pan = Gesture.Pan()
-    .onStart(() => {
+  // A native tap, from the finger that started it. The end event alone will not
+  // do: on Android its location is relative to whatever view the finger left on.
+  const touch = useRef<{ x: number; y: number; pageX: number; pageY: number } | null>(null);
+  const startTouch = ({ nativeEvent }: GestureResponderEvent) => {
+    const { locationX, locationY, pageX, pageY, touches } = nativeEvent;
+    // A second finger voids the whole sequence, whichever finger lifts first.
+    touch.current = touches.length > 1 ? null : { x: locationX, y: locationY, pageX, pageY };
+  };
+  const endTouch = ({ nativeEvent }: GestureResponderEvent) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start) return;
+    selectAt(start.x + nativeEvent.pageX - start.pageX, start.y + nativeEvent.pageY - start.pageY);
+  };
+
+  const navigate = Gesture.Simultaneous(
+    Gesture.Pan()
+      // Android follows the last finger by default, which drags the map during a pinch.
+      .averageTouches(true)
+      .onChange((event) => {
+        'worklet';
+        camera.value = panCamera(camera.value, event.changeX, event.changeY, view);
+      }),
+    Gesture.Pinch().onChange((event) => {
       'worklet';
-      startTranslateX.value = translateX.value;
-      startTranslateY.value = translateY.value;
-    })
-    .onUpdate((event) => {
-      'worklet';
-      // Generous exploration margin so panning is natural and fluid across the map
-      const margin = Math.max(tileSize * 3, shortestFrameEdge * 0.3);
-      const overscrollX = Math.max(margin, (width * zoom.value - frame.width) / 2 + margin);
-      const overscrollY = Math.max(margin, (height * zoom.value - frame.height) / 2 + margin);
-      translateX.value = Math.max(
-        -overscrollX,
-        Math.min(overscrollX, startTranslateX.value + event.translationX),
+      camera.value = zoomCamera(
+        camera.value,
+        clampZoom(camera.value.zoom * event.scaleChange),
+        event.focalX,
+        event.focalY,
+        view,
       );
-      translateY.value = Math.max(
-        -overscrollY,
-        Math.min(overscrollY, startTranslateY.value + event.translationY),
-      );
-    });
-  const pinch = Gesture.Pinch()
-    .onStart(() => {
-      'worklet';
-      startZoom.value = zoom.value;
-    })
-    .onUpdate((event) => {
-      'worklet';
-      zoom.value = clampZoom(startZoom.value * event.scale);
-    });
+    }),
+  );
   // Skia's web Canvas drops every touch prop, so there `onTouchEnd` below never
-  // fires and the tap has to come from the gesture layer.
+  // fires and the tap has to come from the gesture layer. It races the others:
+  // a quick drag must not also select the tile it ended on.
   const gesture =
     Platform.OS === 'web'
-      ? Gesture.Simultaneous(
-          pan,
-          pinch,
+      ? Gesture.Race(
+          navigate,
           Gesture.Tap()
             .runOnJS(true)
             .onEnd((event) => selectAt(event.x, event.y)),
         )
-      : Gesture.Simultaneous(pan, pinch);
-  const animatedStyle = useAnimatedStyle(() => {
+      : navigate;
+
+  const transform = useDerivedValue(() => {
     'worklet';
-    return {
-      transform: [
-        { translateX: translateX.value },
-        { translateY: translateY.value },
-        { scale: zoom.value },
-      ],
-    };
-  });
-  const styles = StyleSheet.create({
-    frame: {
-      flex: 1,
-      overflow: 'hidden',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.color.bg.sunken,
-    },
-    canvas: { width, height },
-    controls: {
-      position: 'absolute',
-      right: theme.spacing.lg,
-      bottom: theme.spacing.lg,
-      minWidth: theme.minTouchTarget,
-      minHeight: theme.minTouchTarget,
-      paddingHorizontal: theme.spacing.md,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: theme.radius.full,
-      borderWidth: 1,
-      borderColor: theme.color.hud.edge,
-      backgroundColor: theme.color.hud.panel,
-    },
+    const origin = mapOrigin(camera.value, view);
+    return [{ translateX: origin.x }, { translateY: origin.y }, { scale: camera.value.zoom }];
   });
 
   return (
-    <View
-      style={styles.frame}
-      accessibilityLabel={t('world.map_accessibility')}
-      onLayout={(event) => {
-        const { width: layoutWidth, height: layoutHeight } = event.nativeEvent.layout;
-        setFrame((current) =>
-          current.width === layoutWidth && current.height === layoutHeight
-            ? current
-            : { width: layoutWidth, height: layoutHeight },
-        );
-      }}
-    >
+    <>
       <GestureDetector gesture={gesture}>
-        <AnimatedView style={[styles.canvas, animatedStyle]}>
+        <View collapsable={false} style={StyleSheet.absoluteFill}>
           <Canvas
-            style={styles.canvas}
-            onTouchEnd={(event) =>
-              selectAt(event.nativeEvent.locationX, event.nativeEvent.locationY)
-            }
+            style={StyleSheet.absoluteFill}
+            onTouchStart={startTouch}
+            onTouchEnd={endTouch}
+            onTouchCancel={() => {
+              touch.current = null;
+            }}
           >
-            <Picture picture={picture} />
+            <Group transform={transform}>
+              <Picture picture={picture} />
+            </Group>
           </Canvas>
-        </AnimatedView>
+        </View>
       </GestureDetector>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('world.reset_to_city')}
-        onPress={() => {
-          selectionFeedback();
-          resetTo(playerX, playerY);
-          translateX.value = 0;
-          translateY.value = 0;
-          zoom.value = 1;
-          onTilePress?.(playerX, playerY);
-        }}
-        style={({ pressed }) => [styles.controls, { opacity: pressed ? 0.75 : 1 }]}
-      >
-        <Text variant="label" color={theme.color.accent.bronze}>
-          {t('world.reset_to_city')}
-        </Text>
-      </Pressable>
-    </View>
+      {/* The sheet of a selected tile rises over this corner. */}
+      {selectedX === null && (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            left: theme.spacing.lg,
+            right: theme.spacing.lg,
+            bottom: theme.spacing.lg,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+            gap: theme.spacing.sm,
+          }}
+        >
+          {actions}
+          <Button
+            title={t('world.reset_to_city')}
+            accessibilityLabel={t('world.reset_to_city')}
+            variant="secondary"
+            style={{ minWidth: theme.minTouchTarget, minHeight: theme.minTouchTarget }}
+            onPress={() => {
+              selectionFeedback();
+              resetTo(playerX, playerY);
+            }}
+          />
+        </View>
+      )}
+    </>
   );
 }

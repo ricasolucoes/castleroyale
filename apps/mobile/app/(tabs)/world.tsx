@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import type { WorldData } from '@castleroyale/contracts';
@@ -24,6 +24,7 @@ export default function WorldScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const [showAtlas, setShowAtlas] = useState(false);
+  const [sheetHeight, setSheetHeight] = useState(0);
   const selectedX = useCameraStore((state) => state.selectedX);
   const selectedY = useCameraStore((state) => state.selectedY);
   const clearSelection = useCameraStore((state) => state.clearSelection);
@@ -38,12 +39,16 @@ export default function WorldScreen() {
   const radius = Math.max(world?.radius ?? 4, 4);
   const playerX = playerCity?.x ?? world?.center.x ?? 0;
   const playerY = playerCity?.y ?? world?.center.y ?? 0;
-  const mapBounds = {
-    minX: playerX - radius,
-    maxX: playerX + radius,
-    minY: playerY - radius,
-    maxY: playerY + radius,
-  };
+  // Held stable: the map re-records its whole picture when its bounds change.
+  const mapBounds = useMemo(
+    () => ({
+      minX: playerX - radius,
+      maxX: playerX + radius,
+      minY: playerY - radius,
+      maxY: playerY + radius,
+    }),
+    [playerX, playerY, radius],
+  );
 
   // Called unconditionally, above the early returns: hook order must not
   // depend on the world query's phase.
@@ -89,44 +94,70 @@ export default function WorldScreen() {
 
   const isSyncing = viewportQuery.isPending || viewportQuery.isRefetching;
   const isStale = viewportQuery.data?.cacheStatus === 'stale';
+  const tiles = viewportQuery.data?.viewport.tiles;
+  const hasMap = tiles !== undefined && tiles.length > 0;
+  const hasSelection = hasMap && selectedX !== null && selectedY !== null;
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.sunken }}>
       {/* The map is the screen. Everything else floats over it. */}
-      <WorldMap
-        tiles={viewportQuery.data?.viewport.tiles ?? []}
-        bounds={mapBounds}
-        playerX={playerX}
-        playerY={playerY}
-        cities={world.cities}
-        selectedX={selectedX}
-        selectedY={selectedY}
-      />
-
-      <WorldArtGallery open={showAtlas} onClose={() => setShowAtlas(false)} />
-
-      <View
-        style={{
-          position: 'absolute',
-          right: theme.spacing.lg,
-          bottom: theme.spacing.lg + theme.minTouchTarget + theme.spacing.sm,
-        }}
-      >
-        <Button
-          title={`📖 ${t('world.art_open')}`}
-          variant="secondary"
-          onPress={() => setShowAtlas(true)}
+      {hasMap ? (
+        <WorldMap
+          tiles={tiles}
+          bounds={mapBounds}
+          playerX={playerX}
+          playerY={playerY}
+          cities={world.cities}
+          selectedX={selectedX}
+          selectedY={selectedY}
+          coveredBottom={hasSelection ? sheetHeight : 0}
+          actions={
+            <Button
+              title={t('world.art_open')}
+              variant="secondary"
+              onPress={() => setShowAtlas(true)}
+            />
+          }
         />
-      </View>
+      ) : viewportQuery.isPending ? (
+        <SceneMessage tone="working" title={t('world.loading')} />
+      ) : viewportQuery.isError ? (
+        <SceneMessage
+          tone="problem"
+          title={t('world.map_error')}
+          detail={t(errorKey(viewportQuery.error))}
+          action={
+            <Button
+              title={t('common.retry')}
+              variant="secondary"
+              onPress={() => void viewportQuery.refetch()}
+            />
+          }
+        />
+      ) : (
+        <SceneMessage
+          tone="empty"
+          title={t('world.map_empty')}
+          detail={t('world.map_empty_hint')}
+          action={
+            <Button
+              title={t('world.refresh')}
+              variant="secondary"
+              disabled={viewportQuery.isFetching}
+              onPress={() => void viewportQuery.refetch()}
+            />
+          }
+        />
+      )}
 
       <HudPanel corner="top-left">
         <Text variant="label" numberOfLines={1}>
           {world.world.name}
         </Text>
         <Text variant="caption" color={theme.color.text.secondary}>
-          {t('world.server_view', { radius: world.radius })}
+          {t('world.your_city_at', { x: playerX, y: playerY })}
         </Text>
-        {(isSyncing || isStale) && (
+        {hasMap && (isSyncing || isStale) && (
           <Text
             variant="caption"
             color={isStale ? theme.color.warning : theme.color.text.secondary}
@@ -135,32 +166,6 @@ export default function WorldScreen() {
           </Text>
         )}
       </HudPanel>
-
-      <HudPanel corner="top-right">
-        <Text variant="caption" color={theme.color.text.secondary}>
-          {t('world.your_city')}
-        </Text>
-        <Text variant="numeric">{t('world.coordinates', { x: playerX, y: playerY })}</Text>
-      </HudPanel>
-
-      {selectedX !== null && selectedY !== null && (
-        <HudPanel corner="bottom-left">
-          <Text variant="caption" color={theme.color.text.secondary}>
-            {selectedCity ? t('world.selected_city') : t('world.selected_tile')}
-          </Text>
-          <Text variant="numeric">{t('world.coordinates', { x: selectedX, y: selectedY })}</Text>
-          {selectedCity && (
-            <Text variant="label" numberOfLines={1}>
-              {t(selectedCity.name_key)}
-            </Text>
-          )}
-          {distanceFromCity !== null && distanceFromCity > 0 && (
-            <Text variant="caption" color={theme.color.text.secondary}>
-              {t('world.distance_from_city', { tiles: distanceFromCity })}
-            </Text>
-          )}
-        </HudPanel>
-      )}
 
       <WorldTileDetailSheet
         tile={selectedTile}
@@ -176,13 +181,17 @@ export default function WorldScreen() {
                   ? 'stale'
                   : 'empty'
         }
-        open={selectedX !== null && selectedY !== null}
+        open={hasSelection}
+        distance={distanceFromCity}
+        onHeightChange={setSheetHeight}
         onClose={clearSelection}
         onRetry={() => void viewportQuery.refetch()}
         onReset={() => {
           useCameraStore.getState().resetTo(playerX, playerY);
         }}
       />
+
+      <WorldArtGallery open={showAtlas} onClose={() => setShowAtlas(false)} />
     </View>
   );
 }
