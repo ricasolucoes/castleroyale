@@ -12,57 +12,80 @@ export interface ButtonProps extends Omit<PressableProps, 'style'> {
   style?: ViewStyle;
 }
 
-export function Button({ title, variant = 'primary', style, ...rest }: ButtonProps) {
+/**
+ * `danger` is an outline on a neutral surface, like `Badge`: no text token
+ * reaches 4.5:1 on the dark `danger` fill. Disabled drops the variant's colour
+ * for a sunken surface with secondary text, so it never reads as pressable.
+ * `button-states.test.tsx` holds both to AA in both themes.
+ */
+export function Button({
+  title,
+  variant = 'primary',
+  style,
+  disabled,
+  accessibilityState,
+  ...rest
+}: ButtonProps) {
   const theme = useTheme();
+  const isDisabled = Boolean(disabled);
 
-  const getBackgroundColor = () => {
+  const getColors = () => {
+    if (isDisabled) {
+      return {
+        background: theme.color.bg.sunken,
+        border: theme.color.border.subtle,
+        text: theme.color.text.secondary,
+      };
+    }
     switch (variant) {
-      case 'primary':
-        return theme.color.accent.bronze;
-      case 'secondary':
-        return theme.color.surface.raised;
       case 'danger':
-        return theme.color.danger;
+        return {
+          background: theme.color.surface.raised,
+          border: theme.color.danger,
+          text: theme.color.text.primary,
+        };
+      case 'secondary':
+        return {
+          background: theme.color.surface.raised,
+          border: theme.color.border.subtle,
+          text: theme.color.text.primary,
+        };
+      case 'primary':
       default:
-        // Fallback mentioned in plan "Use colors from theme.color.bg" just in case:
-        return theme.color.bg.base;
+        return {
+          background: theme.color.accent.bronze,
+          border: theme.color.accent.bronze,
+          text: theme.color.text.inverse,
+        };
     }
   };
 
-  const getTextColor = () => {
-    switch (variant) {
-      case 'primary':
-      case 'danger':
-        return theme.color.text.inverse;
-      case 'secondary':
-        return theme.color.text.primary;
-      default:
-        return theme.color.text.primary;
-    }
-  };
+  const colors = getColors();
 
   return (
-    <Pressable style={style} {...rest}>
+    <Pressable
+      accessibilityRole="button"
+      style={style}
+      {...rest}
+      disabled={isDisabled}
+      accessibilityState={{ ...accessibilityState, disabled: isDisabled }}
+    >
       {({ pressed }) => (
         <Box
           px="lg"
           py="md"
           borderRadius="md"
-          style={[
-            {
-              minHeight: theme.minTouchTarget,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: getBackgroundColor(),
-              opacity: pressed ? 0.8 : 1,
-            },
-            variant === 'secondary' && {
-              borderWidth: 1,
-              borderColor: theme.color.border.subtle,
-            },
-          ]}
+          style={{
+            minHeight: theme.minTouchTarget,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.background,
+            borderWidth: 1,
+            borderColor: colors.border,
+            opacity: pressed && !isDisabled ? 0.8 : 1,
+          }}
         >
-          <Text variant="label" color={getTextColor()}>
+          <Text variant="label" color={colors.text}>
             {title}
           </Text>
         </Box>

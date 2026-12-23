@@ -1,0 +1,180 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { ErrorCode } from '@castleroyale/contracts';
+
+import { ApiError, NetworkError } from '../src/api/client';
+import { GuestUpgradeScreen } from '../src/features/auth/components/GuestUpgradeScreen';
+
+const mockApiRequest = jest.fn();
+const mockSaveAccountKind = jest.fn();
+const mockGetAccountKind = jest.fn();
+const mockRouter = {
+  back: jest.fn(),
+  replace: jest.fn(),
+  dismissTo: jest.fn(),
+  canGoBack: jest.fn(),
+};
+
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
+jest.mock('expo-router', () => ({
+  get router() {
+    return mockRouter;
+  },
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('../src/features/auth/SecureStorage', () => ({
+  saveAccountKind: (kind: string) => mockSaveAccountKind(kind),
+  getAccountKind: () => mockGetAccountKind(),
+}));
+jest.mock('../src/api/client', () => ({
+  ...jest.requireActual('../src/api/client'),
+  apiRequest: (...args: unknown[]) => mockApiRequest(...args),
+}));
+jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
+
+const apiError = (status: number, code: ErrorCode, details?: Record<string, unknown>) =>
+  new ApiError(status, {
+    error: { code, message: 'x', retryable: false, ...(details ? { details } : {}) },
+  });
+const invalidField = (field: string, message: string) =>
+  apiError(422, 'VALIDATION_FAILED', { fields: { [field]: [message] } });
+
+function submit(email = 'gov@exemplo.com', password = 'senha-ficticia') {
+  fireEvent.changeText(screen.getByLabelText('E-mail'), email);
+  fireEvent.changeText(screen.getByLabelText('Senha'), password);
+  fireEvent.press(screen.getByRole('button', { name: 'Proteger meu progresso' }));
+}
+
+const TAKEN = 'Este e-mail já está em uso. Digite outro.';
+const LINKED = 'Esta conta já tem um login vinculado.';
+
+describe('linking an email to a guest account', () => {
+  const log = (['log', 'info', 'warn', 'error'] as const).map((level) =>
+    jest.spyOn(console, level),
+  );
+
+  beforeEach(() => {
+    mockApiRequest.mockReset().mockResolvedValue({});
+    mockSaveAccountKind.mockReset().mockResolvedValue(undefined);
+    mockGetAccountKind.mockReset().mockResolvedValue('guest');
+    Object.values(mockRouter).forEach((fn) => fn.mockReset());
+    log.forEach((spy) => spy.mockClear());
+    render(<GuestUpgradeScreen />);
+  });
+
+  it('confirms the link, records it and leads back to the profile', async () => {
+    submit('  gov@exemplo.com ');
+
+    expect(await screen.findByText('Sua conta está protegida.')).toBeTruthy();
+    expect(JSON.parse(mockApiRequest.mock.calls[0][1].body)).toEqual({
+      email: 'gov@exemplo.com',
+      password: 'senha-ficticia',
+    });
+    expect(mockSaveAccountKind).toHaveBeenCalledWith('email');
+    expect(screen.queryByLabelText('Senha')).toBeNull();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Voltar ao perfil' }));
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/(tabs)/profile');
+  });
+
+  it('still confirms when the marker cannot be stored', async () => {
+    mockSaveAccountKind.mockRejectedValue(new Error('keychain'));
+    submit();
+
+    expect(await screen.findByText('Sua conta está protegida.')).toBeTruthy();
+  });
+
+  it('catches a malformed email and a short password before calling the server', () => {
+    submit('gov@exemplo', '1234567');
+
+    expect(screen.getByText('Digite um e-mail válido.')).toBeTruthy();
+    expect(screen.getByText('A senha precisa ter pelo menos 8 caracteres.')).toBeTruthy();
+    expect(mockApiRequest).not.toHaveBeenCalled();
+
+    // Fixing one field clears only its own message.
+    fireEvent.changeText(screen.getByLabelText('E-mail'), 'gov@exemplo.com');
+    expect(screen.queryByText('Digite um e-mail válido.')).toBeNull();
+    expect(screen.getByText('A senha precisa ter pelo menos 8 caracteres.')).toBeTruthy();
+  });
+
+  it.each([
+    ['email in use', invalidField('email', 'The email has already been taken.'), TAKEN],
+    [
+      'email refused by the server format check',
+      invalidField('email', 'The email field must be a valid email address.'),
+      'Digite um e-mail válido.',
+    ],
+    [
+      'password refused by the server',
+      invalidField('password', 'The password field must be at least 8 characters.'),
+      'A senha precisa ter pelo menos 8 caracteres.',
+    ],
+    ['validation without fields', apiError(422, 'VALIDATION_FAILED'), 'Confira os dados e tente novamente.'],
+    ['no network', new NetworkError('offline'), 'Não foi possível conectar ao reino.'],
+    [
+      'rate limit',
+      apiError(429, 'RATE_LIMITED'),
+      'Muitas tentativas. Aguarde um pouco e tente de novo.',
+    ],
+    [
+      'server error',
+      apiError(500, 'SERVER_ERROR'),
+      'Erro no servidor. Tente novamente em instantes.',
+    ],
+  ])('explains: %s', async (_name, failure, message) => {
+    mockApiRequest.mockRejectedValue(failure);
+    submit();
+
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByText('Sua conta está protegida.')).toBeNull();
+    expect(mockSaveAccountKind).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['guest', [['email']]],
+    [null, []],
+    ['social', []],
+  ])('ends on an already linked account, marker %s -> %j', async (kind, saved) => {
+    mockGetAccountKind.mockResolvedValue(kind);
+    mockApiRequest.mockRejectedValue(apiError(409, 'CONFLICT'));
+    submit();
+
+    expect(await screen.findByText(LINKED)).toBeTruthy();
+    expect(screen.queryByText('Proteja seu progresso')).toBeNull();
+    expect(screen.queryByLabelText('Senha')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Proteger meu progresso' })).toBeNull();
+    expect(mockSaveAccountKind.mock.calls).toEqual(saved);
+
+    fireEvent.press(screen.getByRole('button', { name: 'Voltar ao perfil' }));
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/(tabs)/profile');
+  });
+
+  it('shows and hides the password', () => {
+    expect(screen.getByLabelText('Senha').props['secureTextEntry']).toBe(true);
+    fireEvent.press(screen.getByRole('button', { name: 'Mostrar senha' }));
+    expect(screen.getByLabelText('Senha').props['secureTextEntry']).toBe(false);
+    fireEvent.press(screen.getByRole('button', { name: 'Ocultar senha' }));
+    expect(screen.getByLabelText('Senha').props['secureTextEntry']).toBe(true);
+  });
+
+  it('goes back, or to the profile when there is nothing behind it', () => {
+    mockRouter.canGoBack.mockReturnValueOnce(true);
+    fireEvent.press(screen.getByRole('button', { name: 'Voltar' }));
+    expect(mockRouter.back).toHaveBeenCalled();
+
+    mockRouter.canGoBack.mockReturnValueOnce(false);
+    fireEvent.press(screen.getByRole('button', { name: 'Voltar' }));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/profile');
+  });
+
+  it('never logs the password', async () => {
+    mockApiRequest.mockRejectedValue(new NetworkError('offline'));
+    submit();
+    await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
+    await screen.findByText('Não foi possível conectar ao reino.');
+
+    expect(JSON.stringify(log.map((spy) => spy.mock.calls))).not.toContain('senha-ficticia');
+  });
+});

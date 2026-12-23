@@ -1,20 +1,24 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 
 export type SceneMessageProps = {
-  /** `working` waits on something real; `problem` reports a state the player must act on. */
-  tone: 'working' | 'problem';
+  /**
+   * `working` waits on something real; `problem` reports a failure; `empty` is a
+   * valid answer with nothing in it.
+   */
+  tone: 'working' | 'problem' | 'empty';
   title: string;
   detail?: string;
   action?: ReactNode;
 };
 
 /**
- * What a scene shows instead of itself: loading, or a failure the player can
- * act on.
+ * What a scene shows instead of itself: loading, nothing to list, or a failure
+ * the player can act on.
  *
  * Deliberately full-bleed and centred on the scene's own ground colour rather
  * than a bare spinner on a default background — a screen that drops to system
@@ -22,6 +26,9 @@ export type SceneMessageProps = {
  *
  * The spinner runs only while something genuinely is in flight; there is no
  * synthetic progress here, because none of these waits report progress.
+ *
+ * A problem is marked by the icon, not by a red title: `danger` does not reach
+ * 4.5:1 as text on the dark theme.
  */
 export function SceneMessage({ tone, title, detail, action }: SceneMessageProps) {
   const theme = useTheme();
@@ -40,11 +47,15 @@ export function SceneMessage({ tone, title, detail, action }: SceneMessageProps)
       }}
     >
       {tone === 'working' && <ActivityIndicator color={theme.color.accent.bronze} />}
-      <Text
-        variant="heading"
-        style={{ textAlign: 'center' }}
-        color={tone === 'problem' ? theme.color.danger : theme.color.text.primary}
-      >
+      {tone !== 'working' && (
+        <MaterialCommunityIcons
+          aria-hidden
+          name={tone === 'problem' ? 'alert-circle-outline' : 'information-outline'}
+          size={theme.spacing['2xl']}
+          color={tone === 'problem' ? theme.color.danger : theme.color.text.secondary}
+        />
+      )}
+      <Text variant="heading" style={{ textAlign: 'center' }}>
         {title}
       </Text>
       {detail !== undefined && (

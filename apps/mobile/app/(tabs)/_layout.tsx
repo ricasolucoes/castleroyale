@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
-import { View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ResourceBar } from '@/features/economy/components/ResourceBar';
 import { useTheme } from '@/theme';
@@ -8,6 +9,15 @@ import { useTranslation } from '@/i18n/useTranslation';
 export default function TabLayout() {
   const theme = useTheme();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+
+  // The navigator's own height is a fixed 49 + inset. Its icon and padding leave
+  // 10 for the label, which is shorter than one line, so descenders were cut.
+  // Reserve a touch target for the icon plus one whole label line, on top of the
+  // inset. The navigator does not scale tab labels with the system font on iOS.
+  const label = theme.typography.caption;
+  const labelLine = label.lineHeight * (Platform.OS === 'ios' ? 1 : Math.max(1, fontScale));
 
   return (
     <View style={{ flex: 1 }}>
@@ -18,7 +28,10 @@ export default function TabLayout() {
           tabBarStyle: {
             backgroundColor: theme.color.surface.raised,
             borderTopColor: theme.color.border.subtle,
+            height: theme.minTouchTarget + labelLine + insets.bottom,
           },
+          tabBarItemStyle: { paddingTop: theme.spacing.xs },
+          tabBarLabelStyle: { fontSize: label.size, lineHeight: label.lineHeight },
           tabBarActiveTintColor: theme.color.accent.bronze,
           tabBarInactiveTintColor: theme.color.text.secondary,
         }}

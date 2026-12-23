@@ -40,7 +40,25 @@
     "world_closed": "Fechado",
     "loading": "Preparando seu domínio...",
     "network_error": "Não foi possível conectar ao reino.",
-    "generic_error": "Algo saiu errado. Tente novamente."
+    "generic_error": "Algo saiu errado. Tente novamente.",
+    "show_password": "Mostrar senha",
+    "hide_password": "Ocultar senha",
+    "password_hint": "Mínimo de 8 caracteres.",
+    "email_invalid": "Digite um e-mail válido.",
+    "password_short": "A senha precisa ter pelo menos 8 caracteres.",
+    "password_required": "Digite sua senha.",
+    "email_taken": "Este e-mail já está em uso. Digite outro.",
+    "already_linked": "Esta conta já tem um login vinculado.",
+    "upgrade_success_copy": "Agora você pode entrar com seu e-mail e senha em qualquer aparelho.",
+    "back_to_profile": "Voltar ao perfil",
+    "worlds_loading": "Buscando mundos...",
+    "worlds_empty": "Nenhum mundo disponível",
+    "worlds_none_open": "Nenhum mundo aberto no momento.",
+    "worlds_retry_later": "Tente de novo em alguns minutos.",
+    "worlds_label": "Mundos",
+    "missing_name": "Digite o nome do governador.",
+    "missing_world": "Escolha um mundo aberto.",
+    "missing_name_and_world": "Digite o nome e escolha um mundo aberto."
   },
   "city": {
     "starter_name": "Aurora",
@@ -116,7 +134,15 @@
     "world_code": "Código do mundo · {code}",
     "city": "Cidade inicial",
     "logout": "Sair da conta",
-    "logging_out": "Encerrando sessão..."
+    "logging_out": "Encerrando sessão...",
+    "account": "Conta",
+    "account_guest": "Convidado",
+    "account_protected": "Protegida",
+    "account_guest_copy": "Se sair da conta sem e-mail vinculado, você perde o acesso à sua cidade.",
+    "account_unknown_copy": "Com e-mail e senha você entra na sua cidade em qualquer aparelho.",
+    "account_email_copy": "Você entra com seu e-mail e senha.",
+    "account_social_copy": "Você entra com sua conta Google ou Apple.",
+    "link_email": "Vincular e-mail e senha"
   },
   "military": {
     "title": "Militar",
@@ -337,7 +363,8 @@
   "common": {
     "retry": "Tentar novamente",
     "refresh": "Atualizar",
-    "close": "Fechar"
+    "close": "Fechar",
+    "back": "Voltar"
   },
   "intro": {
     "skip": "Pular introdução",

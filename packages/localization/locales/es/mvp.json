@@ -40,7 +40,25 @@
     "world_closed": "Cerrado",
     "loading": "Preparando tu dominio...",
     "network_error": "No se pudo alcanzar el reino.",
-    "generic_error": "Algo salió mal. Inténtalo de nuevo."
+    "generic_error": "Algo salió mal. Inténtalo de nuevo.",
+    "show_password": "Mostrar contraseña",
+    "hide_password": "Ocultar contraseña",
+    "password_hint": "Mínimo 8 caracteres.",
+    "email_invalid": "Escribe un correo válido.",
+    "password_short": "La contraseña debe tener al menos 8 caracteres.",
+    "password_required": "Escribe tu contraseña.",
+    "email_taken": "Este correo ya está en uso. Escribe otro.",
+    "already_linked": "Esta cuenta ya tiene un acceso vinculado.",
+    "upgrade_success_copy": "Ya puedes entrar con tu correo y contraseña en cualquier dispositivo.",
+    "back_to_profile": "Volver al perfil",
+    "worlds_loading": "Buscando mundos...",
+    "worlds_empty": "No hay mundos disponibles",
+    "worlds_none_open": "No hay mundos abiertos en este momento.",
+    "worlds_retry_later": "Inténtalo de nuevo en unos minutos.",
+    "worlds_label": "Mundos",
+    "missing_name": "Escribe el nombre del gobernador.",
+    "missing_world": "Elige un mundo abierto.",
+    "missing_name_and_world": "Escribe el nombre y elige un mundo abierto."
   },
   "city": {
     "starter_name": "Aurora",
@@ -116,7 +134,15 @@
     "world_code": "Código del mundo · {code}",
     "city": "Ciudad inicial",
     "logout": "Cerrar sesión",
-    "logging_out": "Cerrando sesión..."
+    "logging_out": "Cerrando sesión...",
+    "account": "Cuenta",
+    "account_guest": "Invitado",
+    "account_protected": "Protegida",
+    "account_guest_copy": "Si cierras sesión sin vincular un correo, pierdes el acceso a tu ciudad.",
+    "account_unknown_copy": "Con correo y contraseña puedes entrar a tu ciudad en cualquier dispositivo.",
+    "account_email_copy": "Entras con tu correo y contraseña.",
+    "account_social_copy": "Entras con tu cuenta de Google o Apple.",
+    "link_email": "Vincular correo y contraseña"
   },
   "military": {
     "title": "Militar",
@@ -337,7 +363,8 @@
   "common": {
     "retry": "Reintentar",
     "refresh": "Actualizar",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "back": "Atrás"
   },
   "intro": {
     "skip": "Saltar introducción",

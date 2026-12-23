@@ -5,10 +5,17 @@ const ACCESS_TOKEN_KEY = 'secure_access_token';
 const REFRESH_TOKEN_KEY = 'secure_refresh_token';
 const TOKEN_PRESENCE_KEY = 'secure_tokens_present';
 const TOKEN_PRESENCE_VALUE = '1';
+const ACCOUNT_KIND_KEY = 'account_kind';
+
+const ACCOUNT_KINDS = ['guest', 'email', 'social'] as const;
+
+/** How the player signs in to this account. */
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 type Tokens = { access: string | null; refresh: string | null };
 
 let memoryCache: Tokens | undefined;
+let accountKindCache: AccountKind | null | undefined;
 
 async function isSecureStoreAvailable(): Promise<boolean> {
   try {
@@ -74,6 +81,33 @@ export async function clearTokens(): Promise<void> {
     await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
     await SecureStore.deleteItemAsync(TOKEN_PRESENCE_KEY);
+    await SecureStore.deleteItemAsync(ACCOUNT_KIND_KEY);
   }
   memoryCache = { access: null, refresh: null };
+  accountKindCache = null;
+}
+
+/**
+ * Remembers how this account signs in, because the API does not report it.
+ *
+ * A label, not a credential: `saveTokens` leaves it alone so it survives token
+ * renewal, and `clearTokens` removes it with the session. On the web it lives
+ * in memory only, like the tokens.
+ */
+export async function saveAccountKind(kind: AccountKind): Promise<void> {
+  accountKindCache = kind;
+  if (await isSecureStoreAvailable()) {
+    await SecureStore.setItemAsync(ACCOUNT_KIND_KEY, kind);
+  }
+}
+
+/** `null` for a session that started before the kind was recorded. */
+export async function getAccountKind(): Promise<AccountKind | null> {
+  if (accountKindCache !== undefined) return accountKindCache;
+
+  const stored = (await isSecureStoreAvailable())
+    ? await SecureStore.getItemAsync(ACCOUNT_KIND_KEY)
+    : null;
+  accountKindCache = ACCOUNT_KINDS.find((kind) => kind === stored) ?? null;
+  return accountKindCache;
 }

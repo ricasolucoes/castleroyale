@@ -4,16 +4,24 @@ import {
   ActivityIndicator,
   Image,
   ImageBackground,
+  ScrollView,
   StyleSheet,
   TextInput,
   KeyboardAvoidingView,
   Platform,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { AuthTokens, WorldList } from '@castleroyale/contracts';
 
 import { ApiError, apiRequest } from '@/api/client';
-import { clearTokens, saveTokens } from '@/features/auth/SecureStorage';
+import {
+  clearTokens,
+  saveAccountKind,
+  saveTokens,
+  type AccountKind,
+} from '@/features/auth/SecureStorage';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
 import { Text } from '@/shared/components/Text';
@@ -21,18 +29,63 @@ import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 import { getGoogleFirebaseIdentityToken } from '@/features/auth/firebaseAuth';
 
+const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Translation keys, each shown next to what it is about. */
+type FormErrors = {
+  email?: string | undefined;
+  password?: string | undefined;
+  form?: string | undefined;
+};
+
+/** Only what makes the request pointless; whether the password is right is the server's call. */
+function validate(email: string, password: string): FormErrors {
+  const errors: FormErrors = {};
+  if (!EMAIL_FORMAT.test(email)) errors.email = 'auth.email_invalid';
+  if (password.length === 0) errors.password = 'auth.password_required';
+  return errors;
+}
+
+/** `danger` marks the icon only: as text it stays under 4.5:1 on the dark theme. */
+function ErrorMessage({ message, variant }: { message: string; variant: 'body' | 'label' }) {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}
+    >
+      <MaterialCommunityIcons
+        aria-hidden
+        name="alert-circle-outline"
+        size={variant === 'body' ? theme.spacing.xl : theme.spacing.lg}
+        color={theme.color.danger}
+      />
+      <Text variant={variant} style={{ flex: 1 }}>
+        {message}
+      </Text>
+    </View>
+  );
+}
+
 export function LoginScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isPending, setIsPending] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [errors, setErrors] = useState<FormErrors>({});
   const styles = StyleSheet.create({
     screen: {
       flex: 1,
+      backgroundColor: theme.color.bg.base,
+    },
+    content: {
+      flexGrow: 1,
       justifyContent: 'center',
-      padding: theme.spacing.xl,
+      paddingHorizontal: theme.spacing.xl,
+      paddingTop: insets.top + theme.spacing.xl,
+      paddingBottom: insets.bottom + theme.spacing.xl,
     },
     hero: {
       position: 'absolute',
@@ -53,6 +106,12 @@ export function LoginScreen() {
     card: {
       gap: theme.spacing.md,
     },
+    field: {
+      gap: theme.spacing.xs,
+    },
+    inputInvalid: {
+      borderColor: theme.color.danger,
+    },
     input: {
       minHeight: theme.minTouchTarget,
       borderWidth: 1,
@@ -65,8 +124,9 @@ export function LoginScreen() {
     },
   });
 
-  async function finishLogin(tokens: AuthTokens) {
+  async function finishLogin(tokens: AuthTokens, kind: AccountKind) {
     await saveTokens(tokens.access_token, tokens.refresh_token);
+    await saveAccountKind(kind);
     const worlds = await apiRequest<WorldList>('/game/worlds', {}, { authenticated: true });
     router.replace(
       worlds.worlds.some((world) => world.has_player) ? '/(tabs)/city' : '/onboarding',
@@ -75,31 +135,39 @@ export function LoginScreen() {
 
   async function playAsGuest() {
     setIsPending(true);
-    setErrorKey(null);
+    setErrors({});
 
     try {
-      await finishLogin(await apiRequest<AuthTokens>('/auth/guest', { method: 'POST' }));
+      await finishLogin(await apiRequest<AuthTokens>('/auth/guest', { method: 'POST' }), 'guest');
     } catch (error) {
       await clearTokens();
-      setErrorKey(error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error');
+      setErrors({
+        form: error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error',
+      });
     } finally {
       setIsPending(false);
     }
   }
 
   async function signInWithEmail() {
+    const address = email.trim();
+    const invalid = validate(address, password);
+    setErrors(invalid);
+    if (invalid.email || invalid.password) return;
+
     setIsPending(true);
-    setErrorKey(null);
 
     try {
       const tokens = await apiRequest<AuthTokens>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: address, password }),
       });
-      await finishLogin(tokens);
+      await finishLogin(tokens, 'email');
     } catch (error) {
       await clearTokens();
-      setErrorKey(error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error');
+      setErrors({
+        form: error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error',
+      });
     } finally {
       setIsPending(false);
     }
@@ -107,7 +175,7 @@ export function LoginScreen() {
 
   async function signInWithSocial(provider: 'google' | 'apple') {
     setIsPending(true);
-    setErrorKey(null);
+    setErrors({});
 
     try {
       const token =
@@ -124,10 +192,12 @@ export function LoginScreen() {
           identity_token: token,
         }),
       });
-      await finishLogin(tokens);
+      await finishLogin(tokens, 'social');
     } catch (error) {
       await clearTokens();
-      setErrorKey(error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error');
+      setErrors({
+        form: error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error',
+      });
     } finally {
       setIsPending(false);
     }
@@ -135,7 +205,7 @@ export function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { backgroundColor: theme.color.bg.base }]}
+      style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ImageBackground
@@ -148,72 +218,88 @@ export function LoginScreen() {
       >
         <View style={styles.scrim} />
       </ImageBackground>
-      <Card style={styles.card}>
-        <Image
-          accessibilityLabel={t('auth.logo_accessibility')}
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          source={require('../../../../assets/logo.png')}
-          resizeMode="contain"
-          style={{
-            alignSelf: 'center',
-            width: theme.spacing['3xl'] * 2,
-            height: theme.spacing['3xl'] * 2,
-          }}
-        />
-        <Text variant="display">{t('auth.title')}</Text>
-        <Text color={theme.color.text.secondary}>{t('auth.subtitle')}</Text>
-        <Button
-          title={t('intro.lore_banner')}
-          variant="secondary"
-          onPress={() => router.push('/intro')}
-        />
-        {errorKey && <Text color={theme.color.danger}>{t(errorKey)}</Text>}
-        <TextInput
-          accessibilityLabel={t('auth.email')}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          onChangeText={setEmail}
-          placeholder={t('auth.email')}
-          placeholderTextColor={theme.color.text.secondary}
-          style={styles.input}
-          value={email}
-        />
-        <TextInput
-          accessibilityLabel={t('auth.password')}
-          autoComplete="password"
-          onChangeText={setPassword}
-          placeholder={t('auth.password')}
-          placeholderTextColor={theme.color.text.secondary}
-          secureTextEntry
-          style={styles.input}
-          value={password}
-        />
-        <Button
-          title={isPending ? t('auth.signing_in') : t('auth.email_sign_in')}
-          onPress={() => void signInWithEmail()}
-          disabled={isPending || email.length === 0 || password.length === 0}
-        />
-        <Button
-          title={isPending ? t('auth.loading') : t('auth.play_guest')}
-          onPress={() => void playAsGuest()}
-          disabled={isPending}
-          variant="secondary"
-        />
-        <Button
-          title={isPending ? t('auth.loading') : t('auth.apple')}
-          onPress={() => void signInWithSocial('apple')}
-          disabled={isPending}
-          variant="secondary"
-        />
-        <Button
-          title={isPending ? t('auth.loading') : t('auth.google')}
-          onPress={() => void signInWithSocial('google')}
-          disabled={isPending}
-          variant="secondary"
-        />
-        {isPending && <ActivityIndicator color={theme.color.accent.bronze} />}
-      </Card>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <Card style={styles.card}>
+          <Image
+            accessibilityLabel={t('auth.logo_accessibility')}
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            source={require('../../../../assets/logo.png')}
+            resizeMode="contain"
+            style={{
+              alignSelf: 'center',
+              width: theme.spacing['3xl'] * 2,
+              height: theme.spacing['3xl'] * 2,
+            }}
+          />
+          <Text variant="display">{t('auth.title')}</Text>
+          <Text color={theme.color.text.secondary}>{t('auth.subtitle')}</Text>
+          <Button
+            title={t('intro.lore_banner')}
+            variant="secondary"
+            onPress={() => router.push('/intro')}
+          />
+          {errors.form && <ErrorMessage variant="body" message={t(errors.form)} />}
+          <View style={styles.field}>
+            <TextInput
+              accessibilityLabel={t('auth.email_label')}
+              accessibilityHint={errors.email && t(errors.email)}
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              onChangeText={(value) => {
+                setEmail(value);
+                setErrors((current) => ({ password: current.password }));
+              }}
+              placeholder={t('auth.email_label')}
+              placeholderTextColor={theme.color.text.secondary}
+              style={[styles.input, errors.email ? styles.inputInvalid : undefined]}
+              value={email}
+            />
+            {errors.email && <ErrorMessage variant="label" message={t(errors.email)} />}
+          </View>
+          <View style={styles.field}>
+            <TextInput
+              accessibilityLabel={t('auth.password')}
+              accessibilityHint={errors.password && t(errors.password)}
+              autoComplete="password"
+              onChangeText={(value) => {
+                setPassword(value);
+                setErrors((current) => ({ email: current.email }));
+              }}
+              placeholder={t('auth.password')}
+              placeholderTextColor={theme.color.text.secondary}
+              secureTextEntry
+              style={[styles.input, errors.password ? styles.inputInvalid : undefined]}
+              value={password}
+            />
+            {errors.password && <ErrorMessage variant="label" message={t(errors.password)} />}
+          </View>
+          <Button
+            title={isPending ? t('auth.signing_in') : t('auth.email_sign_in')}
+            onPress={() => void signInWithEmail()}
+            disabled={isPending}
+          />
+          <Button
+            title={isPending ? t('auth.loading') : t('auth.play_guest')}
+            onPress={() => void playAsGuest()}
+            disabled={isPending}
+            variant="secondary"
+          />
+          <Button
+            title={isPending ? t('auth.loading') : t('auth.apple')}
+            onPress={() => void signInWithSocial('apple')}
+            disabled={isPending}
+            variant="secondary"
+          />
+          <Button
+            title={isPending ? t('auth.loading') : t('auth.google')}
+            onPress={() => void signInWithSocial('google')}
+            disabled={isPending}
+            variant="secondary"
+          />
+          {isPending && <ActivityIndicator color={theme.color.accent.bronze} />}
+        </Card>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }

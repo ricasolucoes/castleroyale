@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { GameBootstrap } from '@castleroyale/contracts';
 
 import { ApiError, apiRequest } from '@/api/client';
-import { clearTokens } from '@/features/auth/SecureStorage';
-import { Badge } from '@/shared/components/Badge';
+import { clearTokens, getAccountKind, type AccountKind } from '@/features/auth/SecureStorage';
+import { Badge, type BadgeProps } from '@/shared/components/Badge';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
 import { Skeleton } from '@/shared/components/Skeleton';
@@ -19,14 +20,59 @@ function errorKey(error: unknown): string {
   return error instanceof ApiError ? `errors.${error.code}` : 'errors.network';
 }
 
+/** `unknown` is a session older than the marker: it may or may not be linked already. */
+const ACCOUNT_BLOCK: Record<
+  AccountKind | 'unknown',
+  { copy: string; canLink: boolean; badge?: { label: string; variant: NonNullable<BadgeProps['variant']> } }
+> = {
+  guest: {
+    copy: 'profile.account_guest_copy',
+    canLink: true,
+    badge: { label: 'profile.account_guest', variant: 'warning' },
+  },
+  email: {
+    copy: 'profile.account_email_copy',
+    canLink: false,
+    badge: { label: 'profile.account_protected', variant: 'success' },
+  },
+  social: {
+    copy: 'profile.account_social_copy',
+    canLink: false,
+    badge: { label: 'profile.account_protected', variant: 'success' },
+  },
+  unknown: { copy: 'profile.account_unknown_copy', canLink: true },
+};
+
 export default function ProfileScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const [logoutError, setLogoutError] = useState<string | null>(null);
+  // Null until read, so the block never flashes the wrong account state.
+  const [accountKind, setAccountKind] = useState<AccountKind | 'unknown' | null>(null);
+
+  // On focus, not on mount: the tab stays mounted while the player links an email.
+  useFocusEffect(
+    useCallback(() => {
+      let isCurrent = true;
+      getAccountKind()
+        .catch(() => null)
+        .then((kind) => {
+          if (isCurrent) setAccountKind(kind ?? 'unknown');
+        });
+      return () => {
+        isCurrent = false;
+      };
+    }, []),
+  );
+
   const styles = StyleSheet.create({
+    screen: { flex: 1, backgroundColor: theme.color.bg.base },
     content: {
       flexGrow: 1,
+      width: '100%',
+      maxWidth: theme.spacing['3xl'] * 12,
+      alignSelf: 'center',
       gap: theme.spacing.lg,
       paddingHorizontal: theme.spacing.lg,
       paddingBottom: theme.spacing['2xl'],
@@ -42,6 +88,8 @@ export default function ProfileScreen() {
     identityCopy: { flex: 1, gap: theme.spacing.xs },
     loading: { gap: theme.spacing.md },
     error: { gap: theme.spacing.md },
+    errorRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+    errorText: { flex: 1 },
   });
   const profileQuery = useQuery({
     queryKey: ['game', 'profile'],
@@ -57,6 +105,19 @@ export default function ProfileScreen() {
       router.replace('/auth/login');
     },
   });
+
+  // `danger` marks the icon only: as text it stays under 4.5:1 on the dark theme.
+  const errorMessage = (key: string) => (
+    <View accessibilityLiveRegion="polite" style={styles.errorRow}>
+      <MaterialCommunityIcons
+        aria-hidden
+        name="alert-circle-outline"
+        size={theme.spacing.xl}
+        color={theme.color.danger}
+      />
+      <Text style={styles.errorText}>{t(key)}</Text>
+    </View>
+  );
 
   if (profileQuery.isPending) {
     return (
@@ -81,7 +142,7 @@ export default function ProfileScreen() {
           { flex: 1, backgroundColor: theme.color.bg.base, padding: insets.top + theme.spacing.lg },
         ]}
       >
-        <Text color={theme.color.danger}>{t(errorKey(profileQuery.error))}</Text>
+        {errorMessage(errorKey(profileQuery.error))}
         <Button
           title={t('common.retry')}
           variant="secondary"
@@ -92,13 +153,12 @@ export default function ProfileScreen() {
   }
 
   const profile = profileQuery.data;
+  const account = accountKind && ACCOUNT_BLOCK[accountKind];
 
   return (
     <ScrollView
-      contentContainerStyle={[
-        styles.content,
-        { backgroundColor: theme.color.bg.base, paddingTop: insets.top + theme.spacing.lg },
-      ]}
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + theme.spacing.lg }]}
     >
       <View style={styles.heading}>
         <Text variant="display">{t('profile.title')}</Text>
@@ -117,6 +177,21 @@ export default function ProfileScreen() {
         </View>
       </Card>
 
+      {account && (
+        <Card style={styles.identity}>
+          <View style={styles.identityHeader}>
+            <Text variant="heading">{t('profile.account')}</Text>
+            {account.badge && (
+              <Badge label={t(account.badge.label)} variant={account.badge.variant} />
+            )}
+          </View>
+          <Text>{t(account.copy)}</Text>
+          {account.canLink && (
+            <Button title={t('profile.link_email')} onPress={() => router.push('/auth/upgrade')} />
+          )}
+        </Card>
+      )}
+
       <Card style={styles.heading}>
         <Text variant="heading">{t('profile.world')}</Text>
         <Text>{profile.world.name}</Text>
@@ -133,7 +208,7 @@ export default function ProfileScreen() {
         </Text>
       </Card>
 
-      {logoutError && <Text color={theme.color.danger}>{t(logoutError)}</Text>}
+      {logoutError && errorMessage(logoutError)}
       <Button
         title={logout.isPending ? t('profile.logging_out') : t('profile.logout')}
         variant="danger"

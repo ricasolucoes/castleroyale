@@ -1,0 +1,170 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ErrorCode, WorldOption } from '@castleroyale/contracts';
+
+import { ApiError, NetworkError } from '../src/api/client';
+import { OnboardingScreen } from '../src/features/player/components/OnboardingScreen';
+
+const mockApiRequest = jest.fn();
+const mockReplace = jest.fn();
+
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
+jest.mock('expo-router', () => ({ router: { replace: (path: string) => mockReplace(path) } }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('../src/api/client', () => ({
+  ...jest.requireActual('../src/api/client'),
+  apiRequest: (...args: unknown[]) => mockApiRequest(...args),
+}));
+jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    MaterialCommunityIcons: ({ name }: { name: string }) => <View testID={`icon-${name}`} />,
+  };
+});
+
+function world(name: string, status: WorldOption['status'] = 'open'): WorldOption {
+  return {
+    id: `id-${name}`,
+    code: `code-${name}`,
+    name,
+    population: 10,
+    capacity: 50,
+    status,
+    has_player: false,
+  } as WorldOption;
+}
+
+const apiError = (status: number, code: ErrorCode) =>
+  new ApiError(status, { error: { code, message: 'x', retryable: false } });
+
+let client: QueryClient;
+function open() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <OnboardingScreen />
+    </QueryClientProvider>,
+  );
+}
+const radio = (name: string) => screen.getByRole('radio', { name: new RegExp(`^${name},`) });
+const enter = () => screen.getByRole('button', { name: 'Entrar no mundo' });
+const typeName = (value: string) =>
+  fireEvent.changeText(screen.getByLabelText('Nome do governador'), value);
+
+describe('onboarding', () => {
+  beforeEach(() => {
+    mockApiRequest.mockReset();
+    mockReplace.mockReset();
+  });
+  afterEach(() => client.clear());
+
+  it('says what is missing until there is a name and a world', async () => {
+    mockApiRequest.mockResolvedValue({ worlds: [world('Aurora'), world('Boreal')] });
+    open();
+
+    expect(await screen.findByText('Digite o nome e escolha um mundo aberto.')).toBeTruthy();
+    expect(enter()).toBeDisabled();
+
+    typeName('Aureliano');
+    expect(screen.getByText('Escolha um mundo aberto.')).toBeTruthy();
+
+    typeName('  ');
+    fireEvent.press(radio('Boreal'));
+    expect(screen.getByText('Digite o nome do governador.')).toBeTruthy();
+
+    typeName('Aureliano');
+    expect(enter()).toBeEnabled();
+    fireEvent.press(enter());
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(tabs)/city'));
+    expect(mockApiRequest.mock.calls[1][0]).toBe('/game/worlds/id-Boreal/select');
+  });
+
+  it('marks the chosen world with an icon and the checked state, not only colour', async () => {
+    mockApiRequest.mockResolvedValue({ worlds: [world('Aurora'), world('Boreal')] });
+    open();
+
+    await screen.findByText('Aurora');
+    expect(screen.queryByTestId('icon-check-circle')).toBeNull();
+    fireEvent.press(radio('Aurora'));
+    expect(screen.getAllByTestId('icon-check-circle')).toHaveLength(1);
+    expect(radio('Aurora')).toBeChecked();
+    expect(radio('Boreal')).not.toBeChecked();
+  });
+
+  it('starts with the only open world chosen and the others unavailable', async () => {
+    mockApiRequest.mockResolvedValue({
+      worlds: [world('Aurora'), world('Boreal', 'full'), world('Cinzas', 'closed')],
+    });
+    open();
+
+    await screen.findByText('Aurora');
+    expect(radio('Aurora')).toBeChecked();
+    expect(radio('Boreal')).toBeDisabled();
+    expect(radio('Cinzas')).toBeDisabled();
+    expect(screen.getByText('Lotado')).toBeTruthy();
+    expect(screen.getByText('Fechado')).toBeTruthy();
+    expect(screen.getByTestId('icon-account-group')).toBeTruthy();
+    expect(screen.getByTestId('icon-lock')).toBeTruthy();
+    expect(screen.queryByText('code-Aurora')).toBeNull();
+    expect(screen.getByText('Digite o nome do governador.')).toBeTruthy();
+  });
+
+  it('offers a retry, and no way in, when the list is empty', async () => {
+    mockApiRequest.mockResolvedValueOnce({ worlds: [] });
+    open();
+
+    expect(await screen.findByText('Nenhum mundo disponível')).toBeTruthy();
+    expect(screen.queryByTestId('icon-alert-circle-outline')).toBeNull();
+    expect(screen.queryByText('Entrar no mundo')).toBeNull();
+
+    mockApiRequest.mockResolvedValueOnce({ worlds: [world('Aurora')] });
+    fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByText('Aurora')).toBeTruthy();
+  });
+
+  it('offers a retry, and no way in, when no world is open', async () => {
+    mockApiRequest.mockResolvedValue({ worlds: [world('Boreal', 'full')] });
+    open();
+
+    expect(await screen.findByText('Nenhum mundo aberto no momento.')).toBeTruthy();
+    expect(screen.getByText('Boreal')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
+    expect(screen.queryByText('Entrar no mundo')).toBeNull();
+  });
+
+  it('shows text while loading, and tells no network from a server error', async () => {
+    mockApiRequest.mockRejectedValueOnce(new NetworkError('offline'));
+    open();
+    expect(screen.getByText('Buscando mundos...')).toBeTruthy();
+    expect(await screen.findByText('Não foi possível conectar ao reino.')).toBeTruthy();
+
+    mockApiRequest.mockRejectedValueOnce(apiError(500, 'SERVER_ERROR'));
+    fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(
+      await screen.findByText('Erro no servidor. Tente novamente em instantes.'),
+    ).toBeTruthy();
+  });
+
+  it('drops a world that filled up on the way in', async () => {
+    mockApiRequest.mockResolvedValueOnce({ worlds: [world('Aurora'), world('Boreal')] });
+    open();
+    await screen.findByText('Aurora');
+    typeName('Aureliano');
+    fireEvent.press(radio('Aurora'));
+
+    mockApiRequest.mockRejectedValueOnce(apiError(409, 'WORLD_FULL'));
+    mockApiRequest.mockResolvedValueOnce({
+      worlds: [world('Aurora', 'full'), world('Boreal'), world('Cinzas')],
+    });
+    fireEvent.press(enter());
+
+    expect(await screen.findByText('Este mundo está lotado.')).toBeTruthy();
+    await waitFor(() => expect(radio('Aurora')).toBeDisabled());
+    expect(enter()).toBeDisabled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+});

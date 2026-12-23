@@ -1,134 +1,275 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
 import type { GameBootstrap, WorldList, WorldOption } from '@castleroyale/contracts';
 
 import { ApiError, apiRequest } from '@/api/client';
+import { Badge, type BadgeProps } from '@/shared/components/Badge';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
+import { SceneMessage } from '@/shared/components/SceneMessage';
 import { Text } from '@/shared/components/Text';
+import { TextField } from '@/shared/components/TextField';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
-import { useQuery } from '@tanstack/react-query';
+
+const STATUS_BADGE: Record<WorldOption['status'], NonNullable<BadgeProps['variant']>> = {
+  open: 'success',
+  full: 'warning',
+  closed: 'danger',
+};
+
+function errorKey(error: unknown): string {
+  return error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error';
+}
+
+/** What still keeps the player from entering, as a translation key. */
+function missingKey(hasName: boolean, hasWorld: boolean): string | null {
+  if (!hasName && !hasWorld) return 'auth.missing_name_and_world';
+  if (!hasName) return 'auth.missing_name';
+  return hasWorld ? null : 'auth.missing_world';
+}
 
 export function OnboardingScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  const [selectedWorld, setSelectedWorld] = useState<WorldOption | null>(null);
+  const [chosenWorldId, setChosenWorldId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [isEntering, setIsEntering] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [enterError, setEnterError] = useState<string | null>(null);
   const worldsQuery = useQuery({
     queryKey: ['game', 'worlds'],
     queryFn: () => apiRequest<WorldList>('/game/worlds', {}, { authenticated: true }),
   });
 
+  const column = {
+    width: '100%',
+    maxWidth: theme.spacing['3xl'] * 12,
+    alignSelf: 'center',
+    paddingHorizontal: theme.spacing.lg,
+  } as const;
   const styles = StyleSheet.create({
-    screen: { flex: 1, padding: theme.spacing.xl },
-    content: { gap: theme.spacing.md, paddingBottom: theme.spacing.xl },
-    worlds: { gap: theme.spacing.sm },
-    worldCard: { gap: theme.spacing.xs },
-    selected: { borderColor: theme.color.accent.bronze, borderWidth: 2 },
-    input: {
-      minHeight: theme.minTouchTarget,
-      borderWidth: 1,
-      borderColor: theme.color.border.subtle,
-      borderRadius: theme.radius.md,
-      paddingHorizontal: theme.spacing.md,
-      color: theme.color.text.primary,
-      backgroundColor: theme.color.bg.base,
-      fontSize: theme.typography.body.size,
+    screen: { flex: 1, backgroundColor: theme.color.bg.base },
+    content: {
+      ...column,
+      gap: theme.spacing.lg,
+      paddingTop: insets.top + theme.spacing.lg,
+      paddingBottom: theme.spacing.lg,
     },
+    heading: { gap: theme.spacing.xs },
+    worlds: { gap: theme.spacing.sm },
+    world: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md },
+    selected: { borderColor: theme.color.accent.bronze },
+    unavailable: { backgroundColor: theme.color.bg.sunken, elevation: theme.elevation.flat },
+    worldCopy: { flex: 1, gap: theme.spacing.xs },
+    footer: { borderTopWidth: 1, borderTopColor: theme.color.border.subtle },
+    footerContent: {
+      ...column,
+      gap: theme.spacing.sm,
+      paddingTop: theme.spacing.md,
+      paddingBottom: insets.bottom + theme.spacing.lg,
+    },
+    error: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+    errorText: { flex: 1 },
   });
 
+  if (worldsQuery.isPending) {
+    return <SceneMessage tone="working" title={t('auth.worlds_loading')} />;
+  }
+
+  const retry = (
+    <Button
+      title={worldsQuery.isFetching ? t('auth.worlds_loading') : t('common.retry')}
+      variant="secondary"
+      disabled={worldsQuery.isFetching}
+      onPress={() => void worldsQuery.refetch()}
+    />
+  );
+
+  // A failed refresh keeps the list already on screen; the server re-checks the choice anyway.
+  if (!worldsQuery.data) {
+    return <SceneMessage tone="problem" title={t(errorKey(worldsQuery.error))} action={retry} />;
+  }
+
+  const { worlds } = worldsQuery.data;
+  if (worlds.length === 0) {
+    return (
+      <SceneMessage
+        tone="empty"
+        title={t('auth.worlds_empty')}
+        detail={t('auth.worlds_retry_later')}
+        action={retry}
+      />
+    );
+  }
+
+  const openWorlds = worlds.filter((world) => world.status === 'open');
+  const onlyOpenWorld = openWorlds.length === 1 ? openWorlds[0] : undefined;
+  // Looked up among the open ones, so a world that fills up stops being the choice.
+  const selectedWorld = openWorlds.find((world) => world.id === chosenWorldId) ?? onlyOpenWorld;
+  const missing = missingKey(name.trim().length > 0, selectedWorld !== undefined);
+
   async function enterWorld() {
-    if (!selectedWorld || name.trim().length === 0) return;
+    if (!selectedWorld || missing || isEntering) return;
 
     setIsEntering(true);
-    setErrorKey(null);
+    setEnterError(null);
     try {
-      await apiRequest<GameBootstrap>(`/game/worlds/${encodeURIComponent(selectedWorld.id)}/select`, {
-        method: 'POST',
-        body: JSON.stringify({ world_id: selectedWorld.id, name }),
-      }, { authenticated: true });
+      await apiRequest<GameBootstrap>(
+        `/game/worlds/${encodeURIComponent(selectedWorld.id)}/select`,
+        { method: 'POST', body: JSON.stringify({ world_id: selectedWorld.id, name }) },
+        { authenticated: true },
+      );
       router.replace('/(tabs)/city');
     } catch (error) {
-      setErrorKey(error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error');
+      setEnterError(errorKey(error));
+      if (error instanceof ApiError && ['WORLD_FULL', 'WORLD_CLOSED'].includes(error.code)) {
+        void worldsQuery.refetch();
+      }
     } finally {
       setIsEntering(false);
     }
   }
 
-  function statusLabel(world: WorldOption): string {
-    return t(`auth.world_${world.status}`);
-  }
-
-  if (worldsQuery.isPending) {
-    return <ActivityIndicator style={styles.screen} color={theme.color.accent.bronze} />;
-  }
-
-  if (worldsQuery.error || !worldsQuery.data) {
-    return (
-      <View style={[styles.screen, { backgroundColor: theme.color.bg.base, justifyContent: 'center' }]}>
-        <Card style={styles.content}>
-          <Text color={theme.color.danger}>{t('auth.network_error')}</Text>
-          <Button title={t('common.retry')} variant="secondary" onPress={() => void worldsQuery.refetch()} />
-        </Card>
-      </View>
-    );
+  function worldIcon(world: WorldOption) {
+    if (world.status === 'full') return 'account-group';
+    if (world.status === 'closed') return 'lock';
+    return world.id === selectedWorld?.id ? 'check-circle' : 'circle-outline';
   }
 
   return (
-    <KeyboardAvoidingView 
-      style={{ flex: 1, backgroundColor: theme.color.bg.base }} 
+    <KeyboardAvoidingView
+      style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text variant="display">{t('auth.onboarding_title')}</Text>
-        <Text color={theme.color.text.secondary}>{t('auth.onboarding_subtitle')}</Text>
-        {errorKey && <Text color={theme.color.danger}>{t(errorKey)}</Text>}
-        <TextInput
-          accessibilityLabel={t('auth.player_name')}
-          autoCapitalize="words"
-          onChangeText={setName}
-          placeholder={t('auth.player_name_placeholder')}
-          placeholderTextColor={theme.color.text.secondary}
-          style={styles.input}
-          value={name}
-        />
-        <View style={styles.worlds}>
-          {worldsQuery.data.worlds.map((world) => {
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <View style={styles.heading}>
+          <Text variant="display">{t('auth.onboarding_title')}</Text>
+          {openWorlds.length > 0 && (
+            <Text color={theme.color.text.secondary}>{t('auth.onboarding_subtitle')}</Text>
+          )}
+        </View>
+        {openWorlds.length > 0 && (
+          <TextField
+            label={t('auth.player_name')}
+            autoCapitalize="words"
+            autoCorrect={false}
+            editable={!isEntering}
+            onChangeText={(value) => {
+              setName(value);
+              setEnterError(null);
+            }}
+            placeholder={t('auth.player_name_placeholder')}
+            returnKeyType="done"
+            value={name}
+          />
+        )}
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t('auth.worlds_label')}
+          style={styles.worlds}
+        >
+          {worlds.map((world) => {
             const unavailable = world.status !== 'open';
+            const selected = world.id === selectedWorld?.id;
+            const status = t(`auth.world_${world.status}`);
+            const population = t('auth.world_population', {
+              population: world.population,
+              capacity: world.capacity,
+            });
             return (
               <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: unavailable, selected: selectedWorld?.id === world.id }}
-                disabled={unavailable}
+                accessibilityRole="radio"
+                accessibilityLabel={`${world.name}, ${status}, ${population}`}
+                aria-checked={selected}
+                aria-disabled={unavailable}
+                disabled={unavailable || isEntering}
                 key={world.id}
-                onPress={() => setSelectedWorld(world)}
+                onPress={() => {
+                  setChosenWorldId(world.id);
+                  setEnterError(null);
+                }}
               >
                 <Card
                   style={{
-                    ...styles.worldCard,
-                    ...(selectedWorld?.id === world.id ? styles.selected : {}),
-                    ...(unavailable ? { opacity: 0.55 } : {}),
+                    ...styles.world,
+                    ...(selected ? styles.selected : {}),
+                    ...(unavailable ? styles.unavailable : {}),
                   }}
                 >
-                  <Text variant="heading">{world.name}</Text>
-                  <Text color={theme.color.text.secondary}>{world.code}</Text>
-                  <Text>{t('auth.world_population', { population: world.population, capacity: world.capacity })}</Text>
-                  <Text color={unavailable ? theme.color.danger : theme.color.success}>{statusLabel(world)}</Text>
+                  <MaterialCommunityIcons
+                    name={worldIcon(world)}
+                    size={theme.spacing.xl}
+                    color={selected ? theme.color.accent.bronze : theme.color.text.secondary}
+                  />
+                  <View style={styles.worldCopy}>
+                    <Text
+                      variant="heading"
+                      color={unavailable ? theme.color.text.secondary : theme.color.text.primary}
+                    >
+                      {world.name}
+                    </Text>
+                    <Text variant="label" color={theme.color.text.secondary}>
+                      {population}
+                    </Text>
+                  </View>
+                  <Badge label={status} variant={STATUS_BADGE[world.status]} />
                 </Card>
               </Pressable>
             );
           })}
         </View>
-        <Button
-          title={isEntering ? t('auth.entering_world') : t('auth.enter_world')}
-          disabled={isEntering || selectedWorld === null || name.trim().length === 0}
-          onPress={() => void enterWorld()}
-        />
       </ScrollView>
+
+      <View style={styles.footer}>
+        <View style={styles.footerContent}>
+          {enterError && (
+            <View accessibilityLiveRegion="polite" style={styles.error}>
+              <MaterialCommunityIcons
+                aria-hidden
+                name="alert-circle-outline"
+                size={theme.spacing.xl}
+                color={theme.color.danger}
+              />
+              <Text style={styles.errorText}>{t(enterError)}</Text>
+            </View>
+          )}
+          {openWorlds.length === 0 ? (
+            <>
+              <Text>{t('auth.worlds_none_open')}</Text>
+              <Text variant="label" color={theme.color.text.secondary}>
+                {t('auth.worlds_retry_later')}
+              </Text>
+              {retry}
+            </>
+          ) : (
+            <>
+              {missing && (
+                <Text variant="label" color={theme.color.text.secondary}>
+                  {t(missing)}
+                </Text>
+              )}
+              <Button
+                title={isEntering ? t('auth.entering_world') : t('auth.enter_world')}
+                accessibilityHint={missing ? t(missing) : undefined}
+                disabled={isEntering || missing !== null}
+                onPress={() => void enterWorld()}
+              />
+            </>
+          )}
+        </View>
+      </View>
     </KeyboardAvoidingView>
   );
 }
