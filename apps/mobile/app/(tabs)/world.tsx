@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { WorldData } from '@castleroyale/contracts';
 
 import { ApiError, apiRequest } from '@/api/client';
-import { MapCanvas } from '@/features/world/components/MapCanvas';
 import { WorldArtGallery } from '@/features/world/components/WorldArtGallery';
+import { WorldMap } from '@/features/world/components/WorldMap';
 import { useWorldViewport } from '@/features/world/data/useWorldViewport';
 import { useCameraStore } from '@/features/world/state/cameraStore';
 import { WorldTileDetailSheet } from '@/features/world/components/WorldTileDetailSheet';
@@ -93,7 +93,7 @@ export default function WorldScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.sunken }}>
       {/* The map is the screen. Everything else floats over it. */}
-      <MapCanvas
+      <WorldMap
         tiles={viewportQuery.data?.viewport.tiles ?? []}
         bounds={mapBounds}
         playerX={playerX}
@@ -110,7 +110,6 @@ export default function WorldScreen() {
           position: 'absolute',
           right: theme.spacing.lg,
           bottom: theme.spacing.lg + theme.minTouchTarget + theme.spacing.sm,
-          zIndex: 10,
         }}
       >
         <Button

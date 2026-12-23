@@ -27,7 +27,11 @@ jest.mock('@gorhom/bottom-sheet', () => {
   const BottomSheetMock = ReactMock.forwardRef((props: any, _ref: any) => (
     <ReactNativeMock.View testID="gorhom-bottom-sheet" {...props} />
   ));
-  return { __esModule: true, default: BottomSheetMock };
+  return {
+    __esModule: true,
+    default: BottomSheetMock,
+    BottomSheetScrollView: ReactNativeMock.View,
+  };
 });
 
 jest.mock('@expo/vector-icons', () => {

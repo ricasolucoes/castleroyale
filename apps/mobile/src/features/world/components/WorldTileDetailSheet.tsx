@@ -33,13 +33,13 @@ export function WorldTileDetailSheet({
   const theme = useTheme();
   const { t } = useTranslation();
 
+  if (!open) return null;
+
   return (
     <BottomSheet
       accessibilityViewIsModal
       enablePanDownToClose
-      index={open ? 0 : -1}
       onClose={onClose}
-      snapPoints={[`${theme.spacing['3xl']}%`]}
     >
       <View style={{ gap: theme.spacing.md, padding: theme.spacing.lg }}>
         <Text accessibilityRole="header" variant="heading">

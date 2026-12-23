@@ -92,13 +92,13 @@ export function TechnologyDetailSheet({
   const costText = nextLevel ? formatResourceCost(nextLevel.cost, (r) => t(`resources.${r}`)) : '';
   const durationText = nextLevel ? formatDuration(nextLevel.research_time_seconds * 1000) : '';
 
+  if (!open) return null;
+
   return (
     <BottomSheet
       accessibilityViewIsModal
       enablePanDownToClose
-      index={open ? 0 : -1}
       onClose={onClose}
-      snapPoints={[`${theme.spacing['3xl'] * 4}%`]}
     >
       <View style={{ gap: theme.spacing.md, padding: theme.spacing.lg }}>
         {technology === null ? (

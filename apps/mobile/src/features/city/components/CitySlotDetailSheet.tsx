@@ -70,13 +70,13 @@ export function CitySlotDetailSheet({
     : '';
   const durationText = building ? formatDuration(building.build_time_seconds * 1000) : '';
 
+  if (!open) return null;
+
   return (
     <BottomSheet
       accessibilityViewIsModal
       enablePanDownToClose
-      index={open ? 0 : -1}
       onClose={onClose}
-      snapPoints={[`${theme.spacing['3xl'] * 4}%`]}
     >
       <View style={{ gap: theme.spacing.md, padding: theme.spacing.lg }}>
         <Text accessibilityRole="header" variant="heading">

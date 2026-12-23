@@ -31,6 +31,8 @@ apps/api/.phpstan.cache/
 apps/mobile/.expo/
 apps/mobile/dist/
 apps/mobile/web-build/
+# CanvasKit (8 MB), copiado de node_modules pelo script `web`
+apps/mobile/public/canvaskit.wasm
 apps/mobile/ios/
 apps/mobile/android/
 apps/mobile/expo-env.d.ts

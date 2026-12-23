@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Canvas, PaintStyle, Picture, Skia, type SkCanvas, type SkPath } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -466,6 +466,27 @@ export function MapCanvas({
     return nextPicture;
   }, [commands, theme, width, height, lod, tileSize, selectedX, selectedY, bounds]);
 
+  const selectAt = (pointX: number, pointY: number) => {
+    let x = Math.floor(pointX / tileSize) + bounds.minX;
+    let y = Math.floor(pointY / tileSize) + bounds.minY;
+
+    let closestDist = Infinity;
+    for (const city of cities) {
+      const cx = (city.x - bounds.minX + 0.5) * tileSize;
+      const cy = (city.y - bounds.minY + 0.5) * tileSize;
+      const dist = Math.sqrt((pointX - cx) ** 2 + (pointY - cy) ** 2);
+      if (dist <= theme.minTouchTarget / 2 && dist < closestDist) {
+        closestDist = dist;
+        x = city.x;
+        y = city.y;
+      }
+    }
+
+    selectionFeedback();
+    selectCoordinate(x, y);
+    onTilePress?.(x, y);
+  };
+
   const pan = Gesture.Pan()
     .onStart(() => {
       'worklet';
@@ -496,7 +517,18 @@ export function MapCanvas({
       'worklet';
       zoom.value = clampZoom(startZoom.value * event.scale);
     });
-  const gesture = Gesture.Simultaneous(pan, pinch);
+  // Skia's web Canvas drops every touch prop, so there `onTouchEnd` below never
+  // fires and the tap has to come from the gesture layer.
+  const gesture =
+    Platform.OS === 'web'
+      ? Gesture.Simultaneous(
+          pan,
+          pinch,
+          Gesture.Tap()
+            .runOnJS(true)
+            .onEnd((event) => selectAt(event.x, event.y)),
+        )
+      : Gesture.Simultaneous(pan, pinch);
   const animatedStyle = useAnimatedStyle(() => {
     'worklet';
     return {
@@ -549,27 +581,9 @@ export function MapCanvas({
         <AnimatedView style={[styles.canvas, animatedStyle]}>
           <Canvas
             style={styles.canvas}
-            onTouchEnd={(event) => {
-              const { locationX, locationY } = event.nativeEvent;
-              let x = Math.floor(locationX / tileSize) + bounds.minX;
-              let y = Math.floor(locationY / tileSize) + bounds.minY;
-
-              let closestDist = Infinity;
-              for (const city of cities) {
-                const cx = (city.x - bounds.minX + 0.5) * tileSize;
-                const cy = (city.y - bounds.minY + 0.5) * tileSize;
-                const dist = Math.sqrt((locationX - cx) ** 2 + (locationY - cy) ** 2);
-                if (dist <= theme.minTouchTarget / 2 && dist < closestDist) {
-                  closestDist = dist;
-                  x = city.x;
-                  y = city.y;
-                }
-              }
-
-              selectionFeedback();
-              selectCoordinate(x, y);
-              onTilePress?.(x, y);
-            }}
+            onTouchEnd={(event) =>
+              selectAt(event.nativeEvent.locationX, event.nativeEvent.locationY)
+            }
           >
             <Picture picture={picture} />
           </Canvas>

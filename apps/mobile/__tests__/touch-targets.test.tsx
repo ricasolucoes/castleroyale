@@ -15,6 +15,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
   return {
     __esModule: true,
     default: BottomSheetMock,
+    BottomSheetScrollView: ReactNativeMock.View,
   };
 });
 

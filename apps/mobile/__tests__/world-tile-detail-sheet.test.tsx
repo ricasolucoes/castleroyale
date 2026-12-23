@@ -1,7 +1,6 @@
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, within } from '@testing-library/react-native';
 import { WorldTileDetailSheet } from '../src/features/world/components/WorldTileDetailSheet';
-import { spacing } from '@castleroyale/tooling/design-tokens';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -30,6 +29,10 @@ jest.mock('@gorhom/bottom-sheet', () => {
   return {
     __esModule: true,
     default: BottomSheetMock,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    BottomSheetScrollView: (props: any) => (
+      <ReactNativeMock.View testID="gorhom-scroll-view" {...props} />
+    ),
   };
 });
 
@@ -43,7 +46,7 @@ describe('WorldTileDetailSheet', () => {
   };
 
   it('renders server terrain and coordinate values when ready', () => {
-    const { getByText, getByTestId } = render(
+    const { getByText } = render(
       <WorldTileDetailSheet
         tile={mockTile}
         status="ready"
@@ -58,7 +61,24 @@ describe('WorldTileDetailSheet', () => {
     expect(getByText('world.coordinates {"x":10,"y":20}')).toBeTruthy();
     expect(getByText('world.terrain {"terrain":"forest"}')).toBeTruthy();
     expect(getByText('world.region {"region":"region-456"}')).toBeTruthy();
-    expect(getByTestId('gorhom-bottom-sheet').props['snapPoints']).toEqual([`${spacing['3xl']}%`]);
+  });
+
+  it('mounts the sheet only while open, with its content in a measured container', () => {
+    const props = {
+      tile: mockTile,
+      status: 'ready' as const,
+      onClose: jest.fn(),
+      onRetry: jest.fn(),
+      onReset: jest.fn(),
+    };
+    const { getByTestId, queryByTestId, rerender } = render(
+      <WorldTileDetailSheet {...props} open={false} />,
+    );
+    expect(queryByTestId('gorhom-bottom-sheet')).toBeNull();
+
+    rerender(<WorldTileDetailSheet {...props} open={true} />);
+    const content = within(getByTestId('gorhom-bottom-sheet')).getByTestId('gorhom-scroll-view');
+    expect(within(content).getByText('world.selected_tile')).toBeTruthy();
   });
 
   it('renders error state and localized text without guessing terrain', () => {
