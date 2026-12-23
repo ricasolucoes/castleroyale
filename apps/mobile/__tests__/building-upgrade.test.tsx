@@ -3,6 +3,7 @@ import { configure, fireEvent, render } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CitySlot, Construction, ResourceBundle } from '@castleroyale/contracts';
+import { CATALOGUES, SUPPORTED_LOCALES } from '@castleroyale/localization';
 
 import { ApiError } from '../src/api/client';
 import { CitySlotDetailSheet } from '../src/features/city/components/CitySlotDetailSheet';
@@ -89,17 +90,18 @@ function renderSheet(props: {
   resources?: ResourceBundle;
   activeConstructions?: number;
   queueLimit?: number;
+  onClose?: () => void;
 }) {
   return render(
     <CitySlotDetailSheet
       slot={props.slot ?? buildSlot()}
       construction={props.construction ?? null}
-      serverTime={new Date().toISOString()}
+      clockSkewMs={0}
       resources={props.resources ?? AFFORDABLE}
       activeConstructions={props.activeConstructions ?? 0}
       queueLimit={props.queueLimit ?? 4}
       open
-      onClose={jest.fn()}
+      onClose={props.onClose ?? jest.fn()}
       onConstructionFinish={jest.fn()}
     />,
   );
@@ -134,7 +136,7 @@ describe('building upgrade CTA', () => {
       <CitySlotDetailSheet
         slot={buildSlot()}
         construction={null}
-        serverTime={new Date().toISOString()}
+        clockSkewMs={0}
         resources={short}
         activeConstructions={0}
         queueLimit={4}
@@ -160,7 +162,7 @@ describe('building upgrade CTA', () => {
   });
 
   it('shows only a max-level badge at max level', () => {
-    const { getByText, queryByText, queryAllByRole } = renderSheet({
+    const { getByLabelText, getByText, queryByText, queryAllByRole } = renderSheet({
       slot: buildSlot({ level: 3, max_level: 3 }),
     });
 
@@ -168,7 +170,9 @@ describe('building upgrade CTA', () => {
     expect(queryByText('building.upgrade')).toBeNull();
     expect(queryByText('building.cannot_afford')).toBeNull();
     expect(queryByText('building.queue_full')).toBeNull();
-    expect(queryAllByRole('button')).toHaveLength(0);
+    // Only the way out: there is nothing left to do here.
+    expect(queryAllByRole('button')).toHaveLength(1);
+    expect(getByLabelText('common.close')).toBeTruthy();
   });
 
   it('shows the timer and no button while this building is under construction', () => {
@@ -221,6 +225,66 @@ describe('building upgrade CTA', () => {
     const { getByText } = renderSheet({});
 
     expect(getByText('errors.generic')).toBeTruthy();
+  });
+
+  it('titles the sheet with the building, once, and closes from the header', () => {
+    const onClose = jest.fn();
+    const { getAllByText, getByLabelText, getByText } = renderSheet({ onClose });
+
+    expect(getAllByText('buildings.farm')).toHaveLength(1);
+    expect(getByText('progression.level_of {"level":1,"max":3}')).toBeTruthy();
+    fireEvent.press(getByLabelText('common.close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('names each resource it is short of, and by how much', () => {
+    const { getByText, getAllByTestId } = renderSheet({
+      resources: { ...AFFORDABLE, wood: 100, stone: 59 } as unknown as ResourceBundle,
+    });
+
+    expect(getByText('resources.wood 20 · resources.stone 1')).toBeTruthy();
+    expect(getAllByTestId('icon-alert-circle-outline')).toHaveLength(2);
+  });
+
+  it('says which level is under construction', () => {
+    const { getByText } = renderSheet({
+      construction: {
+        id: 'order-1',
+        building_code: 'farm',
+        target_level: 2,
+        started_at: new Date().toISOString(),
+        finishes_at: new Date(Date.now() + 20_000).toISOString(),
+      } as unknown as Construction,
+    });
+
+    expect(getByText('building.upgrading_to {"level":2}')).toBeTruthy();
+    expect(getByText('city.construction_finish')).toBeTruthy();
+  });
+
+  it('announces a refusal as an alert', () => {
+    mockUpgradeState = { mutate: mockMutate, isPending: false, error: new Error('offline') };
+
+    expect(renderSheet({}).getByRole('alert')).toBeTruthy();
+  });
+
+  it('translates every building category of the game data in every locale', () => {
+    const schema = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../packages/game-data/schema/buildings.schema.json'),
+        'utf8',
+      ),
+    );
+    const categories: string[] = schema.$defs.building.properties.category.enum;
+    expect(categories).toContain('economy');
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const building: Record<string, string> = CATALOGUES[locale].building;
+      expect(categories.filter((category) => !building[`category_${category}`]?.trim())).toEqual([]);
+    }
+
+    expect(
+      renderSheet({}).getByText('city.slot_category {"category":"building.category_economy"}'),
+    ).toBeTruthy();
   });
 
   it('never colours a normal ceiling as danger', () => {

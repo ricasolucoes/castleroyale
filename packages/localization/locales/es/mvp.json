@@ -71,8 +71,7 @@
     "construction_finish": "Termina en",
     "empty_construction": "No hay construcciones en curso",
     "scene_accessibility": "Escena interactiva de la ciudad",
-    "selected_slot": "Parcela seleccionada",
-    "slot_empty": "Esta parcela está vacía",
+    "slot_empty": "Parcela vacía",
     "slot_empty_hint": "Las opciones de construcción se habilitarán en una futura actualización.",
     "slot_category": "Categoría: {category}",
     "slot_accessible_empty": "Parcela vacía",
@@ -85,7 +84,9 @@
     "open_research": "Abrir Investigación",
     "village_image_accessibility": "Ilustración de una casa de la aldea",
     "building_image_accessibility": "Ilustración de {building}",
-    "loading": "Abriendo las puertas..."
+    "loading": "Abriendo las puertas...",
+    "stale": "La ciudad puede estar desactualizada.",
+    "offline": "Sin conexión"
   },
   "world": {
     "title": "Mundo",
@@ -216,18 +217,20 @@
     "tavern": "Taberna"
   },
   "building": {
-    "level": "Nivel {level}",
     "upgrade": "Mejorar",
     "max_level": "Nivel máximo",
     "cost": "Coste",
     "seconds": "segundos",
-    "no_cost": "Sin coste",
     "cannot_afford": "Recursos insuficientes",
     "queue_full": "Cola llena",
     "upgrading": "Iniciando...",
-    "cost_accessible": "Coste: {cost}",
-    "duration_accessible": "Tiempo de construcción: {duration}",
-    "upgrade_accessible": "Mejorar {building}"
+    "upgrade_accessible": "Mejorar {building}",
+    "upgrading_to": "Mejorando al nivel {level}",
+    "category_core": "Principal",
+    "category_economy": "Economía",
+    "category_military": "Militar",
+    "category_defense": "Defensa",
+    "category_support": "Apoyo"
   },
   "units": {
     "militia": "Milicia"
@@ -271,12 +274,9 @@
     "researching": "Iniciando...",
     "max_level": "Nivel máximo",
     "locked": "Bloqueado",
-    "busy": "Investigación en curso",
+    "busy": "Cola de investigación ocupada",
     "cannot_afford": "Recursos insuficientes",
-    "no_cost": "Sin coste",
     "requires": "Requiere: {names}",
-    "cost_accessible": "Coste: {cost}",
-    "duration_accessible": "Tiempo de investigación: {duration}",
     "research_accessible": "Investigar {technology}",
     "tree_title": "Investigación",
     "tree_empty": "Aún no hay tecnologías disponibles.",
@@ -299,7 +299,22 @@
       "siege_damage": "Daño de asedio",
       "unit_attack": "Ataque de las unidades",
       "unit_defense": "Defensa de las unidades"
-    }
+    },
+    "busy_with": "En investigación: {technology}, nivel {level}",
+    "queue_free_in": "Cola libre en",
+    "researching_to": "Investigando el nivel {level}",
+    "finishes_in": "Termina en",
+    "requirement_level": "Exige nivel {required}, actual {current}"
+  },
+  "progression": {
+    "level_of": "Nivel {level} de {max}",
+    "next_level": "Mejora al nivel {level}",
+    "effect": "Efecto",
+    "cost": "Coste",
+    "no_cost": "Sin coste",
+    "duration": "Tiempo",
+    "missing": "Falta",
+    "requires": "Requiere"
   },
   "errors": {
     "generic": "No se pudo completar la acción.",
@@ -371,7 +386,8 @@
     "retry": "Reintentar",
     "refresh": "Actualizar",
     "close": "Cerrar",
-    "back": "Atrás"
+    "back": "Atrás",
+    "retrying": "Reintentando..."
   },
   "intro": {
     "skip": "Saltar introducción",

@@ -11,6 +11,10 @@
 
 ### 🎨 Melhorias
 
+- [x] **Folhas de pesquisa e de lote** — custo, tempo, requisito e recurso que falta com
+      rótulo, nome da pesquisa que ocupa a fila e botão de fechar
+- [x] **Barra de recursos** — números legíveis nos dois temas e sinal de armazém cheio sem
+      corte nem linha extra
 - [x] **Cidade** — nome da cidade e fila de construção em faixas próprias, acima e abaixo
       da cena, sem cobrir lotes nem cronômetros
 - [x] **Pesquisa** — cards ocupam a largura da tela, com duas colunas de categorias em
@@ -18,6 +22,10 @@
 
 ### 🐛 Correções
 
+- [x] **Cidade sem conexão** — a cidade já carregada continua na tela, com aviso e nova
+      tentativa, em vez de dar lugar à mensagem de erro
+- [x] **Contagens** — pesquisa e fila de construção andam entre as buscas e não voltam ao
+      reabrir a folha
 - [x] **Selos** — texto legível em todas as variantes, nos temas claro e escuro
 - [x] **Pesquisa** — faixa de categorias não encolhe nem estica; nome, pré-requisito e
       selo de estado aparecem inteiros

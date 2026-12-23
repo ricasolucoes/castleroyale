@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
-import { configure, fireEvent, render, within } from '@testing-library/react-native';
+import { StyleSheet, View } from 'react-native';
+import { act, configure, fireEvent, render, within } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CityData } from '@castleroyale/contracts';
@@ -138,7 +138,7 @@ describe('CityScene', () => {
   it('renders exactly one accessible button per server slot, none hardcoded', () => {
     const city = buildCity();
     const { getByLabelText, getAllByRole } = render(
-      <CityScene city={city} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const sceneFrame = getByLabelText('city.scene_accessibility');
@@ -154,7 +154,7 @@ describe('CityScene', () => {
   it('renders the generated city ground once and replaces the interim plus icon', () => {
     const city = buildCity();
     const { getByTestId } = render(
-      <CityScene city={city} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     expect(getByTestId('city-ground')).toBeTruthy();
@@ -176,7 +176,7 @@ describe('CityScene', () => {
   it('keeps every plot at or above the 44pt touch target regardless of visual size', () => {
     const city = buildCity();
     const { getByLabelText, getAllByRole } = render(
-      <CityScene city={city} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const sceneFrame = getByLabelText('city.scene_accessibility');
@@ -196,7 +196,7 @@ describe('CityScene', () => {
   it('opens the sheet with the empty-plot copy when an empty plot is pressed', () => {
     const city = buildCity();
     const { getByLabelText, getAllByRole, getByText } = render(
-      <CityScene city={city} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const sceneFrame = getByLabelText('city.scene_accessibility');
@@ -214,7 +214,7 @@ describe('CityScene', () => {
   it('opens the sheet with building details and the upgrade CTA when an occupied plot is pressed', () => {
     const city = buildCity();
     const { getByLabelText, getAllByRole, getByText } = render(
-      <CityScene city={city} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const sceneFrame = getByLabelText('city.scene_accessibility');
@@ -226,7 +226,7 @@ describe('CityScene', () => {
     fireEvent.press(getAllByRole('button')[palaceIndex]!);
 
     expect(useCitySelectionStore.getState().selectedSlot).toBe('plot_01');
-    expect(getByText('building.level {"level":1}')).toBeTruthy();
+    expect(getByText('progression.level_of {"level":1,"max":10}')).toBeTruthy();
     // Phase 07 removed this CTA client-side and promised Phase 09 would restore
     // it. This assertion is that promise, reversed.
     expect(getByText('building.upgrade')).toBeTruthy();
@@ -235,7 +235,7 @@ describe('CityScene', () => {
   it('renders one queue pip per configured slot', () => {
     const city = buildCity();
     const { getByLabelText, getAllByRole } = render(
-      <CityScene city={city} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const sceneFrame = getByLabelText('city.scene_accessibility');
@@ -251,7 +251,7 @@ describe('CityScene', () => {
 
   it('keeps identity and queue in opaque bands outside the scrolling scene', () => {
     const { getByTestId, getByLabelText } = render(
-      <CityScene city={buildCity()} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={buildCity()} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const scene = getByLabelText('city.scene_accessibility');
@@ -269,7 +269,7 @@ describe('CityScene', () => {
 
   it('sizes the ground art to the scene, never to the image file', () => {
     const { getByTestId } = render(
-      <CityScene city={buildCity()} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={buildCity()} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const ground = getByTestId('city-ground');
@@ -297,7 +297,7 @@ describe('CityScene', () => {
     ] as unknown as CityData['constructions'];
 
     const { getByLabelText } = render(
-      <CityScene city={city} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const sceneFrame = getByLabelText('city.scene_accessibility');
@@ -337,7 +337,7 @@ describe('CityScene', () => {
     ];
 
     const { getByLabelText, getAllByText } = render(
-      <CityScene city={city} isRefreshing={false} onRefresh={jest.fn()} />,
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     const sceneFrame = getByLabelText('city.scene_accessibility');
@@ -346,6 +346,81 @@ describe('CityScene', () => {
     });
 
     expect(getAllByText(/^\d{2}:\d{2}:\d{2}$/)).toHaveLength(2);
+  });
+
+  it('advances the queue progress between reads', () => {
+    jest.useFakeTimers();
+    try {
+      const receivedAt = Date.now();
+      const serverNow = receivedAt - 3_600_000;
+      const city = buildCity();
+      city.server_time = new Date(serverNow).toISOString();
+      city.constructions = [
+        {
+          id: 'construction-farm',
+          building_code: 'farm',
+          from_level: 1,
+          target_level: 2,
+          started_at: new Date(serverNow).toISOString(),
+          finishes_at: new Date(serverNow + 100_000).toISOString(),
+        },
+      ];
+      const { getByLabelText } = render(
+        <CityScene city={city} receivedAt={receivedAt} isRefreshing={false} onRefresh={jest.fn()} />,
+      );
+      const filled = () =>
+        within(getByLabelText('city.queue_slot_accessible {"building":"buildings.farm"}'))
+          .UNSAFE_getAllByType(View)
+          .map((view) => StyleSheet.flatten(view.props['style'])?.width)
+          .find((width) => typeof width === 'string');
+      expect(filled()).toBe('0%');
+
+      act(() => {
+        jest.advanceTimersByTime(25_000);
+      });
+
+      expect(filled()).toBe('25%');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps counting down from the original read while the same city is re-rendered', () => {
+    jest.useFakeTimers();
+    try {
+      const receivedAt = Date.now();
+      const city = buildCity();
+      // The server clock runs an hour behind the device.
+      const serverNow = receivedAt - 3_600_000;
+      city.server_time = new Date(serverNow).toISOString();
+      city.constructions = [
+        {
+          id: 'construction-farm',
+          building_code: 'farm',
+          from_level: 1,
+          target_level: 2,
+          started_at: new Date(serverNow).toISOString(),
+          finishes_at: new Date(serverNow + 600_000).toISOString(),
+        },
+      ];
+      const scene = () => (
+        <CityScene city={city} receivedAt={receivedAt} isRefreshing={false} onRefresh={jest.fn()} />
+      );
+      const { getByLabelText, getByText, rerender } = render(scene());
+      fireEvent(getByLabelText('city.scene_accessibility'), 'layout', {
+        nativeEvent: { layout: { width: 390, height: 600, x: 0, y: 0 } },
+      });
+      expect(getByText('00:10:00')).toBeTruthy();
+
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      rerender(scene());
+
+      expect(getByText('00:09:00')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

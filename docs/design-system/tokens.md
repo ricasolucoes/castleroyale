@@ -39,7 +39,10 @@ Semantic names, never literal ones. A component asks for `surface.raised`, never
 | `warning` | `#C08A2E` | `#DBA748` | Caution |
 
 Resource colours (`food`, `wood`, `stone`, `iron`, `gold`) are their own token
-group so a counter is recognisable at a glance.
+group so a counter is recognisable at a glance. They colour the icon and the
+capacity meter only. Amounts use `text.primary`: on `surface.raised` the resource
+colours go down to 3.04:1 (light `gold`) and 3.20:1 (dark `wood`), enough for an
+icon and not for text.
 
 Rarity colours (`common`, `uncommon`, `rare`, `epic`, `legendary`) likewise — and
 rarity is **never communicated by colour alone**, always with a shape or label too

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { CityData } from '@castleroyale/contracts';
 
@@ -23,11 +23,15 @@ const PLOTS_ACROSS = 4;
 
 export type CitySceneProps = {
   city: CityData;
+  /** Device time at which `city` arrived. A cached city keeps its original one. */
+  receivedAt: number;
+  /** Shown between the city's identity and the scene. */
+  notice?: ReactNode;
   isRefreshing: boolean;
   onRefresh: () => void;
 };
 
-export function CityScene({ city, isRefreshing, onRefresh }: CitySceneProps) {
+export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }: CitySceneProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const [frameWidth, setFrameWidth] = useState(0);
@@ -42,9 +46,10 @@ export function CityScene({ city, isRefreshing, onRefresh }: CitySceneProps) {
     theme.minTouchTarget,
   );
 
-  // The device clock is never trusted as the source of the deadline — same
-  // skew correction the sheet and the pre-scene screen already applied.
-  const clockSkewMs = Date.now() - Date.parse(city.server_time);
+  // The device clock is never trusted as the source of the deadline. The skew is
+  // taken when the snapshot arrived, not now: measured on each render, a city
+  // kept on screen without a connection would restart its own countdowns.
+  const clockSkewMs = receivedAt - Date.parse(city.server_time);
 
   const constructionByCode = new Map(
     city.constructions.map((construction) => [construction.building_code, construction]),
@@ -112,6 +117,8 @@ export function CityScene({ city, isRefreshing, onRefresh }: CitySceneProps) {
         </Text>
       </View>
 
+      {notice}
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -165,14 +172,14 @@ export function CityScene({ city, isRefreshing, onRefresh }: CitySceneProps) {
         queueLimit={city.queue_limit}
         slotForBuildingCode={(code) => plotByBuildingCode.get(code)?.slot ?? null}
         nameKeyForBuildingCode={(code) => plotByBuildingCode.get(code)?.nameKey ?? null}
-        serverTime={city.server_time}
+        clockSkewMs={clockSkewMs}
         onSelectSlot={selectSlot}
       />
 
       <CitySlotDetailSheet
         slot={selected}
         construction={selectedConstruction}
-        serverTime={city.server_time}
+        clockSkewMs={clockSkewMs}
         resources={city.resources.current}
         activeConstructions={city.constructions.length}
         queueLimit={city.queue_limit}

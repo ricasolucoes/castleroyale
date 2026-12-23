@@ -71,8 +71,7 @@
     "construction_finish": "Conclui em",
     "empty_construction": "Nenhuma obra em andamento",
     "scene_accessibility": "Cena interativa da cidade",
-    "selected_slot": "Lote selecionado",
-    "slot_empty": "Este lote está vazio",
+    "slot_empty": "Lote vazio",
     "slot_empty_hint": "As opções de construção serão liberadas em uma atualização futura.",
     "slot_category": "Categoria: {category}",
     "slot_accessible_empty": "Lote vazio",
@@ -85,7 +84,9 @@
     "open_research": "Abrir Pesquisa",
     "village_image_accessibility": "Ilustração de uma casa da vila",
     "building_image_accessibility": "Ilustração de {building}",
-    "loading": "Abrindo os portões..."
+    "loading": "Abrindo os portões...",
+    "stale": "A cidade pode estar desatualizada.",
+    "offline": "Sem conexão"
   },
   "world": {
     "title": "Mundo",
@@ -216,18 +217,20 @@
     "tavern": "Taverna"
   },
   "building": {
-    "level": "Nível {level}",
     "upgrade": "Melhorar",
     "max_level": "Nível máximo",
     "cost": "Custo",
     "seconds": "segundos",
-    "no_cost": "Sem custo",
     "cannot_afford": "Recursos insuficientes",
     "queue_full": "Fila cheia",
     "upgrading": "Iniciando...",
-    "cost_accessible": "Custo: {cost}",
-    "duration_accessible": "Tempo de construção: {duration}",
-    "upgrade_accessible": "Melhorar {building}"
+    "upgrade_accessible": "Melhorar {building}",
+    "upgrading_to": "Melhorando para o nível {level}",
+    "category_core": "Principal",
+    "category_economy": "Economia",
+    "category_military": "Militar",
+    "category_defense": "Defesa",
+    "category_support": "Apoio"
   },
   "units": {
     "militia": "Milícia"
@@ -271,12 +274,9 @@
     "researching": "Iniciando...",
     "max_level": "Nível máximo",
     "locked": "Bloqueado",
-    "busy": "Pesquisa em andamento",
+    "busy": "Fila de pesquisa ocupada",
     "cannot_afford": "Recursos insuficientes",
-    "no_cost": "Sem custo",
     "requires": "Requer: {names}",
-    "cost_accessible": "Custo: {cost}",
-    "duration_accessible": "Tempo de pesquisa: {duration}",
     "research_accessible": "Pesquisar {technology}",
     "tree_title": "Pesquisa",
     "tree_empty": "Nenhuma tecnologia disponível ainda.",
@@ -299,7 +299,22 @@
       "siege_damage": "Dano de cerco",
       "unit_attack": "Ataque das unidades",
       "unit_defense": "Defesa das unidades"
-    }
+    },
+    "busy_with": "Em pesquisa: {technology}, nível {level}",
+    "queue_free_in": "Fila livre em",
+    "researching_to": "Pesquisando o nível {level}",
+    "finishes_in": "Termina em",
+    "requirement_level": "Exige nível {required}, atual {current}"
+  },
+  "progression": {
+    "level_of": "Nível {level} de {max}",
+    "next_level": "Melhoria para o nível {level}",
+    "effect": "Efeito",
+    "cost": "Custo",
+    "no_cost": "Sem custo",
+    "duration": "Tempo",
+    "missing": "Falta",
+    "requires": "Requer"
   },
   "errors": {
     "generic": "Não foi possível concluir a ação.",
@@ -371,7 +386,8 @@
     "retry": "Tentar novamente",
     "refresh": "Atualizar",
     "close": "Fechar",
-    "back": "Voltar"
+    "back": "Voltar",
+    "retrying": "Tentando..."
   },
   "intro": {
     "skip": "Pular introdução",

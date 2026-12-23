@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Construction } from '@castleroyale/contracts';
 
 import { buildingIcon } from '@/shared/components/buildingIcons';
 import { Text } from '@/shared/components/Text';
+import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -15,14 +15,10 @@ export type ConstructionQueueStripProps = {
   slotForBuildingCode: (code: string) => string | null;
   /** Resolves a building_code to its name_key, for the pip's accessibility label. */
   nameKeyForBuildingCode: (code: string) => string | null;
-  serverTime: string;
+  /** Device clock minus server clock, measured when the snapshot arrived. */
+  clockSkewMs: number;
   onSelectSlot: (slot: string) => void;
 };
-
-function clampPercent(value: number): number {
-  if (Number.isNaN(value)) return 0;
-  return Math.min(100, Math.max(0, value));
-}
 
 /**
  * Occupancy of the city's build queue at a glance, and a way back to whatever is
@@ -38,7 +34,7 @@ export function ConstructionQueueStrip({
   queueLimit,
   slotForBuildingCode,
   nameKeyForBuildingCode,
-  serverTime,
+  clockSkewMs,
   onSelectSlot,
 }: ConstructionQueueStripProps) {
   const theme = useTheme();
@@ -46,19 +42,11 @@ export function ConstructionQueueStrip({
 
   // Re-render at the same 1 Hz cadence, and with the same "plain update, no
   // animated roll" policy, that `Timer.tsx` already uses.
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const interval = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, []);
+  const nowMs = useTickingNow(true);
 
   // Always true today. It guards a future world configured without a build
   // queue rather than assuming one can never exist.
   if (queueLimit <= 0) return null;
-
-  // The device clock is never the source of the deadline — the same skew
-  // correction `CityScene` applies to every tile's Timer.
-  const clockSkewMs = nowMs - Date.parse(serverTime);
 
   return (
     <View
@@ -114,12 +102,12 @@ export function ConstructionQueueStrip({
             );
           }
 
-          const startedMs = Date.parse(construction.started_at) + clockSkewMs;
-          const finishesMs = Date.parse(construction.finishes_at) + clockSkewMs;
-          const percent =
-            finishesMs === startedMs
-              ? 100
-              : clampPercent(((nowMs - startedMs) / (finishesMs - startedMs)) * 100);
+          const percent = progressPercent(
+            construction.started_at,
+            construction.finishes_at,
+            nowMs,
+            clockSkewMs,
+          );
 
           const nameKey = nameKeyForBuildingCode(construction.building_code);
 

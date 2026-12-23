@@ -18,7 +18,8 @@ export type TechnologyNodeCardProps = {
   technologyByCode: Map<string, Technology>;
   /** The empire's one open research, or null. Only read when this card is in-progress. */
   activeResearch: ActiveResearch | null;
-  serverTime: string;
+  /** Device clock minus server clock, measured when the snapshot arrived. */
+  clockSkewMs: number;
   onPress: (code: string) => void;
 };
 
@@ -55,7 +56,7 @@ export function TechnologyNodeCard({
   width,
   technologyByCode,
   activeResearch,
-  serverTime,
+  clockSkewMs,
   onPress,
 }: TechnologyNodeCardProps) {
   const theme = useTheme();
@@ -73,12 +74,12 @@ export function TechnologyNodeCard({
           activeResearch.started_at,
           activeResearch.finishes_at,
           nowMs,
-          nowMs - Date.parse(serverTime),
+          clockSkewMs,
         )
       : 0;
   const finishTimestamp =
     isInProgress && activeResearch
-      ? Date.parse(activeResearch.finishes_at) + (nowMs - Date.parse(serverTime))
+      ? Date.parse(activeResearch.finishes_at) + clockSkewMs
       : null;
 
   const [firstPrerequisite] = technology.prerequisites;

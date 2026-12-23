@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { configure, fireEvent, render } from '@testing-library/react-native';
+import { act, configure, fireEvent, render } from '@testing-library/react-native';
 import type {
   ActiveResearch,
   CitySlot,
@@ -59,11 +59,13 @@ jest.mock('react-native-safe-area-context', () => ({
 // `mock`-prefixed per the Jest hoisting rule a factory must respect.
 let mockTechnologyQueryState: {
   data: TechnologyTreeData | undefined;
+  dataUpdatedAt: number;
   isPending: boolean;
   error: unknown;
   refetch: jest.Mock;
 } = {
   data: undefined,
+  dataUpdatedAt: 0,
   isPending: true,
   error: null,
   refetch: jest.fn(),
@@ -157,6 +159,7 @@ describe('TechnologyTreeScreen', () => {
     useTechnologySelectionStore.setState({ selectedTechnology: null });
     mockTechnologyQueryState = {
       data: buildTreeData(),
+      dataUpdatedAt: Date.now(),
       isPending: false,
       error: null,
       refetch: jest.fn(),
@@ -250,6 +253,45 @@ describe('TechnologyTreeScreen', () => {
     }
   });
 
+  it('counts down on the card between reads, and the sheet opens on the same time', () => {
+    jest.useFakeTimers();
+    try {
+      // The server clock runs an hour behind the device.
+      const receivedAt = Date.now();
+      const serverNow = receivedAt - 3_600_000;
+      const data = buildTreeData();
+      data.server_time = new Date(serverNow).toISOString();
+      data.research!.started_at = new Date(serverNow - 5_000).toISOString();
+      data.research!.finishes_at = new Date(serverNow + 20_000).toISOString();
+      mockTechnologyQueryState = { ...mockTechnologyQueryState, data, dataUpdatedAt: receivedAt };
+
+      const { getAllByText, getByText, toJSON } = render(<TechnologyTreeScreen />);
+      expect(getByText('00:00:20')).toBeTruthy();
+      expect(JSON.stringify(toJSON())).toContain('"width":"20%"');
+
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(getByText('00:00:10')).toBeTruthy();
+      expect(JSON.stringify(toJSON())).toContain('"width":"60%"');
+
+      // Once on the card, once in the sheet.
+      fireEvent.press(getByText('technologies.defense_tech'));
+      expect(getAllByText('00:00:10')).toHaveLength(2);
+
+      // Another sheet: the time the queue frees up is the same countdown.
+      fireEvent.press(getByText('technologies.military_tech'));
+      expect(getAllByText('00:00:10')).toHaveLength(2);
+
+      act(() => {
+        jest.advanceTimersByTime(5_000);
+      });
+      expect(getAllByText('00:00:05')).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('opens the detail sheet for the tapped technology', () => {
     const { getByText } = render(<TechnologyTreeScreen />);
 
@@ -301,7 +343,7 @@ describe('the Academy entry point', () => {
       <CitySlotDetailSheet
         slot={buildAcademySlot()}
         construction={null}
-        serverTime={new Date().toISOString()}
+        clockSkewMs={0}
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         resources={AFFORDABLE as any}
         activeConstructions={0}
@@ -320,7 +362,7 @@ describe('the Academy entry point', () => {
       <CitySlotDetailSheet
         slot={buildFarmSlot()}
         construction={null}
-        serverTime={new Date().toISOString()}
+        clockSkewMs={0}
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         resources={AFFORDABLE as any}
         activeConstructions={0}

@@ -105,6 +105,8 @@ export default function TechnologyTreeScreen() {
   }
 
   const data = technologyQuery.data;
+  // Measured when the snapshot arrived, not on each render: see CityScene.
+  const clockSkewMs = technologyQuery.dataUpdatedAt - Date.parse(data.server_time);
   const technologyByCode = new Map(data.technologies.map((tech) => [tech.code, tech]));
   const selected = selectedTechnology ? (technologyByCode.get(selectedTechnology) ?? null) : null;
 
@@ -159,7 +161,7 @@ export default function TechnologyTreeScreen() {
                 technologies={data.technologies.filter((tech) => tech.category === category)}
                 technologyByCode={technologyByCode}
                 activeResearch={data.research}
-                serverTime={data.server_time}
+                clockSkewMs={clockSkewMs}
                 onSelectTechnology={selectTechnology}
                 onLayout={(event) => {
                   sectionOffsets.current[category] = event.nativeEvent.layout.y;
@@ -174,7 +176,7 @@ export default function TechnologyTreeScreen() {
         technology={selected}
         technologyByCode={technologyByCode}
         activeResearch={data.research}
-        serverTime={data.server_time}
+        clockSkewMs={clockSkewMs}
         resources={cityQuery.data?.resources.current ?? EMPTY_RESOURCES}
         open={selected !== null}
         onClose={clearSelection}

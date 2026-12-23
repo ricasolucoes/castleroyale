@@ -1,9 +1,9 @@
-import { Pressable, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { View } from 'react-native';
 import type { WorldTile } from '@castleroyale/contracts';
 
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
+import { SheetHeader } from '@/shared/components/SheetHeader';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -56,32 +56,7 @@ export function WorldTileDetailSheet({
           paddingBottom: theme.spacing.lg,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-          <Text accessibilityRole="header" variant="heading" style={{ flex: 1 }}>
-            {title}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('common.close')}
-            onPress={onClose}
-            style={({ pressed }) => ({
-              width: theme.minTouchTarget,
-              height: theme.minTouchTarget,
-              alignItems: 'center',
-              justifyContent: 'center',
-              // The icon, not its touch area, lines up with the content's edge.
-              marginRight: -theme.spacing.sm,
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            <MaterialCommunityIcons
-              aria-hidden
-              name="close"
-              size={theme.spacing.xl}
-              color={theme.color.text.secondary}
-            />
-          </Pressable>
-        </View>
+        <SheetHeader title={title} onClose={onClose} />
         {status === 'loading' && <Text>{t('world.tile_loading')}</Text>}
         {status === 'stale' && (
           <>

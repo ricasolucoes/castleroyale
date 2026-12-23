@@ -47,6 +47,8 @@ Not optional, and checked during Phase 44:
 - **Empty** — designed, with a next action. Never a blank panel.
 - **Error** — what failed and a meaningful retry. Never a raw error code.
 - **Offline** — honest state; no server-authoritative action shown as confirmed.
+  With data already loaded, the screen stays and a notice says it may be out of
+  date and why, with a retry. The full-screen error is only for when there is nothing to show.
 
 ## Cross-cutting rules
 

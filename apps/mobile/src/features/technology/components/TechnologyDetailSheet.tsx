@@ -1,18 +1,18 @@
 import { View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, ResourceBundle, Technology, TechnologyEffect } from '@castleroyale/contracts';
-import type { ResourceKey } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError } from '@/api/client';
 import { useResearchTechnology } from '@/features/technology/api/useResearchTechnology';
-import { COST_SHORTFALL_ICON } from '@/shared/components/buildingIcons';
+import { ActionError } from '@/shared/components/ActionError';
 import { Badge } from '@/shared/components/Badge';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
-import { formatResourceAmount, formatResourceCost } from '@/shared/components/ResourceCounter';
-import { RESOURCE_ICONS, RESOURCE_KEYS } from '@/shared/components/resourceIcons';
+import { DetailRow } from '@/shared/components/DetailRow';
+import { LabelledTimer } from '@/shared/components/LabelledTimer';
+import { SheetContent } from '@/shared/components/SheetContent';
 import { Text } from '@/shared/components/Text';
-import { formatDuration, Timer } from '@/shared/components/Timer';
+import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
 import { useTheme } from '@/theme';
 import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
 
@@ -21,7 +21,8 @@ export type TechnologyDetailSheetProps = {
   /** Resolves any code (this technology's own prerequisites) to its full record. */
   technologyByCode: Map<string, Technology>;
   activeResearch: ActiveResearch | null;
-  serverTime: string;
+  /** Device clock minus server clock, measured when the snapshot arrived. */
+  clockSkewMs: number;
   /** `city.resources.current` — the last server snapshot, never the ticked bar. */
   resources: ResourceBundle;
   open: boolean;
@@ -61,7 +62,7 @@ export function TechnologyDetailSheet({
   technology,
   technologyByCode,
   activeResearch,
-  serverTime,
+  clockSkewMs,
   resources,
   open,
   onClose,
@@ -70,153 +71,146 @@ export function TechnologyDetailSheet({
   const { t } = useTranslation();
   const research = useResearchTechnology();
 
-  const isMax = technology !== null && technology.level >= technology.max_level;
-  const isThisTechActive = activeResearch?.technology_code === technology?.code;
-  const isLocked =
-    technology !== null &&
-    technology.prerequisites.some(
-      (prerequisite) => (technologyByCode.get(prerequisite.code)?.level ?? 0) < prerequisite.level,
-    );
-  const busyElsewhere = activeResearch !== null && !isThisTechActive;
-  const nextLevel = technology?.next_level ?? null;
-  const shortfalls = nextLevel
-    ? RESOURCE_KEYS.filter((resource) => (nextLevel.cost[resource] ?? 0) > (resources[resource] ?? 0))
-    : [];
-  const affordable = shortfalls.length === 0;
-
-  const finishTimestamp =
-    isThisTechActive && activeResearch
-      ? Date.parse(activeResearch.finishes_at) + (Date.now() - Date.parse(serverTime))
-      : null;
-
-  const costText = nextLevel ? formatResourceCost(nextLevel.cost, (r) => t(`resources.${r}`)) : '';
-  const durationText = nextLevel ? formatDuration(nextLevel.research_time_seconds * 1000) : '';
-
   if (!open) return null;
 
+  if (technology === null) {
+    return (
+      <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
+        <SheetContent title={t('technology.tree_title')} onClose={onClose}>
+          {null}
+        </SheetContent>
+      </BottomSheet>
+    );
+  }
+
+  const isMax = technology.level >= technology.max_level;
+  const isThisTechActive = activeResearch?.technology_code === technology.code;
+  const isIdle = !isMax && !isThisTechActive;
+  const isLocked = technology.prerequisites.some(
+    (prerequisite) => (technologyByCode.get(prerequisite.code)?.level ?? 0) < prerequisite.level,
+  );
+  const busyElsewhere = activeResearch !== null && !isThisTechActive;
+  const nextLevel = technology.next_level ?? null;
+  const missing = nextLevel ? missingResources(nextLevel.cost, resources) : {};
+  const affordable = Object.keys(missing).length === 0;
+
+  const finishTimestamp = activeResearch
+    ? Date.parse(activeResearch.finishes_at) + clockSkewMs
+    : null;
+  const activeTechnology = activeResearch
+    ? technologyByCode.get(activeResearch.technology_code)
+    : undefined;
+
   return (
-    <BottomSheet
-      accessibilityViewIsModal
-      enablePanDownToClose
-      onClose={onClose}
-    >
-      <View style={{ gap: theme.spacing.md, padding: theme.spacing.lg }}>
-        {technology === null ? (
-          <Text accessibilityRole="header" variant="heading">
-            {t('technology.tree_title')}
+    <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
+      <SheetContent title={t(technology.name_key)} onClose={onClose}>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: theme.spacing.sm,
+          }}
+        >
+          <Text variant="label" color={theme.color.text.secondary}>
+            {t('progression.level_of', { level: technology.level, max: technology.max_level })}
           </Text>
-        ) : (
+          {isMax && <Badge variant="success" label={t('technology.max_level')} />}
+        </View>
+
+        {!isIdle && <Text>{t(technology.description_key)}</Text>}
+
+        {!isMax && isThisTechActive && activeResearch && finishTimestamp !== null && (
           <View style={{ gap: theme.spacing.xs }}>
-            <Text accessibilityRole="header" variant="heading">
-              {t(technology.name_key)}
+            <Text variant="label">
+              {t('technology.researching_to', { level: activeResearch.target_level })}
             </Text>
-            <Badge variant="neutral" label={`${technology.level}/${technology.max_level}`} />
-
-            {!isMax && !isThisTechActive && technology.prerequisites.length > 0 && (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
-                {technology.prerequisites.map((prerequisite) => {
-                  const prerequisiteTech = technologyByCode.get(prerequisite.code);
-                  const satisfied = (prerequisiteTech?.level ?? 0) >= prerequisite.level;
-                  const name = prerequisiteTech ? t(prerequisiteTech.name_key) : prerequisite.code;
-                  const categoryLabel = prerequisiteTech
-                    ? t(`technology.category_${prerequisiteTech.category}`)
-                    : '';
-
-                  return (
-                    <View
-                      key={prerequisite.code}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}
-                    >
-                      {satisfied && (
-                        <MaterialCommunityIcons
-                          name="check-circle-outline"
-                          size={12}
-                          color={theme.color.text.secondary}
-                        />
-                      )}
-                      <Text variant="caption" color={theme.color.text.secondary}>
-                        {`${name} · ${categoryLabel}`}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-
-            {isMax && <Badge variant="neutral" label={t('technology.max_level')} />}
-
-            {isThisTechActive && finishTimestamp !== null && <Timer targetTimestamp={finishTimestamp} />}
-
-            {!isMax && !isThisTechActive && nextLevel && (
-              <View
-                accessible
-                accessibilityLabel={`${t('technology.cost_accessible', { cost: costText || t('technology.no_cost') })} ${t('technology.duration_accessible', { duration: durationText })}`}
-                style={{ gap: theme.spacing.xs }}
-              >
-                {costText ? (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
-                    {RESOURCE_KEYS.filter((resource) => (nextLevel.cost[resource] ?? 0) > 0).map(
-                      (resource: ResourceKey) => (
-                        <View
-                          key={resource}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}
-                        >
-                          <MaterialCommunityIcons
-                            name={RESOURCE_ICONS[resource]}
-                            size={12}
-                            color={theme.resourceColors[resource]}
-                          />
-                          <Text variant="numeric" color={theme.resourceColors[resource]}>
-                            {formatResourceAmount(nextLevel.cost[resource] ?? 0)}
-                          </Text>
-                          {shortfalls.includes(resource) && (
-                            <MaterialCommunityIcons
-                              name={COST_SHORTFALL_ICON}
-                              size={12}
-                              color={theme.color.text.secondary}
-                            />
-                          )}
-                        </View>
-                      ),
-                    )}
-                  </View>
-                ) : (
-                  <Text variant="caption">{t('technology.no_cost')}</Text>
-                )}
-                <Text variant="numeric">{durationText}</Text>
-                {nextLevel.effects.map((effect) => (
-                  <Text key={effect.target} variant="caption" color={theme.color.text.secondary}>
-                    {formatEffect(effect, t)}
-                  </Text>
-                ))}
-              </View>
-            )}
-
-            {!isMax && !isThisTechActive && isLocked && (
-              <Button variant="secondary" disabled title={t('technology.locked')} />
-            )}
-            {!isMax && !isThisTechActive && !isLocked && busyElsewhere && (
-              <Button variant="secondary" disabled title={t('technology.busy')} />
-            )}
-            {!isMax && !isThisTechActive && !isLocked && !busyElsewhere && !affordable && (
-              <Button variant="secondary" disabled title={t('technology.cannot_afford')} />
-            )}
-            {!isMax && !isThisTechActive && !isLocked && !busyElsewhere && affordable && (
-              <Button
-                variant="primary"
-                title={research.isPending ? t('technology.researching') : t('technology.research')}
-                disabled={research.isPending}
-                accessibilityLabel={t('technology.research_accessible', { technology: t(technology.name_key) })}
-                onPress={() => research.mutate(technology.code)}
-              />
-            )}
-
-            {research.error && (
-              <Text color={theme.color.text.secondary}>{t(researchErrorKey(research.error))}</Text>
-            )}
+            <LabelledTimer label={t('technology.finishes_in')} targetTimestamp={finishTimestamp} />
           </View>
         )}
-      </View>
+
+        {isIdle && nextLevel && (
+          <UpgradeDetails
+            nextLevel={technology.level + 1}
+            effects={nextLevel.effects.map((effect) => formatEffect(effect, t))}
+            cost={nextLevel.cost}
+            missing={missing}
+            durationSeconds={nextLevel.research_time_seconds}
+          />
+        )}
+
+        {isIdle && technology.prerequisites.length > 0 && (
+          <DetailRow label={t('progression.requires')}>
+            {technology.prerequisites.map((prerequisite) => {
+              const required = technologyByCode.get(prerequisite.code);
+              const current = required?.level ?? 0;
+              const name = required
+                ? `${t(required.name_key)} · ${t(`technology.category_${required.category}`)}`
+                : prerequisite.code;
+
+              return (
+                <View
+                  key={prerequisite.code}
+                  accessible
+                  style={{ flexDirection: 'row', gap: theme.spacing.sm }}
+                >
+                  <MaterialCommunityIcons
+                    name={current >= prerequisite.level ? 'check-circle-outline' : 'lock-outline'}
+                    size={theme.spacing.lg}
+                    color={theme.color.text.secondary}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text variant="label">{name}</Text>
+                    <Text variant="caption" color={theme.color.text.secondary}>
+                      {t('technology.requirement_level', { required: prerequisite.level, current })}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </DetailRow>
+        )}
+
+        {isIdle && !isLocked && activeResearch && finishTimestamp !== null && (
+          <View style={{ gap: theme.spacing.xs }}>
+            <Text variant="label">
+              {t('technology.busy_with', {
+                technology: activeTechnology
+                  ? t(activeTechnology.name_key)
+                  : activeResearch.technology_code,
+                level: activeResearch.target_level,
+              })}
+            </Text>
+            <LabelledTimer
+              label={t('technology.queue_free_in')}
+              targetTimestamp={finishTimestamp}
+            />
+          </View>
+        )}
+
+        {isIdle && isLocked && (
+          <Button variant="secondary" disabled title={t('technology.locked')} />
+        )}
+        {isIdle && !isLocked && busyElsewhere && (
+          <Button variant="secondary" disabled title={t('technology.busy')} />
+        )}
+        {isIdle && !isLocked && !busyElsewhere && !affordable && (
+          <Button variant="secondary" disabled title={t('technology.cannot_afford')} />
+        )}
+        {isIdle && !isLocked && !busyElsewhere && affordable && (
+          <Button
+            variant="primary"
+            title={research.isPending ? t('technology.researching') : t('technology.research')}
+            disabled={research.isPending}
+            accessibilityLabel={t('technology.research_accessible', {
+              technology: t(technology.name_key),
+            })}
+            onPress={() => research.mutate(technology.code)}
+          />
+        )}
+
+        {research.error && <ActionError message={t(researchErrorKey(research.error))} />}
+      </SheetContent>
     </BottomSheet>
   );
 }

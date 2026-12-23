@@ -10,8 +10,9 @@ import {
   type ResourceSnapshot,
 } from '@/features/economy/interpolation/interpolateResources';
 import { RESOURCE_ICONS, RESOURCE_KEYS } from '@/shared/components/resourceIcons';
-import { ResourceCounter } from '@/shared/components/ResourceCounter';
+import { ResourceCounter, useResourceCounterHeight } from '@/shared/components/ResourceCounter';
 import { Skeleton } from '@/shared/components/Skeleton';
+import { useIsOutdated } from '@/shared/utils/useIsOutdated';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -29,6 +30,8 @@ export function ResourceBar() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const cityQuery = useCityQuery();
+  const isOutdated = useIsOutdated(cityQuery);
+  const counterHeight = useResourceCounterHeight();
   const [displayed, setDisplayed] = useState<ResourceBundle | null>(null);
 
   useEffect(() => {
@@ -46,17 +49,17 @@ export function ResourceBar() {
     // instantly, with no easing toward the corrected value.
     setDisplayed(interpolateResources(snapshot, Date.now()));
 
-    // Rule 4: a failed background poll freezes the last computed values —
+    // Rule 4: a failed or paused background poll freezes the last computed values —
     // never extrapolate across a connectivity gap the server has not
     // confirmed it was accruing through.
-    if (cityQuery.isError) return;
+    if (isOutdated) return;
 
     const interval = setInterval(() => {
       setDisplayed(interpolateResources(snapshot, Date.now()));
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [cityQuery.data, cityQuery.dataUpdatedAt, cityQuery.isError]);
+  }, [cityQuery.data, cityQuery.dataUpdatedAt, isOutdated]);
 
   const containerStyle = {
     flexDirection: 'row' as const,
@@ -70,12 +73,13 @@ export function ResourceBar() {
     borderBottomColor: theme.color.border.strong,
   };
 
-  // First load: no cached data yet, a fetch is in flight.
-  if (cityQuery.isPending) {
+  // First load: no cached data yet, a fetch is in flight. A paused one is not:
+  // it waits for a connection, and the screen says so.
+  if (cityQuery.isPending && cityQuery.fetchStatus !== 'paused') {
     return (
       <View accessibilityLabel={t('resources.bar_accessibility')} style={containerStyle}>
         {RESOURCE_KEYS.map((resource) => (
-          <Skeleton key={resource} height={20} borderRadius={theme.radius.sm} style={{ flex: 1 }} />
+          <Skeleton key={resource} height={counterHeight} borderRadius={theme.radius.sm} style={{ flex: 1 }} />
         ))}
       </View>
     );
@@ -91,7 +95,7 @@ export function ResourceBar() {
   return (
     <View
       accessibilityLabel={t('resources.bar_accessibility')}
-      style={[containerStyle, { opacity: cityQuery.isError ? 0.6 : 1 }]}
+      style={[containerStyle, { opacity: isOutdated ? 0.6 : 1 }]}
     >
       {RESOURCE_KEYS.map((resource) => {
         const amount = displayed[resource] ?? 0;

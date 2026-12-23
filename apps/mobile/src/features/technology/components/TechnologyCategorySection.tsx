@@ -17,7 +17,8 @@ export type TechnologyCategorySectionProps = {
   technologies: Technology[];
   technologyByCode: Map<string, Technology>;
   activeResearch: ActiveResearch | null;
-  serverTime: string;
+  /** Device clock minus server clock, measured when the snapshot arrived. */
+  clockSkewMs: number;
   onSelectTechnology: (code: string) => void;
   onLayout: (event: LayoutChangeEvent) => void;
 };
@@ -59,7 +60,7 @@ export function TechnologyCategorySection({
   technologies,
   technologyByCode,
   activeResearch,
-  serverTime,
+  clockSkewMs,
   onSelectTechnology,
   onLayout,
 }: TechnologyCategorySectionProps) {
@@ -107,7 +108,7 @@ export function TechnologyCategorySection({
                 width={cardWidth}
                 technologyByCode={technologyByCode}
                 activeResearch={activeResearch}
-                serverTime={serverTime}
+                clockSkewMs={clockSkewMs}
                 onPress={onSelectTechnology}
               />
             ))}

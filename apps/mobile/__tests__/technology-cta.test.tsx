@@ -1,5 +1,5 @@
 import React from 'react';
-import { configure, fireEvent, render } from '@testing-library/react-native';
+import { act, configure, fireEvent, render } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ActiveResearch, ResourceBundle, Technology } from '@castleroyale/contracts';
@@ -105,7 +105,7 @@ function renderSheet(props: {
       technology={technology}
       technologyByCode={technologyByCode}
       activeResearch={props.activeResearch ?? null}
-      serverTime={new Date().toISOString()}
+      clockSkewMs={0}
       resources={props.resources ?? AFFORDABLE}
       open
       onClose={jest.fn()}
@@ -128,7 +128,7 @@ describe('technology research CTA', () => {
   });
 
   it('shows only a max-level badge at max level', () => {
-    const { getByText, queryByText, queryAllByRole } = renderSheet({
+    const { getByLabelText, getByText, queryByText, queryAllByRole } = renderSheet({
       technology: buildTechnology({ level: 3, max_level: 3, state: 'completed' }),
     });
 
@@ -137,7 +137,9 @@ describe('technology research CTA', () => {
     expect(queryByText('technology.locked')).toBeNull();
     expect(queryByText('technology.busy')).toBeNull();
     expect(queryByText('technology.cannot_afford')).toBeNull();
-    expect(queryAllByRole('button')).toHaveLength(0);
+    // Only the way out: there is nothing left to do here.
+    expect(queryAllByRole('button')).toHaveLength(1);
+    expect(getByLabelText('common.close')).toBeTruthy();
   });
 
   it('shows the timer and no button while this is the active research', () => {
@@ -214,7 +216,7 @@ describe('technology research CTA', () => {
         technology={technology}
         technologyByCode={new Map([[technology.code, technology]])}
         activeResearch={null}
-        serverTime={new Date().toISOString()}
+        clockSkewMs={0}
         resources={short}
         open
         onClose={jest.fn()}
@@ -293,9 +295,10 @@ describe('technology research CTA', () => {
       } as any),
     };
 
-    const { getByText } = renderSheet({});
+    const { getByRole, getByText } = renderSheet({});
 
     expect(getByText('errors.TECHNOLOGY_LOCKED')).toBeTruthy();
+    expect(getByRole('alert')).toBeTruthy();
     // The sheet did not dismiss — the technology it describes is still on screen.
     expect(getByText('technologies.agriculture')).toBeTruthy();
   });
@@ -316,6 +319,89 @@ describe('technology research CTA', () => {
     });
 
     expect(getByText('technologies.masonry · technology.category_construction')).toBeTruthy();
+  });
+
+  it('names the technology holding the queue and when it frees up', () => {
+    jest.useFakeTimers();
+    try {
+      const mining = buildTechnology({ code: 'mining', level: 1 });
+      const technology = buildTechnology();
+      // Device clock an hour ahead: only the skew makes the countdown right.
+      const serverNow = Date.now() - 3_600_000;
+      const { getByText } = render(
+        <TechnologyDetailSheet
+          technology={technology}
+          technologyByCode={
+            new Map([
+              [technology.code, technology],
+              [mining.code, mining],
+            ])
+          }
+          activeResearch={
+            {
+              technology_code: 'mining',
+              target_level: 2,
+              started_at: new Date(serverNow).toISOString(),
+              finishes_at: new Date(serverNow + 90_000).toISOString(),
+            } as unknown as ActiveResearch
+          }
+          clockSkewMs={3_600_000}
+          resources={AFFORDABLE}
+          open
+          onClose={jest.fn()}
+        />,
+      );
+
+      expect(
+        getByText('technology.busy_with {"technology":"technologies.mining","level":2}'),
+      ).toBeTruthy();
+      expect(getByText('technology.queue_free_in')).toBeTruthy();
+      expect(getByText('00:01:30')).toBeTruthy();
+
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(getByText('00:01:20')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('tells a missing requirement from a met one by shape and by level', () => {
+    const met = buildTechnology({ code: 'agriculture', level: 2 });
+    const unmet = buildTechnology({ code: 'masonry', category: 'construction', level: 1 });
+    const technology = buildTechnology({
+      code: 'logistics_core',
+      category: 'logistics',
+      prerequisites: [
+        { code: 'agriculture', level: 2 },
+        { code: 'masonry', level: 3 },
+      ],
+    });
+    const { getByText, getAllByTestId } = renderSheet({
+      technology,
+      technologyByCode: new Map([technology, met, unmet].map((tech) => [tech.code, tech])),
+    });
+
+    expect(getAllByTestId('icon-check-circle-outline')).toHaveLength(1);
+    expect(getAllByTestId('icon-lock-outline')).toHaveLength(1);
+    expect(getByText('technology.requirement_level {"required":2,"current":2}')).toBeTruthy();
+    expect(getByText('technology.requirement_level {"required":3,"current":1}')).toBeTruthy();
+  });
+
+  it('names each resource it is short of, and by how much', () => {
+    const { getByText } = renderSheet({
+      resources: { ...AFFORDABLE, wood: 46, stone: 49 } as unknown as ResourceBundle,
+    });
+
+    expect(getByText('resources.wood 54 · resources.stone 1')).toBeTruthy();
+  });
+
+  it('says which level the upgrade reaches', () => {
+    const { getByText } = renderSheet({ technology: buildTechnology({ level: 1 }) });
+
+    expect(getByText('progression.level_of {"level":1,"max":3}')).toBeTruthy();
+    expect(getByText('progression.next_level {"level":2}')).toBeTruthy();
   });
 
   it('never colours an ordinary blocker as danger', () => {

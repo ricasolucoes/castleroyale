@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 
 /**
- * The 1 Hz, device-clock-skew-corrected "percent complete" arithmetic first
- * written for `ConstructionQueueStrip`'s pip and reused verbatim here, rather
- * than hand-copied into a second implementation, so the two can never silently
- * drift apart. `ConstructionQueueStrip.tsx` itself is left on its own inline
- * copy — it already ships tested — but any new timer-progress surface should
- * import this instead of writing a third one.
+ * The 1 Hz, device-clock-skew-corrected "percent complete" arithmetic shared by
+ * `ConstructionQueueStrip`'s pip and `TechnologyNodeCard`. Any new timer-progress
+ * surface should import this instead of writing its own.
  */
 export function clampPercent(value: number): number {
   if (Number.isNaN(value)) return 0;
@@ -15,10 +12,9 @@ export function clampPercent(value: number): number {
 
 /**
  * Percent complete between two server timestamps, corrected for the gap
- * between the device clock and the server clock (`clockSkewMs =
- * nowMs - Date.parse(serverTime)`), matching `ConstructionQueueStrip`'s own
- * calculation and its `finishesMs === startedMs` guard against a division by
- * zero.
+ * between the device clock and the server clock. `clockSkewMs` is measured once,
+ * when the snapshot arrived (`dataUpdatedAt - Date.parse(server_time)`): taken
+ * from a ticking `nowMs` it cancels the tick out and the progress never moves.
  */
 export function progressPercent(
   startedAt: string,
@@ -35,10 +31,9 @@ export function progressPercent(
 
 /**
  * The device clock, re-read at a 1 Hz cadence and cleared on unmount — the same
- * "plain update, no animated roll" policy `Timer.tsx` and
- * `ConstructionQueueStrip.tsx` already use. `enabled` lets a caller skip the
- * interval entirely when nothing on screen needs it (an available or completed
- * node never ticks).
+ * "plain update, no animated roll" policy `Timer.tsx` already uses. `enabled`
+ * lets a caller skip the interval entirely when nothing on screen needs it (an
+ * available or completed node never ticks).
  */
 export function useTickingNow(enabled: boolean, intervalMs = 1000): number {
   const [nowMs, setNowMs] = useState(() => Date.now());
