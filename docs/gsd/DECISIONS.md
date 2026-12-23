@@ -182,3 +182,30 @@ lands. `config/game.php`'s "Game data source" comment reflects this. The
 database becomes the runtime source when Phase 31 (Events & LiveOps) or
 Phase 34 (Admin) — whichever lands first — actually needs it.
 **ADR:** ADR-020.
+
+### 2026-12-23 — Phase 10 — Technology card size comes from the lane, not from 96x120pt
+
+**Type:** Change
+**What:** `10-UI-SPEC.md` fixes the node card at 96x120pt, truncates the
+prerequisite caption to one line and hangs the state badge over the card's corner.
+The card now takes an equal share of the measured lane (minimum 144pt, a token
+expression), its height follows the text, and the state badge sits inside the top
+row. Wide screens show the categories in two columns. Still one lane per tier, and
+a lane that does not fit still scrolls horizontally.
+**Why:** At 96pt most names and prerequisites were cut or spilled out of the card in
+pt-BR and es, the lane's ScrollView clipped the badge, and most of the screen width
+stayed empty.
+**Impact:** Phase 10's Spacing Scale and Layout Strategy §5 (the truncated caption).
+State grammar (border style, badge glyph and presence, progress bar) is unchanged.
+**ADR:** none needed.
+
+### 2026-12-23 — Phase 02 — Badge status moves from the fill to the outline
+
+**Type:** Change
+**What:** Every `Badge` variant uses `text.primary` on `surface.overlay`; the status
+colour is the outline.
+**Why:** With the status colour as the fill, no text token reaches 4.5:1 on the dark
+`danger` (best 4.37:1) and none does on the light `success` (best 4.42:1).
+**Impact:** Every screen with a badge. The palette is unchanged.
+`apps/mobile/__tests__/badge-contrast.test.tsx` enforces AA per variant and theme.
+**ADR:** none needed.

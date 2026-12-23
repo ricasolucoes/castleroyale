@@ -29,6 +29,9 @@ function clampPercent(value: number): number {
  * building. The grid's per-tile `Timer` already gives exact remaining time — the
  * strip's job is "how full is the queue, and take me there", so its pips carry a
  * coarse progress bar rather than a second countdown.
+ *
+ * An opaque band in the screen's flow, one pip tall: it takes its height from
+ * the scene instead of covering plots, and it wraps when the text needs room.
  */
 export function ConstructionQueueStrip({
   constructions,
@@ -58,8 +61,22 @@ export function ConstructionQueueStrip({
   const clockSkewMs = nowMs - Date.parse(serverTime);
 
   return (
-    <View style={{ gap: theme.spacing.xs }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+    <View
+      testID="city-queue"
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: theme.spacing.xs,
+        paddingHorizontal: theme.spacing.sm,
+        paddingVertical: theme.spacing.xs,
+        backgroundColor: theme.color.hud.panel,
+        borderTopWidth: 1,
+        borderTopColor: theme.color.hud.edge,
+      }}
+    >
+      <View>
         <Text variant="label">{t('city.queue_title')}</Text>
         <Text variant="caption" color={theme.color.text.secondary}>
           {t('city.queue_slots', { active: constructions.length, max: queueLimit })}

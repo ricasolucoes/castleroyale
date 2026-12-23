@@ -11,7 +11,7 @@ import { useTranslation } from '@/i18n/useTranslation';
 
 /**
  * Below this the plot is a token, not a picture: a name caption at 12pt inside
- * a tile this small collides with the level badge and reads as a form field.
+ * a tile this small leaves no room for the picture.
  * The name is still on the accessibility label at every size.
  */
 const CAPTION_MIN_TILE = 76;
@@ -133,17 +133,6 @@ export function CitySlot({
                 />
               )}
 
-              {/* Level, always. Bottom-left so it never lands on the timer. */}
-              <View
-                style={{
-                  position: 'absolute',
-                  left: theme.spacing.xs / 2,
-                  bottom: theme.spacing.xs / 2,
-                }}
-              >
-                <Badge variant="neutral" label={String(building.level)} />
-              </View>
-
               {isBuilding && constructionFinishTimestamp !== null && (
                 <View
                   style={{
@@ -159,24 +148,27 @@ export function CitySlot({
                 </View>
               )}
 
-              {showsCaption && (
-                <View
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    paddingVertical: theme.spacing.xs / 2,
-                    paddingLeft: theme.spacing.xl,
-                    paddingRight: theme.spacing.xs,
-                    backgroundColor: theme.color.hud.panel,
-                  }}
-                >
-                  <Text variant="caption" numberOfLines={1}>
-                    {t(building.name_key)}
-                  </Text>
-                </View>
-              )}
+              {/* Level, always. Stacked on the caption, not laid over it: the
+                  caption used to cover the badge and give up width to it. */}
+              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+                <Badge
+                  variant="neutral"
+                  label={String(building.level)}
+                  style={{ margin: theme.spacing.xs / 2, paddingVertical: 0 }}
+                />
+                {showsCaption && (
+                  <View
+                    style={{
+                      padding: theme.spacing.xs / 2,
+                      backgroundColor: theme.color.hud.panel,
+                    }}
+                  >
+                    <Text variant="caption" style={{ textAlign: 'center' }}>
+                      {t(building.name_key)}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </>
           )}
         </View>

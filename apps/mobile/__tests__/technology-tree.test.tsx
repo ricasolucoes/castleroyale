@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { configure, fireEvent, render } from '@testing-library/react-native';
 import type {
   ActiveResearch,
@@ -10,6 +11,7 @@ import type {
 import TechnologyTreeScreen from '../app/technology';
 import { CitySlotDetailSheet } from '../src/features/city/components/CitySlotDetailSheet';
 import { CATEGORY_ORDER } from '../src/features/technology/components/CategoryJumpStrip';
+import { technologyCardWidth } from '../src/features/technology/components/TechnologyCategorySection';
 import { useTechnologySelectionStore } from '../src/features/technology/state/technologySelectionStore';
 
 // Same mock artifact as city-scene.test.tsx and building-upgrade.test.tsx: the
@@ -196,6 +198,55 @@ describe('TechnologyTreeScreen', () => {
         ? Object.assign({}, ...chip!.props['style'].flat(Infinity))
         : chip?.props['style'];
       expect(style.minHeight).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  it('keeps the jump strip at its own height, with or without technologies', () => {
+    const stripStyle = () => {
+      const { getAllByText, unmount } = render(<TechnologyTreeScreen />);
+      let node = getAllByText('technology.category_economy')[0] ?? null;
+      while (node && node.props?.['horizontal'] !== true) node = node.parent;
+      const style = StyleSheet.flatten(node?.props['style']);
+      unmount();
+      return style;
+    };
+
+    expect(stripStyle()).toMatchObject({ flexGrow: 0, flexShrink: 0 });
+
+    mockTechnologyQueryState.data = { ...buildTreeData(), technologies: [], research: null };
+    expect(stripStyle()).toMatchObject({ flexGrow: 0, flexShrink: 0 });
+  });
+
+  it.each([
+    { screen: 360, card: 328 },
+    { screen: 412, card: 380 },
+    { screen: 820, card: 386 },
+  ])('fills the measured width with whole names at $screen pt', ({ screen, card }) => {
+    const { getByTestId, getByText } = render(<TechnologyTreeScreen />);
+    fireEvent(getByTestId('technology-tree'), 'layout', {
+      nativeEvent: { layout: { width: screen - 32, height: 600, x: 0, y: 0 } },
+    });
+
+    const name = getByText('technologies.economy_tech');
+    expect(name.props['numberOfLines']).toBeUndefined();
+    expect(getByText('gate').props['numberOfLines']).toBeUndefined();
+
+    let node = name.parent;
+    while (node && node.props?.['accessibilityRole'] !== 'button') node = node.parent;
+    const style = StyleSheet.flatten(node?.props['style']);
+    expect(style.width).toBe(card);
+    expect(style.height).toBeUndefined();
+  });
+
+  it('shares a lane between its cards and leaves half a card showing when it scrolls', () => {
+    expect(technologyCardWidth(328, 2, 144, 8)).toBe(160);
+
+    for (const lane of [328, 380, 386]) {
+      const width = technologyCardWidth(lane, 5, 144, 8)!;
+      expect(width).toBeGreaterThanOrEqual(144);
+      const visible = (lane + 8) / (width + 8);
+      expect(visible % 1).toBeGreaterThan(0.4);
+      expect(visible % 1).toBeLessThan(0.6);
     }
   });
 

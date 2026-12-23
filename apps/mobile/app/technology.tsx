@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -9,7 +9,10 @@ import { ApiError } from '@/api/client';
 import { useCityQuery } from '@/features/city/api/useCityQuery';
 import { useTechnologyQuery } from '@/features/technology/api/useTechnologyQuery';
 import { CategoryJumpStrip, CATEGORY_ORDER } from '@/features/technology/components/CategoryJumpStrip';
-import { TechnologyCategorySection } from '@/features/technology/components/TechnologyCategorySection';
+import {
+  minTechnologyCardWidth,
+  TechnologyCategorySection,
+} from '@/features/technology/components/TechnologyCategorySection';
 import { TechnologyDetailSheet } from '@/features/technology/components/TechnologyDetailSheet';
 import { useTechnologySelectionStore } from '@/features/technology/state/technologySelectionStore';
 import { Button } from '@/shared/components/Button';
@@ -36,6 +39,8 @@ export default function TechnologyTreeScreen() {
 
   const scrollViewRef = useRef<ScrollView>(null);
   const sectionOffsets = useRef<Partial<Record<string, number>>>({});
+
+  const [treeWidth, setTreeWidth] = useState(0);
 
   const technologyQuery = useTechnologyQuery();
   const cityQuery = useCityQuery();
@@ -103,6 +108,15 @@ export default function TechnologyTreeScreen() {
   const technologyByCode = new Map(data.technologies.map((tech) => [tech.code, tech]));
   const selected = selectedTechnology ? (technologyByCode.get(selectedTechnology) ?? null) : null;
 
+  // As many category columns as the measured width can hold, each wide enough
+  // for two cards side by side: one on a phone, two on a tablet.
+  const minSectionWidth = minTechnologyCardWidth(theme.spacing['3xl']) * 2 + theme.spacing.sm;
+  const columns = Math.max(
+    1,
+    Math.floor((treeWidth + theme.spacing.lg) / (minSectionWidth + theme.spacing.lg)),
+  );
+  const sectionWidth = Math.floor((treeWidth - theme.spacing.lg * (columns - 1)) / columns);
+
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
       {headerRow}
@@ -122,25 +136,37 @@ export default function TechnologyTreeScreen() {
         <ScrollView
           ref={scrollViewRef}
           contentContainerStyle={{
-            gap: theme.spacing.lg,
             padding: theme.spacing.lg,
             paddingBottom: insets.bottom + theme.spacing['2xl'],
           }}
         >
-          {CATEGORY_ORDER.map((category) => (
-            <TechnologyCategorySection
-              key={category}
-              category={category}
-              technologies={data.technologies.filter((tech) => tech.category === category)}
-              technologyByCode={technologyByCode}
-              activeResearch={data.research}
-              serverTime={data.server_time}
-              onSelectTechnology={selectTechnology}
-              onLayout={(event) => {
-                sectionOffsets.current[category] = event.nativeEvent.layout.y;
-              }}
-            />
-          ))}
+          <View
+            testID="technology-tree"
+            onLayout={(event) => setTreeWidth(event.nativeEvent.layout.width)}
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              // A short category keeps its own height beside a taller one.
+              alignItems: 'flex-start',
+              gap: theme.spacing.lg,
+            }}
+          >
+            {CATEGORY_ORDER.map((category) => (
+              <TechnologyCategorySection
+                key={category}
+                category={category}
+                width={sectionWidth}
+                technologies={data.technologies.filter((tech) => tech.category === category)}
+                technologyByCode={technologyByCode}
+                activeResearch={data.research}
+                serverTime={data.server_time}
+                onSelectTechnology={selectTechnology}
+                onLayout={(event) => {
+                  sectionOffsets.current[category] = event.nativeEvent.layout.y;
+                }}
+              />
+            ))}
+          </View>
         </ScrollView>
       )}
 

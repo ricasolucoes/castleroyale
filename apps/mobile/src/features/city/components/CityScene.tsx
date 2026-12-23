@@ -7,7 +7,6 @@ import { useCitySelectionStore } from '@/features/city/state/citySelectionStore'
 import { CitySlot } from './CitySlot';
 import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
-import { HudPanel } from '@/shared/components/HudPanel';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -83,22 +82,36 @@ export function CityScene({ city, isRefreshing, onRefresh }: CitySceneProps) {
       flexDirection: 'row',
       flexWrap: 'wrap',
       alignContent: 'flex-start',
-      // Room for the queue strip docked at the bottom, so the last row of
-      // plots is never sitting underneath it.
-      paddingBottom: theme.spacing['3xl'] * 2,
     },
-    queueDock: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
+    // The explicit size matters: a bundled image carries its file's own
+    // 1024x1024 as a default style, which beats the insets of `absoluteFill`
+    // and made the scene scroll past the last plot into empty ground.
+    groundArt: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+    // In flow above the scene, like the queue below it: a panel floating here
+    // hid the first row of plots and their timers at every scroll position.
+    identity: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      columnGap: theme.spacing.sm,
       paddingHorizontal: theme.spacing.sm,
-      paddingBottom: theme.spacing.sm,
+      paddingVertical: theme.spacing.xs,
+      backgroundColor: theme.color.hud.panel,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.color.hud.edge,
     },
   });
 
   return (
     <View style={styles.root}>
+      <View testID="city-identity" style={styles.identity}>
+        <Text variant="label">{t(city.city.name_key)}</Text>
+        <Text variant="caption" color={theme.color.text.secondary}>
+          {t('city.location', { x: city.city.x, y: city.city.y })}
+        </Text>
+      </View>
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -122,7 +135,7 @@ export function CityScene({ city, isRefreshing, onRefresh }: CitySceneProps) {
             // eslint-disable-next-line @typescript-eslint/no-require-imports
             source={require('../../../../assets/city/city_ground.png')}
             resizeMode="cover"
-            style={StyleSheet.absoluteFill}
+            style={styles.groundArt}
           />
           {layout.tileSize > 0 &&
             city.slots.map((slot) => {
@@ -147,26 +160,14 @@ export function CityScene({ city, isRefreshing, onRefresh }: CitySceneProps) {
         </View>
       </ScrollView>
 
-      {/* Identity at the edge, not a display heading eating the top third. */}
-      <HudPanel corner="top-left">
-        <Text variant="label" numberOfLines={1}>
-          {t(city.city.name_key)}
-        </Text>
-        <Text variant="caption" color={theme.color.text.secondary}>
-          {t('city.location', { x: city.city.x, y: city.city.y })}
-        </Text>
-      </HudPanel>
-
-      <View style={styles.queueDock}>
-        <ConstructionQueueStrip
-          constructions={city.constructions}
-          queueLimit={city.queue_limit}
-          slotForBuildingCode={(code) => plotByBuildingCode.get(code)?.slot ?? null}
-          nameKeyForBuildingCode={(code) => plotByBuildingCode.get(code)?.nameKey ?? null}
-          serverTime={city.server_time}
-          onSelectSlot={selectSlot}
-        />
-      </View>
+      <ConstructionQueueStrip
+        constructions={city.constructions}
+        queueLimit={city.queue_limit}
+        slotForBuildingCode={(code) => plotByBuildingCode.get(code)?.slot ?? null}
+        nameKeyForBuildingCode={(code) => plotByBuildingCode.get(code)?.nameKey ?? null}
+        serverTime={city.server_time}
+        onSelectSlot={selectSlot}
+      />
 
       <CitySlotDetailSheet
         slot={selected}

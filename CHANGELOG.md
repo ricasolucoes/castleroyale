@@ -9,6 +9,21 @@
 - [ ] **Phase 01 — Engineering Foundation** — Docker stack, CI, migrations contra
       PostgreSQL + PostGIS, seeds de desenvolvimento e Makefile
 
+### 🎨 Melhorias
+
+- [x] **Cidade** — nome da cidade e fila de construção em faixas próprias, acima e abaixo
+      da cena, sem cobrir lotes nem cronômetros
+- [x] **Pesquisa** — cards ocupam a largura da tela, com duas colunas de categorias em
+      telas largas
+
+### 🐛 Correções
+
+- [x] **Selos** — texto legível em todas as variantes, nos temas claro e escuro
+- [x] **Pesquisa** — faixa de categorias não encolhe nem estica; nome, pré-requisito e
+      selo de estado aparecem inteiros
+- [x] **Cidade** — nível do prédio visível, e nome inteiro na legenda do lote
+- [x] **Cidade** — a rolagem termina na última fileira de lotes, sem terreno vazio depois
+
 ---
 
 ## [v0.1.0 (2026-08-24)](https://github.com/example/castleroyale/releases/tag/v0.1.0)

@@ -42,6 +42,9 @@ export function CategoryJumpStrip({ onSelect }: CategoryJumpStripProps) {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      // A ScrollView grows and shrinks with its siblings by default: the tree
+      // below used to squash this strip and the empty state used to stretch it.
+      style={{ flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={{
         flexDirection: 'row',
         gap: theme.spacing.sm,

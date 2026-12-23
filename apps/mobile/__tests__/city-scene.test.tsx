@@ -1,9 +1,10 @@
 import React from 'react';
-import { configure, fireEvent, render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { configure, fireEvent, render, within } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CityData } from '@castleroyale/contracts';
-import { MIN_TOUCH_TARGET } from '@castleroyale/tooling/design-tokens';
+import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 
 import { CityScene } from '../src/features/city/components/CityScene';
 import { useCitySelectionStore } from '../src/features/city/state/citySelectionStore';
@@ -246,6 +247,39 @@ describe('CityScene', () => {
     // Empty pips are Views, not buttons — the strip adds no accessibility nodes
     // to an idle queue, so the one-button-per-plot count is unaffected.
     expect(getAllByRole('button')).toHaveLength(18);
+  });
+
+  it('keeps identity and queue in opaque bands outside the scrolling scene', () => {
+    const { getByTestId, getByLabelText } = render(
+      <CityScene city={buildCity()} isRefreshing={false} onRefresh={jest.fn()} />,
+    );
+
+    const scene = getByLabelText('city.scene_accessibility');
+    const hudPanels = Object.values(palette).map((colors) => colors.hud.panel);
+
+    for (const id of ['city-identity', 'city-queue']) {
+      const band = getByTestId(id);
+      const style = StyleSheet.flatten(band.props['style']);
+      // In flow, so no plot can sit underneath at any scroll position.
+      expect(style.position).not.toBe('absolute');
+      expect(hudPanels).toContain(style.backgroundColor);
+      expect(within(scene).queryByTestId(id)).toBeNull();
+    }
+  });
+
+  it('sizes the ground art to the scene, never to the image file', () => {
+    const { getByTestId } = render(
+      <CityScene city={buildCity()} isRefreshing={false} onRefresh={jest.fn()} />,
+    );
+
+    const ground = getByTestId('city-ground');
+    expect(ground.props['resizeMode']).toBe('cover');
+    // Insets alone lose to the asset's intrinsic 1024x1024 and add empty scroll.
+    expect(StyleSheet.flatten(ground.props['style'])).toMatchObject({
+      position: 'absolute',
+      width: '100%',
+      height: '100%',
+    });
   });
 
   it('jumps to the building a filled queue pip stands for', () => {

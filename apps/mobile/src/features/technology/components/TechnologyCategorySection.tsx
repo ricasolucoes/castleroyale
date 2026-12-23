@@ -11,6 +11,8 @@ import { TechnologyNodeCard } from './TechnologyNodeCard';
 
 export type TechnologyCategorySectionProps = {
   category: string;
+  /** Measured by the screen. Zero until the first layout pass. */
+  width: number;
   /** Already filtered to this category by the caller. */
   technologies: Technology[];
   technologyByCode: Map<string, Technology>;
@@ -19,6 +21,30 @@ export type TechnologyCategorySectionProps = {
   onSelectTechnology: (code: string) => void;
   onLayout: (event: LayoutChangeEvent) => void;
 };
+
+/** The narrowest card that still holds the longest single word of any catalogue name. */
+export function minTechnologyCardWidth(spacingUnit: number): number {
+  return spacingUnit * 3;
+}
+
+/**
+ * Cards share the lane's whole width. When they do not all fit at `minWidth`,
+ * the last visible one is cut in half so the lane reads as scrollable.
+ */
+export function technologyCardWidth(
+  laneWidth: number,
+  count: number,
+  minWidth: number,
+  gap: number,
+): number | undefined {
+  if (laneWidth <= 0 || count <= 0) return undefined;
+
+  const evenWidth = (laneWidth - gap * (count - 1)) / count;
+  if (count === 1 || evenWidth >= minWidth) return Math.floor(evenWidth);
+
+  const whole = Math.max(1, Math.floor((laneWidth - minWidth / 2) / (minWidth + gap)));
+  return Math.floor((laneWidth - gap * whole) / (whole + 0.5));
+}
 
 /**
  * One category: a heading, then one horizontal lane per non-empty `tier`
@@ -29,6 +55,7 @@ export type TechnologyCategorySectionProps = {
  */
 export function TechnologyCategorySection({
   category,
+  width,
   technologies,
   technologyByCode,
   activeResearch,
@@ -44,7 +71,10 @@ export function TechnologyCategorySection({
   const tiers = Array.from(new Set(technologies.map((tech) => tech.tier))).sort((a, b) => a - b);
 
   return (
-    <View onLayout={onLayout} style={{ gap: theme.spacing.sm }}>
+    <View
+      onLayout={onLayout}
+      style={{ width: width > 0 ? width : '100%', gap: theme.spacing.sm }}
+    >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}>
         <MaterialCommunityIcons
           name={technologyIcon(category)}
@@ -54,27 +84,36 @@ export function TechnologyCategorySection({
         <Text variant="heading">{t(`technology.category_${category}`)}</Text>
       </View>
 
-      {tiers.map((tier) => (
-        <ScrollView
-          key={tier}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: theme.spacing.sm }}
-        >
-          {technologies
-            .filter((tech) => tech.tier === tier)
-            .map((tech) => (
+      {tiers.map((tier) => {
+        const lane = technologies.filter((tech) => tech.tier === tier);
+        const cardWidth = technologyCardWidth(
+          width,
+          lane.length,
+          minTechnologyCardWidth(theme.spacing['3xl']),
+          theme.spacing.sm,
+        );
+
+        return (
+          <ScrollView
+            key={tier}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: theme.spacing.sm }}
+          >
+            {lane.map((tech) => (
               <TechnologyNodeCard
                 key={tech.code}
                 technology={tech}
+                width={cardWidth}
                 technologyByCode={technologyByCode}
                 activeResearch={activeResearch}
                 serverTime={serverTime}
                 onPress={onSelectTechnology}
               />
             ))}
-        </ScrollView>
-      ))}
+          </ScrollView>
+        );
+      })}
     </View>
   );
 }

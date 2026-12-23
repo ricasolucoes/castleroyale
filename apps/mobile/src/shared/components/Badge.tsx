@@ -10,10 +10,17 @@ export interface BadgeProps {
   style?: ViewStyle;
 }
 
+/**
+ * One surface and one text colour for every variant; the outline carries the
+ * status. Filling the badge with the status colour cannot work with this
+ * palette: on the dark `danger` no text token reaches 4.5:1, and on the light
+ * `success` `text.inverse` stops at 4.42:1. `badge-contrast.test.tsx` holds
+ * every variant to AA in both themes.
+ */
 export function Badge({ label, variant = 'neutral', style }: BadgeProps) {
   const theme = useTheme();
 
-  const getBackgroundColor = () => {
+  const getBorderColor = () => {
     switch (variant) {
       case 'success':
         return theme.color.success;
@@ -23,7 +30,7 @@ export function Badge({ label, variant = 'neutral', style }: BadgeProps) {
         return theme.color.danger;
       case 'neutral':
       default:
-        return theme.color.surface.overlay;
+        return theme.color.border.strong;
     }
   };
 
@@ -34,13 +41,15 @@ export function Badge({ label, variant = 'neutral', style }: BadgeProps) {
       borderRadius="sm"
       style={[
         {
-          backgroundColor: getBackgroundColor(),
+          backgroundColor: theme.color.surface.overlay,
+          borderWidth: 1,
+          borderColor: getBorderColor(),
           alignSelf: 'flex-start',
         },
         style,
       ]}
     >
-      <Text variant="caption" color={theme.color.text.inverse}>
+      <Text variant="caption" color={theme.color.text.primary}>
         {label}
       </Text>
     </Box>
