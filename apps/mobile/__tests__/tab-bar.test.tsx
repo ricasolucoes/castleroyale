@@ -23,6 +23,7 @@ jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
 
 let mockBottomInset = 0;
 let mockFontScale = 1;
+let mockSize = { width: 360, height: 800 };
 let mockScreenOptions: ScreenOptions | undefined;
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -31,7 +32,7 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
-  default: () => ({ width: 360, height: 800, scale: 2, fontScale: mockFontScale }),
+  default: () => ({ ...mockSize, scale: 2, fontScale: mockFontScale }),
 }));
 
 jest.mock('expo-router', () => {
@@ -78,6 +79,7 @@ describe('Tab bar', () => {
   afterEach(() => {
     Platform.OS = originalOS;
     mockScheme = 'dark';
+    mockSize = { width: 360, height: 800 };
   });
 
   it.each(['light', 'dark'] as const)('labels every tab at AA in the %s theme', (theme) => {
@@ -98,6 +100,16 @@ describe('Tab bar', () => {
     expect(tabBarLabelStyle.fontSize).toBe(typography.caption.size);
     expect(item - NAVIGATOR_CHROME).toBeGreaterThanOrEqual(tabBarLabelStyle.lineHeight);
     expect(item).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+  });
+
+  it.each([600, 820])('has larger labels, still whole, on a tablet %ipt wide', (width) => {
+    mockSize = { width, height: 1180 };
+    const { tabBarStyle, tabBarItemStyle, tabBarLabelStyle } = options(0);
+
+    expect(tabBarLabelStyle.fontSize).toBe(typography.body.size);
+    expect(
+      tabBarStyle.height - tabBarItemStyle.paddingTop - NAVIGATOR_CHROME,
+    ).toBeGreaterThanOrEqual(tabBarLabelStyle.lineHeight);
   });
 
   it('grows with the system font on Android', () => {

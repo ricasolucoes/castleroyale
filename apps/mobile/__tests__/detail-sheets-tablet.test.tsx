@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type ComponentProps } from 'react';
 import { StyleSheet } from 'react-native';
 import { configure, render, within } from '@testing-library/react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
@@ -95,7 +95,10 @@ function technologySheet(overrides: Partial<Technology> = {}) {
   );
 }
 
-function slotSheet(overrides: Partial<NonNullable<CitySlot['building']>> = {}) {
+function slotSheet(
+  overrides: Partial<NonNullable<CitySlot['building']>> = {},
+  queue: Partial<ComponentProps<typeof CitySlotDetailSheet>> = {},
+) {
   const building = {
     code: 'farm',
     name_key: 'buildings.farm',
@@ -117,6 +120,7 @@ function slotSheet(overrides: Partial<NonNullable<CitySlot['building']>> = {}) {
       open
       onClose={jest.fn()}
       onConstructionFinish={jest.fn()}
+      {...queue}
     />
   );
 }
@@ -213,7 +217,7 @@ describe('the building in the slot sheet', () => {
   // Without a height of its own it takes the file's, 1024. The stand-in file is square.
   it.each([
     ['a tablet', TABLET, { width: '50%' as const, maxWidth: 144, height: 'auto' as const, aspectRatio: 1 }],
-    ['a phone', PHONE, { width: 144, height: 108 }],
+    ['a phone', PHONE, { width: 100, height: 100 }],
   ])('has a set size on %s', (_device, window, size) => {
     mockWindow = window;
     const { getByLabelText } = render(slotSheet());
@@ -227,6 +231,51 @@ describe('the building in the slot sheet', () => {
     mockWindow = window;
     const art = render(slotSheet()).getByLabelText('city.building_image_accessibility');
     expect(art.parent?.parent).toHaveStyle({ flexDirection: 'row', alignItems });
+  });
+
+  it('never climbs over the close button on a phone', () => {
+    mockWindow = PHONE;
+    const { getByLabelText } = render(slotSheet());
+    // Drawn after the header and as wide: what it covers there, it takes the touch from.
+    let row = getByLabelText('city.building_image_accessibility').parent;
+    while (row && StyleSheet.flatten(row.props['style'])?.marginTop === undefined) row = row.parent;
+    let body = getByLabelText('common.close').parent;
+    while (body && StyleSheet.flatten(body.props['style'])?.paddingBottom === undefined) body = body.parent;
+    const { marginTop } = StyleSheet.flatten(row!.props['style']);
+    expect(StyleSheet.flatten(body!.props['style']).gap + marginTop).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('the label column', () => {
+  /** Where the value beside a label starts, given a label no wider than its column. */
+  function valueStart(label: ReactTestInstance): number {
+    let row = label.parent;
+    while (row && StyleSheet.flatten(row.props['style'])?.flexDirection !== 'row') row = row.parent;
+    const { gap, columnGap } = StyleSheet.flatten(row!.props['style']);
+    return Number(StyleSheet.flatten(label.props['style']).minWidth ?? 0) + Number(gap ?? columnGap);
+  }
+
+  it.each([
+    // "Queue free in", the longest label, is 89pt wide on a phone and 111 on a tablet.
+    ['a phone', PHONE, 89, 96],
+    ['a tablet', TABLET, 111, 120],
+  ])('starts cost, time and queue timer at one edge on %s', (_device, window, label, start) => {
+    mockWindow = window;
+    const { getByText } = render(
+      slotSheet({}, { activeConstructions: 4, queueFreeAt: Date.now() + 60_000 }),
+    );
+    const labels = ['progression.cost', 'progression.duration', 'technology.queue_free_in'];
+    expect(labels.map((key) => valueStart(getByText(key)))).toEqual([start, start, start]);
+    expect(StyleSheet.flatten(getByText(labels[2]!).props['style']).minWidth).toBeGreaterThan(label);
+  });
+
+  it('stays narrow on a phone without a queue timer', () => {
+    mockWindow = PHONE;
+    for (const sheet of [slotSheet(), technologySheet()]) {
+      const { getByText, unmount } = render(sheet);
+      expect(valueStart(getByText('progression.cost'))).toBe(76);
+      unmount();
+    }
   });
 });
 

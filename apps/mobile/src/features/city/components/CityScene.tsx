@@ -9,6 +9,7 @@ import { CitySlot } from './CitySlot';
 import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
 import { Text } from '@/shared/components/Text';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -35,6 +36,7 @@ export type CitySceneProps = {
 export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }: CitySceneProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const [frameWidth, setFrameWidth] = useState(0);
   const selectedSlot = useCitySelectionStore((state) => state.selectedSlot);
   const selectSlot = useCitySelectionStore((state) => state.selectSlot);
@@ -131,8 +133,8 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
   return (
     <View style={styles.root}>
       <View testID="city-identity" style={styles.identity}>
-        <Text variant="label">{t(city.city.name_key)}</Text>
-        <Text variant="caption" color={theme.color.text.secondary}>
+        <Text variant={isTablet ? 'heading' : 'label'}>{t(city.city.name_key)}</Text>
+        <Text variant={isTablet ? 'body' : 'caption'} color={theme.color.text.secondary}>
           {t('city.location', { x: city.city.x, y: city.city.y })}
         </Text>
       </View>

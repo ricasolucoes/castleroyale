@@ -21,6 +21,15 @@ configure({ defaultIncludeHiddenElements: true });
 
 let mockScheme: ThemeName = 'dark';
 
+const PHONE = { width: 360, height: 800, scale: 2, fontScale: 1 };
+const TABLET = { width: 820, height: 1180, scale: 2, fontScale: 1 };
+let mockWindow = PHONE;
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
+
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
   __esModule: true,
   default: () => mockScheme,
@@ -809,6 +818,76 @@ describe('CitySlot selection', () => {
   );
 });
 
+describe('City text size', () => {
+  afterEach(() => {
+    mockWindow = PHONE;
+  });
+
+  function sizes(window: typeof PHONE) {
+    mockWindow = window;
+    const now = Date.now();
+    const city = buildCity();
+    city.server_time = new Date(now).toISOString();
+    city.constructions = [
+      {
+        building_code: 'farm',
+        target_level: 2,
+        started_at: new Date(now).toISOString(),
+        finishes_at: new Date(now + 60_000).toISOString(),
+      },
+    ] as unknown as CityData['constructions'];
+    const view = render(
+      <CityScene city={city} receivedAt={now} isRefreshing={false} onRefresh={jest.fn()} />,
+    );
+    fireEvent(view.getByLabelText('city.scene_accessibility'), 'layout', {
+      nativeEvent: { layout: { width: window.width, height: 800, x: 0, y: 0 } },
+    });
+    const scene = within(view.getByLabelText('city.scene_accessibility'));
+    const queue = within(view.getByTestId('city-queue'));
+    const fontSize = (node: { props: Record<string, unknown> }) =>
+      (StyleSheet.flatten(node.props['style'] as object) as { fontSize: number }).fontSize;
+    return {
+      city: fontSize(view.getByText('city.starter_name')),
+      territory: fontSize(view.getByText(/^city\.location/)),
+      building: fontSize(scene.getByText('buildings.farm')),
+      level: fontSize(scene.getAllByText('1')[0]!),
+      timer: fontSize(scene.getByText(/^00:0[01]:\d\d$/)),
+      queueTitle: fontSize(queue.getByText('city.queue_title')),
+      queueSlots: fontSize(queue.getByText(/^city\.queue_slots/)),
+      queueName: fontSize(queue.getByText('buildings.farm')),
+      pip: StyleSheet.flatten(queue.getByRole('button').props['style']).minHeight,
+    };
+  }
+
+  it('goes up on a tablet', () => {
+    expect(sizes(TABLET)).toEqual({
+      city: 18,
+      territory: 16,
+      building: 16,
+      level: 16,
+      timer: 18,
+      queueTitle: 18,
+      queueSlots: 16,
+      queueName: 16,
+      pip: 56,
+    });
+  });
+
+  it('stays as it was on a phone', () => {
+    expect(sizes(PHONE)).toEqual({
+      city: 14,
+      territory: 12,
+      building: 12,
+      level: 12,
+      timer: 16,
+      queueTitle: 14,
+      queueSlots: 12,
+      queueName: 12,
+      pip: 44,
+    });
+  });
+});
+
 describe('CitySlot caption', () => {
   const buildings = JSON.parse(
     readFileSync(join(__dirname, '../../../packages/game-data/data/buildings.json'), 'utf8'),
@@ -817,6 +896,7 @@ describe('CitySlot caption', () => {
 
   afterEach(() => {
     mockNames = null;
+    mockWindow = PHONE;
   });
 
   function drawCaption(slot: CityData['slots'][number], isSelected = false) {
@@ -870,10 +950,15 @@ describe('CitySlot caption', () => {
     return { full, short, written };
   }
 
-  // Plots are a quarter of the screen: 320, 360, 412 and 820pt wide.
+  // Plots are a quarter of the screen: 320, 360, 412, 600 and 820pt wide.
   it.each(SUPPORTED_LOCALES)('writes every full name on a 412pt screen or wider in %s', (locale) => {
     for (const building of buildings) {
-      for (const size of [103, 205]) {
+      for (const [size, window] of [
+        [103, PHONE],
+        [150, TABLET],
+        [205, TABLET],
+      ] as const) {
+        mockWindow = window;
         const { full, written } = captionOf(building, locale, size);
         expect(written).toBe(full);
       }

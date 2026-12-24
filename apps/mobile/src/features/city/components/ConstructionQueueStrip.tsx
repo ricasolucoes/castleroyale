@@ -6,6 +6,7 @@ import type { IdleHint } from '@/features/city/upgradeState';
 import { buildingIcon } from '@/shared/components/buildingIcons';
 import { Text } from '@/shared/components/Text';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 import { UpgradeArrow } from './UpgradeArrow';
@@ -32,7 +33,9 @@ export type ConstructionQueueStripProps = {
  *
  * An opaque band in the screen's flow: it takes its height from the scene
  * instead of covering plots. The pips share the row's width so a busy one has
- * room for the building's name; on a phone that puts the title on its own line.
+ * room for the building's name; on a phone that puts the title on its own line. On a
+ * tablet the title stays beside them, over its count, or its larger text would take
+ * the width the names need.
  *
  * With nothing under construction, a row of vacancies only repeats the title. One
  * sentence takes their place, in a row as tall as a pip, so the scene does not
@@ -49,6 +52,9 @@ export function ConstructionQueueStrip({
 }: ConstructionQueueStripProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
+  const smallText = isTablet ? 'body' : 'caption';
+  const iconSize = theme.spacing[isTablet ? 'xl' : 'lg'];
 
   // Re-render at the same 1 Hz cadence, and with the same "plain update, no
   // animated roll" policy, that `Timer.tsx` already uses.
@@ -60,11 +66,14 @@ export function ConstructionQueueStrip({
 
   const isIdle = constructions.length === 0;
 
+  // Holds the icon and one line of the name.
+  const rowHeight = isTablet ? theme.spacing['3xl'] + theme.spacing.sm : theme.minTouchTarget;
+
   const pipStyle = {
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: theme.spacing['3xl'] + theme.spacing.xl,
-    minHeight: theme.minTouchTarget,
+    minHeight: rowHeight,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     borderWidth: 1,
@@ -88,15 +97,17 @@ export function ConstructionQueueStrip({
       }}
     >
       <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          columnGap: theme.spacing.sm,
-        }}
+        style={
+          !isTablet && {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            columnGap: theme.spacing.sm,
+          }
+        }
       >
-        <Text variant="label">{t('city.queue_title')}</Text>
-        <Text variant="caption" color={theme.color.text.secondary}>
+        <Text variant={isTablet ? 'heading' : 'label'}>{t('city.queue_title')}</Text>
+        <Text variant={smallText} color={theme.color.text.secondary}>
           {t('city.queue_slots', { active: constructions.length, max: queueLimit })}
         </Text>
       </View>
@@ -123,11 +134,11 @@ export function ConstructionQueueStrip({
               flexDirection: 'row',
               alignItems: 'center',
               gap: theme.spacing.sm,
-              minHeight: theme.minTouchTarget,
+              minHeight: rowHeight,
             }}
           >
-            {idleHint === 'ready' && <UpgradeArrow size={theme.spacing.xl} />}
-            <Text variant="label" style={{ flex: 1 }}>
+            {idleHint === 'ready' && <UpgradeArrow size={theme.spacing[isTablet ? '2xl' : 'xl']} />}
+            <Text variant={isTablet ? 'heading' : 'label'} style={{ flex: 1 }}>
               {t(`city.queue_idle_${idleHint}`)}
             </Text>
           </View>
@@ -150,7 +161,7 @@ export function ConstructionQueueStrip({
                   borderColor: theme.color.border.strong,
                 }}
               >
-                <Text variant="caption" color={theme.color.text.secondary}>
+                <Text variant={smallText} color={theme.color.text.secondary}>
                   {t('city.queue_slot_free_caption')}
                 </Text>
               </View>
@@ -187,20 +198,27 @@ export function ConstructionQueueStrip({
                 opacity: pressed ? 0.75 : 1,
               })}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  // An icon's own line is taller than its glyph, and would outgrow the row.
+                  ...(isTablet && { height: iconSize }),
+                }}
+              >
                 <MaterialCommunityIcons
                   name={buildingIcon(construction.building_code)}
-                  size={theme.spacing.lg}
+                  size={iconSize}
                   color={theme.color.text.secondary}
                 />
                 <MaterialCommunityIcons
                   name="chevron-right"
-                  size={theme.spacing.lg}
+                  size={iconSize}
                   color={theme.color.text.secondary}
                 />
               </View>
               {nameKey !== null && (
-                <Text variant="caption" style={{ textAlign: 'center' }}>
+                <Text variant={smallText} style={{ textAlign: 'center' }}>
                   {t(nameKey)}
                 </Text>
               )}

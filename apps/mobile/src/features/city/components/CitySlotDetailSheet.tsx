@@ -10,6 +10,7 @@ import { ActionError } from '@/shared/components/ActionError';
 import { Badge } from '@/shared/components/Badge';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
+import { WideDetailLabels } from '@/shared/components/DetailRow';
 import { LabelledTimer } from '@/shared/components/LabelledTimer';
 import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
@@ -81,7 +82,8 @@ export function CitySlotDetailSheet({
 
   const buildingAsset = getBuildingAsset(building.code, building.level);
   const artRatio = buildingAsset ? ratioOf(buildingAsset) : 1;
-  // On a tablet the frame has the shape of the art, so both start at the same edge. It
+  const phoneArtHeight = theme.spacing['3xl'] * 2 + theme.spacing.xs;
+  // The frame has the shape of the art, so both start at the same edge. On a tablet it
   // never takes more than half the column: the narrowest one has no room to spare.
   const artSize = isTablet
     ? {
@@ -91,14 +93,17 @@ export function CitySlotDetailSheet({
         aspectRatio: artRatio,
       }
     : {
-        width: theme.spacing['3xl'] * 3,
-        height: theme.spacing['3xl'] * 2 + theme.spacing.md,
+        width: phoneArtHeight * artRatio,
+        height: phoneArtHeight,
       };
   const introStyle = {
     flexDirection: 'row' as const,
     // The second column of a tablet starts at the top too.
     alignItems: isTablet ? ('flex-start' as const) : ('center' as const),
     gap: theme.spacing.md,
+    // The close button already leaves room under the title. The height comes from there
+    // and not from a crop: much of the art reaches the edges of its file.
+    ...(!isTablet && { marginTop: -theme.spacing.md, marginBottom: -theme.spacing.xs }),
   };
   const isMax = building.level >= building.max_level;
   const isIdle = !isMax && construction === null;
@@ -108,6 +113,7 @@ export function CitySlotDetailSheet({
     activeConstructions,
     queueLimit,
   });
+  const showsQueueTimer = state === 'queue_full' && queueFreeAt !== null;
   // Once the city shows the work under way, "it may have arrived" is answered.
   const failure =
     order.failure?.outcome === 'unconfirmed' && construction !== null ? null : order.failure;
@@ -148,7 +154,7 @@ export function CitySlotDetailSheet({
           }
           side={
             (!isMax || failure) && (
-              <>
+              <WideDetailLabels isOn={showsQueueTimer}>
                 {construction && (
                   <View style={{ gap: theme.spacing.xs }}>
                     <SheetText variant="label">
@@ -187,14 +193,14 @@ export function CitySlotDetailSheet({
                   />
                 )}
 
-                {state === 'queue_full' && queueFreeAt !== null && (
+                {showsQueueTimer && (
                   <LabelledTimer
                     label={t('technology.queue_free_in')}
                     targetTimestamp={queueFreeAt}
                     onFinish={onConstructionFinish}
                   />
                 )}
-              </>
+              </WideDetailLabels>
             )
           }
           actions={

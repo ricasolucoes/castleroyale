@@ -6,6 +6,7 @@ import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Badge } from '@/shared/components/Badge';
 import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 import { UpgradeArrow } from './UpgradeArrow';
@@ -63,6 +64,9 @@ export function CitySlot({
   const theme = useTheme();
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
+  const isTablet = useIsTablet();
+  const captionVariant = isTablet ? 'body' : 'caption';
+  const captionType = theme.typography[captionVariant];
   const building = slot.building;
 
   const accessibilityLabel =
@@ -93,7 +97,7 @@ export function CitySlot({
   if (building !== null) {
     captionText = t(building.name_key);
     const captionWidth = size - edge * 4;
-    if (captionEms(captionText) * theme.typography.caption.size > captionWidth) {
+    if (captionEms(captionText) * captionType.size > captionWidth) {
       const shortKey = `building_captions.${building.code}`;
       const shortName = t(shortKey);
       if (shortName !== shortKey) captionText = shortName;
@@ -110,13 +114,13 @@ export function CitySlot({
     <View
       style={{
         justifyContent: 'center',
-        height: theme.typography.caption.lineHeight * fontScale + edge * 2,
+        height: captionType.lineHeight * fontScale + edge * 2,
         paddingHorizontal: edge,
         backgroundColor: isSelected ? selectedColor : theme.color.hud.panel,
       }}
     >
       <Text
-        variant="caption"
+        variant={captionVariant}
         numberOfLines={1}
         // Gives back the player's enlargement when it does not fit, never the
         // token's own size.
@@ -217,7 +221,7 @@ export function CitySlot({
                     backgroundColor: theme.color.hud.panel,
                   }}
                 >
-                  <Timer targetTimestamp={constructionFinishTimestamp} />
+                  <Timer targetTimestamp={constructionFinishTimestamp} isLarge={isTablet} />
                 </View>
               )}
 
@@ -233,7 +237,7 @@ export function CitySlot({
                     backgroundColor: theme.color.hud.panel,
                   }}
                 >
-                  <UpgradeArrow size={showsCaption ? theme.spacing.xl : theme.spacing.lg} />
+                  <UpgradeArrow size={theme.spacing[isTablet ? '2xl' : showsCaption ? 'xl' : 'lg']} />
                 </View>
               )}
 
@@ -250,6 +254,7 @@ export function CitySlot({
               >
                 <Badge
                   variant="neutral"
+                  isLarge={isTablet}
                   label={String(building.level)}
                   style={{ margin: edge, paddingVertical: 0 }}
                 />

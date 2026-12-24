@@ -3,6 +3,7 @@ import { Platform, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ResourceBar } from '@/features/economy/components/ResourceBar';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -11,12 +12,13 @@ export default function TabLayout() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
+  const isTablet = useIsTablet();
 
   // The navigator's own height is a fixed 49 + inset. Its icon and padding leave
   // 10 for the label, which is shorter than one line, so descenders were cut.
   // Reserve a touch target for the icon plus one whole label line, on top of the
   // inset. The navigator does not scale tab labels with the system font on iOS.
-  const label = theme.typography.caption;
+  const label = theme.typography[isTablet ? 'body' : 'caption'];
   const labelLine = label.lineHeight * (Platform.OS === 'ios' ? 1 : Math.max(1, fontScale));
 
   return (
