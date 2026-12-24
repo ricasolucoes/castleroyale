@@ -4,6 +4,7 @@ import type { CitySlot, Construction, ResourceBundle } from '@castleroyale/contr
 
 import { useUpgradeBuilding } from '@/features/city/api/useUpgradeBuilding';
 import { getBuildingAsset } from '@/features/city/buildingAssets';
+import { upgradeState } from '@/features/city/upgradeState';
 import { ActionError } from '@/shared/components/ActionError';
 import { Badge } from '@/shared/components/Badge';
 import { BottomSheet } from '@/shared/components/BottomSheet';
@@ -74,12 +75,15 @@ export function CitySlotDetailSheet({
   const buildingAsset = getBuildingAsset(building.code, building.level);
   const isMax = building.level >= building.max_level;
   const isIdle = !isMax && construction === null;
-  const missing = missingResources(building.next_level_cost, resources);
-  const affordable = Object.keys(missing).length === 0;
+  const state = upgradeState(building, {
+    isUnderConstruction: construction !== null,
+    resources,
+    activeConstructions,
+    queueLimit,
+  });
   // Once the city shows the work under way, "it may have arrived" is answered.
   const failure =
     order.failure?.outcome === 'unconfirmed' && construction !== null ? null : order.failure;
-  const queueFull = isIdle && activeConstructions >= queueLimit;
 
   return (
     <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
@@ -123,7 +127,7 @@ export function CitySlotDetailSheet({
           <UpgradeDetails
             nextLevel={building.level + 1}
             cost={building.next_level_cost}
-            missing={missing}
+            missing={missingResources(building.next_level_cost, resources)}
             durationSeconds={building.build_time_seconds}
           />
         )}
@@ -132,15 +136,17 @@ export function CitySlotDetailSheet({
           <ActionError message={t(failure.message)} detail={t(failure.detail)} />
         )}
 
-        {queueFull && <Button variant="secondary" disabled title={t('building.queue_full')} />}
-        {isIdle && !queueFull && !affordable && (
+        {state === 'queue_full' && (
+          <Button variant="secondary" disabled title={t('building.queue_full')} />
+        )}
+        {state === 'cannot_afford' && (
           <Button variant="secondary" disabled title={t('building.cannot_afford')} />
         )}
-        {isIdle && !queueFull && affordable && (
+        {state === 'ready' && (
           <Button
             variant="primary"
             title={order.isPending ? t('building.upgrading') : t('building.upgrade')}
-            disabled={order.isPending}
+            loading={order.isPending}
             accessibilityLabel={t('building.upgrade_accessible', {
               building: t(building.name_key),
             })}

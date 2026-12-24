@@ -95,6 +95,20 @@ export function homeCamera(view: MapView): MapCamera {
   return clampCamera({ x: 0, y: 0, zoom: 1 }, { ...view, edgeSlack: 0, coveredBottom: 0 });
 }
 
+/** How far the camera may sit from home and still count as there: in tiles, and in zoom. */
+const HOME_OFFSET_TOLERANCE = 0.25;
+const HOME_ZOOM_TOLERANCE = 0.05;
+
+/** Whether the map has left the framing it opened with. */
+export function isAwayFromHome(camera: MapCamera, view: MapView): boolean {
+  'worklet';
+  const home = homeCamera(view);
+  return (
+    Math.abs(camera.zoom - home.zoom) > HOME_ZOOM_TOLERANCE ||
+    Math.hypot(camera.x - home.x, camera.y - home.y) > HOME_OFFSET_TOLERANCE
+  );
+}
+
 export function panCamera(camera: MapCamera, dx: number, dy: number, view: MapView): MapCamera {
   'worklet';
   const scale = view.tileSize * camera.zoom;

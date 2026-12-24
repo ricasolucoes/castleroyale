@@ -84,7 +84,7 @@ jest.mock('@expo/vector-icons', () => {
   const ReactNativeMock = require('react-native');
   return {
     MaterialCommunityIcons: (props: { name: string }) => (
-      <ReactNativeMock.View testID={`icon-${props.name}`} />
+      <ReactNativeMock.View {...props} testID={`icon-${props.name}`} />
     ),
   };
 });
@@ -267,14 +267,21 @@ describe('CityScene', () => {
     expect(queue.getAllByText('city.queue_slot_free_caption')).toHaveLength(3);
   });
 
-  it('has the short plot and queue captions in every language', () => {
+  it('has the queue captions and hints in every language', () => {
     for (const locale of SUPPORTED_LOCALES) {
       const { city } = CATALOGUES[locale];
       expect(city.slot_empty_next.trim()).toBeTruthy();
-      for (const caption of [city.slot_empty_caption, city.queue_slot_free_caption]) {
-        expect(caption.trim()).toBeTruthy();
-        // One line on a 76pt plot and on a quarter of a 360pt row.
-        expect(caption.length).toBeLessThanOrEqual(8);
+      expect(city.queue_slot_free_caption.trim()).toBeTruthy();
+      // One line on a quarter of a 360pt row.
+      expect(city.queue_slot_free_caption.length).toBeLessThanOrEqual(8);
+      for (const hint of [
+        city.queue_idle_ready,
+        city.queue_idle_cannot_afford,
+        city.queue_idle_max_level,
+      ]) {
+        expect(hint.trim()).toBeTruthy();
+        // Two lines at most on a 360pt row, which is what a pip's height holds.
+        expect(hint.length).toBeLessThanOrEqual(60);
       }
     }
   });
@@ -300,7 +307,7 @@ describe('CityScene', () => {
     expect(getByText('building.upgrade')).toBeTruthy();
   });
 
-  it('renders one queue pip per configured slot', () => {
+  it('adds no button to an idle queue', () => {
     const city = buildCity();
     const { getByLabelText, getAllByRole } = render(
       <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
@@ -312,8 +319,6 @@ describe('CityScene', () => {
     });
 
     expect(getByLabelText('city.queue_accessibility {"active":0,"max":4}')).toBeTruthy();
-    // Empty pips are Views, not buttons — the strip adds no accessibility nodes
-    // to an idle queue, so the one-button-per-plot count is unaffected.
     expect(getAllByRole('button')).toHaveLength(18);
   });
 
@@ -492,6 +497,126 @@ describe('CityScene', () => {
   });
 });
 
+describe('what can be upgraded now', () => {
+  beforeEach(() => useCitySelectionStore.setState({ selectedSlot: null }));
+
+  const COST = { food: 0, wood: 50, stone: 0, iron: 0, gold: 0 };
+  const order = (building_code: string) =>
+    ({
+      id: `order-${building_code}`,
+      building_code,
+      from_level: 1,
+      target_level: 2,
+      started_at: new Date(Date.now() - 10_000).toISOString(),
+      finishes_at: new Date(Date.now() + 60_000).toISOString(),
+    }) as CityData['constructions'][number];
+
+  /** The palace is at its last level, as in a new city; the other four cost 50 wood. */
+  function newCity(change: (city: CityData) => void = () => undefined): CityData {
+    const city = buildCity();
+    for (const { building } of city.slots) {
+      if (building === null) continue;
+      building.next_level_cost = { ...COST };
+      if (building.code === 'palace') building.level = building.max_level;
+    }
+    change(city);
+    return city;
+  }
+
+  function open(city: CityData) {
+    const view = render(
+      <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
+    );
+    fireEvent(view.getByLabelText('city.scene_accessibility'), 'layout', {
+      nativeEvent: { layout: { width: 360, height: 600, x: 0, y: 0 } },
+    });
+    return view;
+  }
+
+  /** Codes of the buildings with the arrow, each checked against its own sheet. */
+  function marked(city: CityData): string[] {
+    const view = open(city);
+    const codes = city.slots.flatMap(({ slot, building }) => {
+      if (building === null) return [];
+      const label = new RegExp(`^city\\.slot_accessible_.*"buildings\\.${building.code}"`);
+      const hasMark =
+        within(view.getByLabelText(label)).queryByTestId('city-slot-upgrade') !== null;
+      act(() => useCitySelectionStore.setState({ selectedSlot: slot }));
+      expect(view.queryByText('building.upgrade') !== null).toBe(hasMark);
+      act(() => useCitySelectionStore.setState({ selectedSlot: null }));
+      return hasMark ? [building.code] : [];
+    });
+    view.unmount();
+    return codes;
+  }
+
+  it('marks every building of a new city but the finished palace', () => {
+    expect(marked(newCity())).toEqual(['farm', 'lumber_mill', 'quarry', 'warehouse']);
+  });
+
+  it('drops the mark of a building under construction, and only that one', () => {
+    const city = newCity((next) => {
+      next.constructions = [order('farm')];
+    });
+    expect(marked(city)).toEqual(['lumber_mill', 'quarry', 'warehouse']);
+  });
+
+  it('drops the mark of a building the last read cannot pay for', () => {
+    const city = newCity((next) => {
+      next.slots[1]!.building!.next_level_cost = { ...COST, wood: 101 };
+      // Would be covered at once if the ticking bar were asked.
+      next.resources.rate.wood = 3_600_000;
+      next.server_time = new Date(Date.now() - 60_000).toISOString();
+    });
+    expect(marked(city)).toEqual(['lumber_mill', 'quarry', 'warehouse']);
+  });
+
+  it('marks nothing while the queue is full', () => {
+    const city = newCity((next) => {
+      next.constructions = [order('farm')];
+      next.queue_limit = 1;
+    });
+    expect(marked(city)).toEqual([]);
+  });
+
+  const hintOf = (city: CityData) => {
+    const view = open(city);
+    const hint = within(view.getByTestId('city-queue-hint'));
+    const text = hint.getByText(/^city\.queue_idle_/).props['children'];
+    const hasArrow = hint.queryByTestId('icon-arrow-up-bold') !== null;
+    expect(view.queryByText('city.queue_slot_free_caption')).toBeNull();
+    view.unmount();
+    return [text, hasArrow];
+  };
+
+  it('says what to do, or what is in the way, while nothing is being built', () => {
+    const broke = newCity((next) => {
+      next.resources.current.wood = 0;
+    });
+    const finished = newCity((next) => {
+      for (const { building } of next.slots) if (building) building.level = building.max_level;
+    });
+    expect(hintOf(newCity())).toEqual(['city.queue_idle_ready', true]);
+    expect(hintOf(broke)).toEqual(['city.queue_idle_cannot_afford', false]);
+    expect(hintOf(finished)).toEqual(['city.queue_idle_max_level', false]);
+  });
+
+  it('gives the row back to the pips, at the same height, with the first order', () => {
+    const idle = open(newCity());
+    const hint = StyleSheet.flatten(idle.getByTestId('city-queue-hint').props['style']);
+    idle.unmount();
+    const busy = open(
+      newCity((next) => {
+        next.constructions = [order('farm')];
+      }),
+    );
+    expect(busy.queryByTestId('city-queue-hint')).toBeNull();
+    const pip = within(busy.getByTestId('city-queue')).getByRole('button');
+    expect(StyleSheet.flatten(pip.props['style']).minHeight).toBe(hint.minHeight);
+    expect(busy.getAllByText('city.queue_slot_free_caption')).toHaveLength(3);
+  });
+});
+
 describe('CitySlot selection', () => {
   afterEach(() => {
     mockScheme = 'dark';
@@ -534,8 +659,8 @@ describe('CitySlot selection', () => {
   }
 
   const cases = (['light', 'dark'] as const).flatMap((scheme) => [
-    { scheme, name: 'occupied', slot: occupied, key: occupied.building!.name_key },
-    { scheme, name: 'empty', slot: empty, key: 'city.slot_empty_caption' },
+    { scheme, name: 'occupied', slot: occupied },
+    { scheme, name: 'empty', slot: empty },
   ]);
 
   it.each(cases)(
@@ -564,12 +689,13 @@ describe('CitySlot selection', () => {
     },
   );
 
-  it.each(cases)(
-    'keeps the $name caption at AA in the $scheme theme and flips its plate when selected',
-    ({ scheme, slot, key }) => {
+  it.each(['light', 'dark'] as const)(
+    'keeps the caption at AA in the %s theme and flips its plate when selected',
+    (scheme) => {
       mockScheme = scheme;
-      const rest = captionColors(draw(slot, false).view, key);
-      const selected = captionColors(draw(slot, true).view, key);
+      const key = occupied.building!.name_key;
+      const rest = captionColors(draw(occupied, false).view, key);
+      const selected = captionColors(draw(occupied, true).view, key);
 
       expect(contrast(rest.ink, rest.plate)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(selected.ink, selected.plate)).toBeGreaterThanOrEqual(4.5);
@@ -628,35 +754,59 @@ describe('CitySlot selection', () => {
     expect(place(true)).toEqual(place(false));
   });
 
-  it.each(['light', 'dark'] as const)(
-    'names an empty plot on an opaque tag and never offers to build in the %s theme',
-    (scheme) => {
-      mockScheme = scheme;
-      const { view, inner } = draw(empty, false);
-      const tag = view
-        .UNSAFE_getAllByType(View)
-        .filter((node) => within(node).queryByText('city.slot_empty_caption') !== null)
-        .map((node) => StyleSheet.flatten(node.props['style']))
-        .at(-1)!;
+  it.each([60, 96])('leaves an empty plot of %ipt to a dashed outline', (size) => {
+    const { view, inner } = draw(empty, false, size);
 
-      expect(view.queryByTestId('icon-plus')).toBeNull();
-      expect(inner['borderStyle']).toBe('dashed');
-      // As wide as the word and centred, not the strip a building has.
-      expect(tag.alignSelf).toBe('center');
-      expect(inner['justifyContent']).toBe('center');
-      expect(tag.backgroundColor).toBe(palette[scheme].hud.panel);
-      expect(view.getByLabelText('city.slot_accessible_empty')).toBeTruthy();
-    },
-  );
-
-  it('swaps the empty caption for a plain dot on a tile too small for one', () => {
-    const { view } = draw(empty, false, 60);
-
-    expect(view.queryByText('city.slot_empty_caption')).toBeNull();
-    expect(view.queryByTestId('icon-plus')).toBeNull();
-    expect(view.getByTestId('city-slot-empty-dot')).toBeTruthy();
+    expect(inner['borderStyle']).toBe('dashed');
+    expect(inner['borderWidth']).toBe(1);
+    // Under full strength it falls below 3:1 against the ground.
+    expect(inner['opacity']).toBe(1);
+    // No word, no plate and no offer to build.
+    const card = view.getByRole('button').children[0] as unknown as {
+      props: { children: unknown };
+    };
+    expect(card.props.children).toBe(false);
     expect(view.getByLabelText('city.slot_accessible_empty')).toBeTruthy();
   });
+
+  it.each(['light', 'dark'] as const)(
+    'marks a building that can be upgraded with an arrow at AA in the %s theme',
+    (scheme) => {
+      mockScheme = scheme;
+      const place = (isSelected: boolean) => {
+        const view = render(
+          <CitySlot
+            slot={occupied}
+            size={90}
+            isBuilding={false}
+            canUpgrade
+            constructionFinishTimestamp={null}
+            isSelected={isSelected}
+            onPress={jest.fn()}
+          />,
+        );
+        const mark = view.getByTestId('city-slot-upgrade');
+        const arrow = within(mark).getByTestId('icon-arrow-up-bold');
+        const plate = StyleSheet.flatten(mark.props['style']);
+        const card = view.getByRole('button').children[0] as unknown as { props: { style: object } };
+        const border = (StyleSheet.flatten(card.props.style) as { borderWidth: number }).borderWidth;
+        expect(arrow.props['size']).toBeGreaterThanOrEqual(24);
+        expect(
+          contrast(arrow.props['color'], plate.backgroundColor as string),
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          view.getByLabelText(
+            'city.slot_accessible_upgradable {"building":"buildings.palace","level":1}',
+          ),
+        ).toBeTruthy();
+        const at = [border + Number(plate.top), border + Number(plate.right)];
+        view.unmount();
+        return at;
+      };
+
+      expect(place(true)).toEqual(place(false));
+    },
+  );
 });
 
 describe('CitySlot caption', () => {
@@ -680,7 +830,7 @@ describe('CitySlot caption', () => {
         onPress={jest.fn()}
       />,
     );
-    const text = view.getByText(/^(buildings|building_captions)\.|^city\.slot_empty_caption$/);
+    const text = view.getByText(/^(buildings|building_captions)\./);
     const plate = view
       .UNSAFE_getAllByType(View)
       .filter((node) => within(node).queryByText(text.props['children']) !== null)
@@ -752,9 +902,8 @@ describe('CitySlot caption', () => {
     }
   });
 
-  it('is equally tall on every plot, selected or not, and never under the caption size', () => {
-    const empty = buildCity().slots.find((slot) => slot.building === null)!;
-    const slots = [...buildings.map(occupiedBy), empty];
+  it('is equally tall on every building, selected or not, and never under the caption size', () => {
+    const slots = buildings.map(occupiedBy);
     const drawn = slots.flatMap((slot) => [drawCaption(slot), drawCaption(slot, true)]);
 
     expect(new Set(drawn.map(({ plate }) => plate.height)).size).toBe(1);

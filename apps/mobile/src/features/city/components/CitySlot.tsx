@@ -8,6 +8,7 @@ import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
+import { UpgradeArrow } from './UpgradeArrow';
 
 /**
  * Below this the plot is a token, not a picture: a name caption at 12pt inside
@@ -37,6 +38,8 @@ export type CitySlotTileProps = {
   slot: CitySlotData;
   size: number;
   isBuilding: boolean;
+  /** The upgrade can be ordered now, by the same rule as the building's sheet. */
+  canUpgrade?: boolean;
   /**
    * Skew-corrected `Construction.finishes_at`, in device epoch ms, when
    * `isBuilding` is true. `null` otherwise. Computed by the caller the same
@@ -52,6 +55,7 @@ export function CitySlot({
   slot,
   size,
   isBuilding,
+  canUpgrade = false,
   constructionFinishTimestamp,
   isSelected = false,
   onPress,
@@ -64,7 +68,10 @@ export function CitySlot({
   const accessibilityLabel =
     building === null
       ? t('city.slot_accessible_empty')
-      : t('city.slot_accessible_occupied', { building: t(building.name_key), level: building.level });
+      : t(canUpgrade ? 'city.slot_accessible_upgradable' : 'city.slot_accessible_occupied', {
+          building: t(building.name_key),
+          level: building.level,
+        });
 
   // The generated artwork for this building at this level. Buildings without a
   // rendered level fall back to the category glyph rather than to nothing —
@@ -82,7 +89,7 @@ export function CitySlot({
 
   // The full name whenever the plot is wide enough for it. `building_captions.*`
   // only has the names some phone is too narrow for; `t` echoes a missing key.
-  let captionText = t('city.slot_empty_caption');
+  let captionText = '';
   if (building !== null) {
     captionText = t(building.name_key);
     const captionWidth = size - edge * 4;
@@ -98,16 +105,13 @@ export function CitySlot({
   const borderInset = isSelected ? edge : 0;
 
   // Selection also fills the caption, so it reads by lightness and not by hue.
-  // One line of fixed height, so the level badge above it never moves. A
-  // building gets the full-width strip; an empty plot a tag as wide as its word.
-  const caption = showsCaption && (
+  // One line of fixed height, so the level badge above it never moves.
+  const caption = building !== null && showsCaption && (
     <View
       style={{
-        alignSelf: building === null ? 'center' : 'stretch',
         justifyContent: 'center',
         height: theme.typography.caption.lineHeight * fontScale + edge * 2,
-        paddingHorizontal: building === null ? theme.spacing.xs : edge,
-        borderRadius: building === null ? theme.radius.sm : 0,
+        paddingHorizontal: edge,
         backgroundColor: isSelected ? selectedColor : theme.color.hud.panel,
       }}
     >
@@ -171,31 +175,9 @@ export function CitySlot({
             opacity: pressed ? 0.75 : 1,
           }}
         >
-          {building === null ? (
-            // No plus sign: building on an empty plot is not available yet. Too
-            // small for the word, the plot keeps a plain dot on the same plate.
-            caption || (
-              <View
-                testID="city-slot-empty-dot"
-                style={{
-                  padding: theme.spacing.xs,
-                  borderRadius: theme.radius.sm,
-                  backgroundColor: isSelected ? selectedColor : theme.color.hud.panel,
-                }}
-              >
-                <View
-                  style={{
-                    width: theme.spacing.xs,
-                    height: theme.spacing.xs,
-                    borderRadius: edge,
-                    backgroundColor: isSelected
-                      ? theme.color.text.inverse
-                      : theme.color.text.primary,
-                  }}
-                />
-              </View>
-            )
-          ) : (
+          {/* Nothing on an empty plot, not even a plus sign: building there is
+              not available yet. */}
+          {building !== null && (
             <>
               {artwork === null ? (
                 <Image
@@ -236,6 +218,22 @@ export function CitySlot({
                   }}
                 >
                   <Timer targetTimestamp={constructionFinishTimestamp} />
+                </View>
+              )}
+
+              {/* Where the timer goes: a plot never has both. */}
+              {canUpgrade && !isBuilding && (
+                <View
+                  testID="city-slot-upgrade"
+                  style={{
+                    position: 'absolute',
+                    top: edge - borderInset,
+                    right: edge - borderInset,
+                    borderRadius: theme.radius.sm,
+                    backgroundColor: theme.color.hud.panel,
+                  }}
+                >
+                  <UpgradeArrow size={showsCaption ? theme.spacing.xl : theme.spacing.lg} />
                 </View>
               )}
 

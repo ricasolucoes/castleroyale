@@ -2,15 +2,19 @@ import { Pressable, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Construction } from '@castleroyale/contracts';
 
+import type { IdleHint } from '@/features/city/upgradeState';
 import { buildingIcon } from '@/shared/components/buildingIcons';
 import { Text } from '@/shared/components/Text';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
+import { UpgradeArrow } from './UpgradeArrow';
 
 export type ConstructionQueueStripProps = {
   constructions: Construction[];
   queueLimit: number;
+  /** What to say in place of the pips while nothing is being built. */
+  idleHint: IdleHint;
   /** Resolves a building_code to the plot holding it, or null. Supplied by CityScene. */
   slotForBuildingCode: (code: string) => string | null;
   /** Resolves a building_code to its name_key, for the pip's accessibility label. */
@@ -29,10 +33,15 @@ export type ConstructionQueueStripProps = {
  * An opaque band in the screen's flow: it takes its height from the scene
  * instead of covering plots. The pips share the row's width so a busy one has
  * room for the building's name; on a phone that puts the title on its own line.
+ *
+ * With nothing under construction, a row of vacancies only repeats the title. One
+ * sentence takes their place, in a row as tall as a pip, so the scene does not
+ * move when the first order starts.
  */
 export function ConstructionQueueStrip({
   constructions,
   queueLimit,
+  idleHint,
   slotForBuildingCode,
   nameKeyForBuildingCode,
   clockSkewMs,
@@ -48,6 +57,8 @@ export function ConstructionQueueStrip({
   // Always true today. It guards a future world configured without a build
   // queue rather than assuming one can never exist.
   if (queueLimit <= 0) return null;
+
+  const isIdle = constructions.length === 0;
 
   const pipStyle = {
     flexGrow: 1,
@@ -104,7 +115,24 @@ export function ConstructionQueueStrip({
           gap: theme.spacing.xs,
         }}
       >
-        {Array.from({ length: queueLimit }, (_, index) => {
+        {isIdle && (
+          <View
+            testID="city-queue-hint"
+            style={{
+              flex: 1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: theme.spacing.sm,
+              minHeight: theme.minTouchTarget,
+            }}
+          >
+            {idleHint === 'ready' && <UpgradeArrow size={theme.spacing.xl} />}
+            <Text variant="label" style={{ flex: 1 }}>
+              {t(`city.queue_idle_${idleHint}`)}
+            </Text>
+          </View>
+        )}
+        {Array.from({ length: isIdle ? 0 : queueLimit }, (_, index) => {
           const construction = constructions[index];
 
           if (construction === undefined) {

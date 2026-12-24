@@ -39,6 +39,13 @@
       da cena, sem cobrir lotes nem cronômetros
 - [x] **Pesquisa** — cards ocupam a largura da tela, com duas colunas de categorias em
       telas largas
+- [x] **Melhorias na cidade** — seta nos edifícios que já podem ser melhorados, e a fila
+      vazia diz se há melhoria pronta, se faltam recursos ou se tudo está no nível máximo
+- [x] **Login** — o destaque passa para a entrada por e-mail quando há texto nos campos, e
+      o botão tocado mostra que está carregando
+- [x] **Controles do mapa** — "Centralizar cidade" só aparece com o mapa fora do lugar, e o
+      Atlas do reino fica no canto oposto
+- [x] **Terrenos** — descrições curtas, com o efeito na defesa e na marcha
 
 ### 🐛 Correções
 
@@ -60,6 +67,7 @@
       selo de estado aparecem inteiros
 - [x] **Cidade** — nível do prédio visível, e nome inteiro na legenda do lote
 - [x] **Cidade** — a rolagem termina na última fileira de lotes, sem terreno vazio depois
+- [x] **Mapa do mundo** — arrastar o mapa não abre mais a folha de um terreno
 
 ---
 

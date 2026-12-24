@@ -6,6 +6,7 @@ import type { WorldData } from '@castleroyale/contracts';
 import { apiRequest } from '@/api/client';
 import { MapLoading } from '@/features/world/components/MapLoading';
 import { WorldArtGallery } from '@/features/world/components/WorldArtGallery';
+import { WorldArtLink } from '@/features/world/components/WorldArtLink';
 import { WorldMap } from '@/features/world/components/WorldMap';
 import { useWorldViewport } from '@/features/world/data/useWorldViewport';
 import { useCameraStore } from '@/features/world/state/cameraStore';
@@ -132,13 +133,7 @@ export default function WorldScreen() {
             selectedX={selectedX}
             selectedY={selectedY}
             coveredBottom={hasSelection ? sheetHeight : 0}
-            actions={
-              <Button
-                title={t('world.art_open')}
-                variant="secondary"
-                onPress={() => setShowAtlas(true)}
-              />
-            }
+            actions={<WorldArtLink onPress={() => setShowAtlas(true)} />}
           />
         ) : viewportQuery.isPending && !isViewportPaused ? (
           loading

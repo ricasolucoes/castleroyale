@@ -4,6 +4,7 @@ import type { CityData } from '@castleroyale/contracts';
 
 import { computeSlotLayout } from '@/features/city/rendering/grid';
 import { useCitySelectionStore } from '@/features/city/state/citySelectionStore';
+import { idleHintFor, upgradeState } from '@/features/city/upgradeState';
 import { CitySlot } from './CitySlot';
 import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
@@ -53,6 +54,19 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
 
   const constructionByCode = new Map(
     city.constructions.map((construction) => [construction.building_code, construction]),
+  );
+
+  const upgradeStates = new Map(
+    city.slots.flatMap(({ slot, building }) => {
+      if (building === null) return [];
+      const state = upgradeState(building, {
+        isUnderConstruction: constructionByCode.has(building.code),
+        resources: city.resources.current,
+        activeConstructions: city.constructions.length,
+        queueLimit: city.queue_limit,
+      });
+      return [[slot, state] as const];
+    }),
   );
 
   // One pass over the roster serves both queue-strip resolvers: a pip knows only
@@ -156,6 +170,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
                   slot={slot}
                   size={layout.tileSize}
                   isBuilding={construction !== null}
+                  canUpgrade={upgradeStates.get(slot.slot) === 'ready'}
                   isSelected={selectedSlot === slot.slot}
                   constructionFinishTimestamp={
                     construction ? Date.parse(construction.finishes_at) + clockSkewMs : null
@@ -170,6 +185,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
       <ConstructionQueueStrip
         constructions={city.constructions}
         queueLimit={city.queue_limit}
+        idleHint={idleHintFor([...upgradeStates.values()])}
         slotForBuildingCode={(code) => plotByBuildingCode.get(code)?.slot ?? null}
         nameKeyForBuildingCode={(code) => plotByBuildingCode.get(code)?.nameKey ?? null}
         clockSkewMs={clockSkewMs}

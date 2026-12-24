@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CitySlot, ErrorCode, ResourceBundle, Technology } from '@castleroyale/contracts';
 
@@ -250,4 +250,23 @@ describe.each([
     view.rerender(at());
     expect(screen.queryByRole('alert')).toBeNull();
   });
+});
+
+it('shows the research button at work until the answer comes', async () => {
+  render(
+    <QueryClientProvider client={client}>
+      <ResearchSheet />
+    </QueryClientProvider>,
+  );
+  const button = () => screen.getByRole('button', { name: /^Pesquisar / });
+  let refuse: (error: Error) => void = () => undefined;
+  request.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
+  expect(button()).not.toBeBusy();
+  await act(async () => fireEvent.press(button()));
+  await waitFor(() => expect(button()).toBeBusy());
+  expect(button()).toBeDisabled();
+
+  await act(async () => refuse(new NetworkError('x')));
+  await waitFor(() => expect(button()).toBeEnabled());
+  expect(button()).not.toBeBusy();
 });

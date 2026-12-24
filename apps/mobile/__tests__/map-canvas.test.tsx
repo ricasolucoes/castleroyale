@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform, View } from 'react-native';
 import { act, fireEvent, render, type RenderAPI } from '@testing-library/react-native';
 import { MapCanvas, type MapCanvasProps } from '../src/features/world/components/MapCanvas';
 import { mapInks } from '../src/features/world/rendering/ink';
@@ -10,6 +11,34 @@ import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 const mockBeginRecording = jest.fn();
 const mockAverageTouches = jest.fn();
 const mockSetColor = jest.fn();
+type Camera = { x: number; y: number; zoom: number };
+type Reaction = {
+  prepare: () => unknown;
+  react: (next: unknown, previous: unknown) => void;
+  previous: unknown;
+};
+/** The handlers and values that live on the UI thread, driven by hand below. */
+const mockUi = {
+  pan: null as ((event: { changeX: number; changeY: number }) => void) | null,
+  pinch: null as ((event: { scaleChange: number; focalX: number; focalY: number }) => void) | null,
+  camera: null as { value: Camera } | null,
+  tap: null as ((event: { x: number; y: number }) => void) | null,
+  tapMaxDistance: null as number | null,
+  reactions: new Set<Reaction>(),
+  toReact: jest.fn(),
+};
+
+/** What Reanimated does after a frame that changed a shared value. */
+function settle() {
+  act(() => {
+    for (const reaction of mockUi.reactions) {
+      const next = reaction.prepare();
+      reaction.react(next, reaction.previous);
+      reaction.previous = next;
+    }
+  });
+}
+
 /** The colour of every path and its points, in the order they are drawn. */
 const mockDrawPath = jest.fn();
 
@@ -85,9 +114,31 @@ jest.mock('react-native-gesture-handler', () => {
     Gesture: {
       Pan: () => ({
         averageTouches: mockAverageTouches.mockReturnThis(),
-        onChange: jest.fn().mockReturnThis(),
+        onChange(handler: typeof mockUi.pan) {
+          mockUi.pan = handler;
+          return this;
+        },
       }),
-      Pinch: () => ({ onChange: jest.fn().mockReturnThis() }),
+      Pinch: () => ({
+        onChange(handler: typeof mockUi.pinch) {
+          mockUi.pinch = handler;
+          return this;
+        },
+      }),
+      Tap: () => ({
+        runOnJS() {
+          return this;
+        },
+        maxDistance(distance: number) {
+          mockUi.tapMaxDistance = distance;
+          return this;
+        },
+        onEnd(handler: typeof mockUi.tap) {
+          mockUi.tap = handler;
+          return this;
+        },
+      }),
+      Race: jest.fn(),
       Simultaneous: jest.fn(),
     },
   };
@@ -99,15 +150,25 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    useSharedValue: (init: any) => ReactMock.useRef({ value: init }).current,
+    useSharedValue: (init: any) => {
+      mockUi.camera = ReactMock.useRef({ value: init }).current;
+      return mockUi.camera;
+    },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     useDerivedValue: (read: any) => ({ value: read() }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     withTiming: (value: any) => value,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    useAnimatedReaction: jest.fn((_prepare: any, _react: any) => undefined),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    runOnJS: jest.fn((fn: any) => fn),
+    useAnimatedReaction: (prepare: Reaction['prepare'], react: Reaction['react']) => {
+      const reaction = ReactMock.useRef({ previous: null }).current;
+      Object.assign(reaction, { prepare, react });
+      mockUi.reactions.add(reaction);
+    },
+    runOnJS:
+      (fn: (value: unknown) => void) =>
+      (value: unknown) => {
+        mockUi.toReact(value);
+        fn(value);
+      },
   };
 });
 
@@ -160,6 +221,8 @@ function tap(view: RenderAPI, x: number, y: number) {
 describe('MapCanvas Component', () => {
   beforeEach(() => {
     mockBeginRecording.mockClear();
+    mockUi.reactions.clear();
+    mockUi.toReact.mockClear();
     useCameraStore.getState().clearSelection();
   });
 
@@ -226,6 +289,41 @@ describe('MapCanvas Component', () => {
       nativeEvent: { locationX: 5, locationY: 3, pageX: 184, pageY: 337 + PAGE_TOP, touches: [] },
     });
     expect(onTilePress).toHaveBeenLastCalledWith(24, 18);
+  });
+
+  it.each([
+    ['a trembling tap', 8, 6, 1],
+    ['a short drag', 12, 12, 0],
+    ['a long drag', 90, 100, 0],
+  ])('answers %s that ends %i across and %i down with %i selections', (_, dx, dy, times) => {
+    const onTilePress = jest.fn();
+    const view = measure(
+      render(
+        <MapCanvas tiles={TILES} bounds={HOME} playerX={24} playerY={18} onTilePress={onTilePress} />,
+      ),
+    );
+
+    touch(view, 'touchStart', 180, 335);
+    touch(view, 'touchEnd', 180 + dx, 335 + dy);
+    expect(onTilePress).toHaveBeenCalledTimes(times);
+  });
+
+  it('limits the web tap to less than the 15pt that start a web pan, with room to tremble', () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      const onTilePress = jest.fn();
+      measure(
+        render(
+          <MapCanvas tiles={TILES} bounds={HOME} playerX={24} playerY={18} onTilePress={onTilePress} />,
+        ),
+      );
+      expect(mockUi.tapMaxDistance).toBeGreaterThanOrEqual(10);
+      expect(mockUi.tapMaxDistance).toBeLessThan(15);
+      mockUi.tap!({ x: 180, y: 335 });
+      expect(onTilePress).toHaveBeenCalledWith(24, 18);
+    } finally {
+      os.restore();
+    }
   });
 
   it('pans by the average of the fingers, so a pinch does not drag the map', () => {
@@ -323,11 +421,73 @@ describe('MapCanvas Component', () => {
 
   it('takes its corner controls away while a tile is selected', () => {
     const props = { tiles: TILES, bounds: HOME, playerX: 24, playerY: 18 };
-    const view = measure(render(<MapCanvas {...props} />));
+    const actions = <View testID="actions" />;
+    const view = measure(render(<MapCanvas {...props} actions={actions} />));
+    mockUi.pan!({ changeX: 88, changeY: 0 });
+    settle();
     expect(view.getByLabelText('world.reset_to_city')).toBeTruthy();
+    expect(view.getByTestId('actions')).toBeTruthy();
 
-    view.rerender(<MapCanvas {...props} selectedX={22} selectedY={17} />);
+    view.rerender(<MapCanvas {...props} actions={actions} selectedX={22} selectedY={17} />);
     expect(view.queryByLabelText('world.reset_to_city')).toBeNull();
+    expect(view.queryByTestId('actions')).toBeNull();
+  });
+
+  describe('the way back to the city', () => {
+    const props = { tiles: TILES, bounds: HOME, playerX: 24, playerY: 18 };
+    const open = () => {
+      const view = measure(render(<MapCanvas {...props} />));
+      settle();
+      return view;
+    };
+    const isOffered = (view: RenderAPI) => view.queryByLabelText('world.reset_to_city') !== null;
+
+    it('is not offered at home, nor after a nudge', () => {
+      const view = open();
+      expect(isOffered(view)).toBe(false);
+      mockUi.pan!({ changeX: 5, changeY: 5 });
+      settle();
+      expect(isOffered(view)).toBe(false);
+    });
+
+    it('appears after a drag and goes away once used', () => {
+      const view = open();
+      mockUi.pan!({ changeX: 0, changeY: 60 });
+      settle();
+      expect(isOffered(view)).toBe(true);
+
+      fireEvent.press(view.getByLabelText('world.reset_to_city'));
+      settle();
+      expect(mockUi.camera!.value).toEqual({ x: 0, y: 0, zoom: 1 });
+      expect(isOffered(view)).toBe(false);
+    });
+
+    it('goes away when the player drags the map back by hand', () => {
+      const view = open();
+      mockUi.pan!({ changeX: 90, changeY: 0 });
+      settle();
+      expect(isOffered(view)).toBe(true);
+      mockUi.pan!({ changeX: -88, changeY: 0 });
+      settle();
+      expect(isOffered(view)).toBe(false);
+    });
+
+    it('appears after a zoom around the city itself', () => {
+      const view = open();
+      mockUi.pinch!({ scaleChange: 1.3, focalX: 180, focalY: 335 });
+      settle();
+      expect(isOffered(view)).toBe(true);
+    });
+
+    it('tells React once per crossing, not once per frame', () => {
+      open();
+      mockUi.toReact.mockClear();
+      for (let frame = 0; frame < 20; frame++) {
+        mockUi.pan!({ changeX: 6, changeY: 0 });
+        settle();
+      }
+      expect(mockUi.toReact.mock.calls).toEqual([[true]]);
+    });
   });
 
   it('exposes exactly one Skia Canvas', () => {
@@ -351,6 +511,8 @@ describe('MapCanvas Component', () => {
         playerY={0}
       />,
     ));
+    mockUi.pinch!({ scaleChange: 2, focalX: 180, focalY: 335 });
+    settle();
 
     // The pressable has the accessibility label
     const pressable = getByLabelText('world.reset_to_city');

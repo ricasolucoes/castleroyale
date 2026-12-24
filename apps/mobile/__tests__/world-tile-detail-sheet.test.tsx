@@ -87,14 +87,14 @@ describe('WorldTileDetailSheet', () => {
       onReset: jest.fn(),
       onEnterCity,
     };
-    // The server gives every city the same name.
+    // The server gives every city the same name, so another player's is not shown.
     const city = { id: 'c', name_key: 'city.starter_name', x: 10, y: 20, is_player_city: false };
     const { getByRole, getByTestId, getByText, queryByText, rerender } = render(
       <WorldTileDetailSheet {...props} city={city} distance={4} />,
     );
     expect(getByRole('header')).toHaveTextContent('world.other_city');
     expect(getByTestId('castle-city')).toBeTruthy();
-    expect(getByText('city.starter_name')).toBeTruthy();
+    expect(queryByText('city.starter_name')).toBeNull();
     expect(queryByText('world.enter_city')).toBeNull();
 
     rerender(
@@ -102,6 +102,7 @@ describe('WorldTileDetailSheet', () => {
     );
     expect(getByRole('header')).toHaveTextContent('world.your_city');
     expect(getByTestId('castle-player')).toBeTruthy();
+    expect(getByText('city.starter_name')).toBeTruthy();
     expect(queryByText(/world\.distance_from_city/)).toBeNull();
     fireEvent.press(getByText('world.enter_city'));
     expect(onEnterCity).toHaveBeenCalledTimes(1);

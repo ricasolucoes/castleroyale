@@ -198,9 +198,10 @@ describe('building upgrade CTA', () => {
 
   it('swaps the label while the mutation is in flight', () => {
     mockUpgradeState = { ...idle, isPending: true };
-    const { getByText, queryByText } = renderSheet({});
+    const { getByLabelText, getByText, queryByText } = renderSheet({});
 
     expect(getByText('building.upgrading')).toBeTruthy();
+    expect(getByLabelText(/^building\.upgrade_accessible/)).toBeBusy();
     expect(queryByText('building.upgrade')).toBeNull();
 
     fireEvent.press(getByText('building.upgrading'));

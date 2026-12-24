@@ -98,7 +98,7 @@ export function WorldTileDetailSheet({
         {status === 'ready' && tile && (
           <>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
-              {city && <Text variant="label">{t(city.name_key)}</Text>}
+              {city?.is_player_city && <Text variant="label">{t(city.name_key)}</Text>}
               <Text variant="label">{t('world.coordinates', { x: tile.x, y: tile.y })}</Text>
               {distance !== null && distance > 0 && (
                 <Text variant="label">

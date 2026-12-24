@@ -23,6 +23,7 @@ import type { WorldTile } from '@castleroyale/contracts';
 import {
   clampCamera,
   homeCamera,
+  isAwayFromHome,
   mapOrigin,
   panCamera,
   revealTile,
@@ -71,7 +72,7 @@ export type MapCanvasProps = {
   selectedY?: number | null;
   /** Height of the sheet open over the map, so the selected tile is kept above it. */
   coveredBottom?: number;
-  /** Extra controls, beside the one that returns to the city. */
+  /** Extra controls, in the corner opposite the one that returns to the city. */
   actions?: ReactNode;
   onTilePress?: (x: number, y: number) => void;
 };
@@ -313,10 +314,11 @@ function MapScene({
   );
 
   // The camera lives on the UI thread. React re-renders only when a LOD tier is
-  // crossed, never per pan or zoom frame.
+  // crossed or the camera leaves or reaches home, never per pan or zoom frame.
   const [initialCamera] = useState<MapCamera>(() => homeCamera(view));
   const camera = useSharedValue<MapCamera>(initialCamera);
   const [lod, setLod] = useState(() => lodForTileSize(tileSize));
+  const [isAway, setIsAway] = useState(false);
 
   useAnimatedReaction(
     () => {
@@ -327,6 +329,19 @@ function MapScene({
       'worklet';
       if (next !== previous) {
         runOnJS(setLod)(next);
+      }
+    },
+  );
+
+  useAnimatedReaction(
+    () => {
+      'worklet';
+      return isAwayFromHome(camera.value, view);
+    },
+    (next, previous) => {
+      'worklet';
+      if (next !== previous) {
+        runOnJS(setIsAway)(next);
       }
     },
   );
@@ -517,6 +532,10 @@ function MapScene({
     onTilePress?.(tile.x, tile.y);
   };
 
+  // How far a finger may wander and still be tapping. Just under the 15pt at which
+  // the web pan takes over, so no movement is both a tap and a drag, or neither.
+  const tapSlop = theme.minTouchTarget / 3;
+
   // A native tap, from the finger that started it. The end event alone will not
   // do: on Android its location is relative to whatever view the finger left on.
   const touch = useRef<{ x: number; y: number; pageX: number; pageY: number } | null>(null);
@@ -529,7 +548,10 @@ function MapScene({
     const start = touch.current;
     touch.current = null;
     if (!start) return;
-    selectAt(start.x + nativeEvent.pageX - start.pageX, start.y + nativeEvent.pageY - start.pageY);
+    const movedX = nativeEvent.pageX - start.pageX;
+    const movedY = nativeEvent.pageY - start.pageY;
+    if (Math.hypot(movedX, movedY) > tapSlop) return;
+    selectAt(start.x + movedX, start.y + movedY);
   };
 
   const navigate = Gesture.Simultaneous(
@@ -552,14 +574,17 @@ function MapScene({
     }),
   );
   // Skia's web Canvas drops every touch prop, so there `onTouchEnd` below never
-  // fires and the tap has to come from the gesture layer. It races the others:
-  // a quick drag must not also select the tile it ended on.
+  // fires and the tap has to come from the gesture layer. It races the others, but
+  // a race is only decided when a gesture starts: beside a pan already running,
+  // as after a lost `pointerup`, the tap needs its own limit not to end a drag by
+  // selecting a tile.
   const gesture =
     Platform.OS === 'web'
       ? Gesture.Race(
           navigate,
           Gesture.Tap()
             .runOnJS(true)
+            .maxDistance(tapSlop)
             .onEnd((event) => selectAt(event.x, event.y)),
         )
       : navigate;
@@ -599,21 +624,29 @@ function MapScene({
             bottom: theme.spacing.lg,
             flexDirection: 'row',
             flexWrap: 'wrap',
-            justifyContent: 'flex-end',
+            // The outlined button is taller than its neighbour, which must not
+            // move when it appears.
+            alignItems: 'flex-end',
             gap: theme.spacing.sm,
           }}
         >
           {actions}
-          <Button
-            title={t('world.reset_to_city')}
-            accessibilityLabel={t('world.reset_to_city')}
-            variant="secondary"
-            style={{ minWidth: theme.minTouchTarget, minHeight: theme.minTouchTarget }}
-            onPress={() => {
-              selectionFeedback();
-              resetTo(playerX, playerY);
-            }}
-          />
+          {isAway && (
+            <Button
+              title={t('world.reset_to_city')}
+              accessibilityLabel={t('world.reset_to_city')}
+              variant="secondary"
+              style={{
+                minWidth: theme.minTouchTarget,
+                minHeight: theme.minTouchTarget,
+                marginLeft: 'auto',
+              }}
+              onPress={() => {
+                selectionFeedback();
+                resetTo(playerX, playerY);
+              }}
+            />
+          )}
         </View>
       )}
     </>

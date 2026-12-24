@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 
 import WorldScreen from '../app/(tabs)/world';
 import { CASTLE_BLEED } from '../src/features/world/rendering/castle';
@@ -30,7 +31,14 @@ jest.mock('../src/api/client', () => ({
 jest.mock('../src/features/world/components/WorldMap', () => ({
   WorldMap: (props: Record<string, unknown>) => {
     mockWorldMap(props);
-    return null;
+    return props['actions'];
+  },
+}));
+jest.mock('../src/features/world/components/WorldArtGallery', () => ({
+  WorldArtGallery: ({ open }: { open: boolean }) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Text } = require('react-native');
+    return open ? <Text>gallery</Text> : null;
   },
 }));
 jest.mock('../src/features/world/components/WorldTileDetailSheet', () => ({
@@ -207,6 +215,21 @@ describe('world screen', () => {
     const { getByText } = render(<WorldScreen />);
     expect(mockWorldMap).toHaveBeenCalled();
     expect(getByText('world.sync_stale')).toBeTruthy();
+  });
+
+  it('opens the atlas from a plate as tall as a full touch target, with legible text', () => {
+    viewport(loaded([tile]));
+    const { getByLabelText, getByText, queryByText } = render(<WorldScreen />);
+    const link = getByLabelText('world.art_open');
+    expect(link).toHaveStyle({
+      minWidth: MIN_TOUCH_TARGET,
+      minHeight: MIN_TOUCH_TARGET,
+      backgroundColor: palette.light.hud.panel,
+    });
+    expect(getByText('world.art_open')).toHaveStyle({ color: palette.light.text.primary });
+    expect(queryByText('gallery')).toBeNull();
+    fireEvent.press(link);
+    expect(getByText('gallery')).toBeTruthy();
   });
 
   it('gives the sheet the distance and holds the map bounds stable', () => {

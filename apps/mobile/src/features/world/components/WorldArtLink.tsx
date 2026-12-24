@@ -1,0 +1,44 @@
+import { Pressable } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+
+import { Text } from '@/shared/components/Text';
+import { useTheme } from '@/theme';
+import { useTranslation } from '@/i18n/useTranslation';
+
+/**
+ * Opens the illustrations. Quieter than a `Button` because it is no part of
+ * playing the map: a plate with no outline.
+ */
+export function WorldArtLink({ onPress }: { onPress: () => void }) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('world.art_open')}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minWidth: theme.minTouchTarget,
+        minHeight: theme.minTouchTarget,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: theme.spacing.md,
+        paddingRight: theme.spacing.sm,
+        borderRadius: theme.radius.md,
+        backgroundColor: theme.color.hud.panel,
+        opacity: pressed ? 0.75 : 1,
+      })}
+    >
+      <Text variant="caption" color={theme.color.text.primary}>
+        {t('world.art_open')}
+      </Text>
+      <MaterialCommunityIcons
+        aria-hidden
+        name="chevron-right"
+        size={theme.spacing.lg}
+        color={theme.color.text.primary}
+      />
+    </Pressable>
+  );
+}
