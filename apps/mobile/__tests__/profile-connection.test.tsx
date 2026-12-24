@@ -507,6 +507,8 @@ describe('the confirmation sheet', () => {
 
     beforeEach(() => {
       Platform.OS = 'web';
+      // The busy button writes its own attribute.
+      Object.assign(View.prototype, { setAttribute: jest.fn(), removeAttribute: jest.fn() });
       Object.defineProperty(globalThis, 'document', {
         configurable: true,
         value: {

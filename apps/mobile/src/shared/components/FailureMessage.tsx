@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react';
+
 import { Button } from '@/shared/components/Button';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { describeFailure } from '@/shared/utils/failure';
@@ -9,13 +11,40 @@ export type FailureMessageProps = {
   isPaused?: boolean;
   /** Names what failed, when the screen has more than one thing to load. */
   title?: string;
-  onRetry: () => void;
+  /** The button shows progress until the promise settles. */
+  onRetry: () => Promise<void> | void;
 };
 
-/** What a scene shows when it has nothing to show because a request failed. */
+/**
+ * What a scene shows when it has nothing to show because a request failed.
+ *
+ * It stays on screen through new attempts. One without data carries no error while
+ * it runs, so the last known cause stays until the attempt brings another.
+ */
 export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessageProps) {
   const { t } = useTranslation();
-  const failure = describeFailure(error, isPaused);
+  const [isRetrying, setIsRetrying] = useState(false);
+  // The button only stops taking presses on the next render, too late for two at once.
+  const isAsking = useRef(false);
+
+  const current = describeFailure(error, isPaused);
+  const [failure, setFailure] = useState(current);
+  // A retry first cancels what is running, which can bring back an older error.
+  const isKnown = !isRetrying && (Boolean(error) || isPaused === true);
+  if (isKnown && current.message !== failure.message) setFailure(current);
+
+  async function retry() {
+    if (isAsking.current) return;
+    isAsking.current = true;
+    setIsRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      isAsking.current = false;
+      setIsRetrying(false);
+    }
+  }
+
   const isOffline = failure.cause === 'offline';
   const isNamed = title !== undefined && !isOffline;
 
@@ -24,7 +53,7 @@ export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessa
       tone={isOffline ? 'offline' : 'problem'}
       title={isNamed ? title : t(failure.title)}
       detail={t(isNamed ? failure.message : failure.detail)}
-      action={<Button title={t('common.retry')} onPress={onRetry} />}
+      action={<Button title={t('common.retry')} loading={isRetrying} onPress={() => void retry()} />}
     />
   );
 }

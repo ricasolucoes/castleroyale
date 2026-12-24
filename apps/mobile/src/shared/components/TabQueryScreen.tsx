@@ -43,7 +43,7 @@ export function TabQueryScreen<TData>({
 }: TabQueryScreenProps<TData>) {
   const theme = useTheme();
   const hasData = query.data !== undefined;
-  const isLoading = !hasData && !query.error && !query.isPaused;
+  const isLoading = !hasData && !query.isOutdated;
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
@@ -91,7 +91,7 @@ export function TabQueryScreen<TData>({
             <FailureMessage
               error={query.error}
               isPaused={query.isPaused}
-              onRetry={() => void query.retry()}
+              onRetry={query.retry}
             />
           </View>
         )}

@@ -146,19 +146,18 @@ export default function TechnologyTreeScreen() {
   );
 
   if (!technologyQuery.data) {
-    const isLoading = !technologyQuery.error && !technologyQuery.isPaused;
     return (
       <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
         <ResourceBar />
         {headerRow}
-        {isLoading ? (
-          <SceneMessage tone="working" title={t('technology.loading')} />
-        ) : (
+        {technologyQuery.isOutdated ? (
           <FailureMessage
             error={technologyQuery.error}
             isPaused={technologyQuery.isPaused}
-            onRetry={() => void technologyQuery.retry()}
+            onRetry={technologyQuery.retry}
           />
+        ) : (
+          <SceneMessage tone="working" title={t('technology.loading')} />
         )}
       </View>
     );

@@ -1,7 +1,16 @@
-import React, { useEffect, useState, type ComponentProps } from 'react';
+import React, {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type Ref,
+} from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Platform,
   Pressable,
   View,
   type PressableProps,
@@ -19,12 +28,22 @@ export interface ButtonProps extends Omit<PressableProps, 'style'> {
   variant?: ButtonVariant;
   /** This button's own action is running: it shows so and takes no presses. */
   loading?: boolean;
+  /** The label one size up, for a sheet on a tablet. */
+  isLarge?: boolean;
   style?: ViewStyle;
   ref?: ComponentProps<typeof Pressable>['ref'];
 }
 
 /** The `small` size of `ActivityIndicator` on every platform, and the line height of the label. */
 const MARK_SIZE = 20;
+
+const NO_PRESSES = {
+  onPress: undefined,
+  onPressIn: undefined,
+  onPressMove: undefined,
+  onPressOut: undefined,
+  onLongPress: undefined,
+};
 
 /** Turns while the action runs; a still hourglass for who asked the system for less motion. */
 function LoadingMark({ color }: { color: string }) {
@@ -67,21 +86,45 @@ function LoadingMark({ color }: { color: string }) {
  * `loading` keeps the variant's colours, which is what tells it from a button that
  * is only disabled. Its mark takes its room from the side padding, so the button
  * keeps its size.
+ *
+ * On the web it also stays focusable, and ignores the presses itself: a disabled
+ * `<button>` drops the keyboard focus to the page, and the action is one the player
+ * may want to repeat.
  */
 export function Button({
   title,
   variant = 'primary',
   loading = false,
+  isLarge = false,
   style,
   disabled,
   accessibilityState,
+  ref,
   ...rest
 }: ButtonProps) {
   const theme = useTheme();
-  const isDisabled = Boolean(disabled) || loading;
+  // Loading wins over `disabled`, which screens often turn on for the same reason.
+  const isDisabled = Boolean(disabled) && !loading;
+  // Only on the web does a disabled button lose the focus.
+  const isHeldOnWeb = loading && Platform.OS === 'web';
+  const labelStyle = {
+    ...(isLarge && { fontWeight: theme.typography.label.weight }),
+    ...(loading && { flexShrink: 1 }),
+  };
+
+  const host = useRef<View>(null);
+  useImperativeHandle(ref as Ref<View>, () => host.current as View, []);
+  // React Native Web turns every `aria-disabled` it is given into the native
+  // `disabled`, so the attribute alone has to be written on the element.
+  useLayoutEffect(() => {
+    if (!isHeldOnWeb) return;
+    const element = host.current as unknown as Element;
+    element.setAttribute('aria-disabled', 'true');
+    return () => element.removeAttribute('aria-disabled');
+  }, [isHeldOnWeb]);
 
   const getColors = () => {
-    if (isDisabled && !loading) {
+    if (isDisabled) {
       return {
         background: theme.color.bg.sunken,
         border: theme.color.border.subtle,
@@ -116,13 +159,15 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      style={style}
       {...rest}
-      disabled={isDisabled}
+      ref={host}
+      style={isHeldOnWeb ? [style, { cursor: 'auto' }] : style}
+      {...(isHeldOnWeb && NO_PRESSES)}
+      disabled={isDisabled || (loading && !isHeldOnWeb)}
       accessibilityState={{
         ...accessibilityState,
         ...(loading && { busy: true }),
-        disabled: isDisabled,
+        disabled: isDisabled || loading,
       }}
       // React Native Web ignores `accessibilityState`.
       {...(loading && { 'aria-busy': true })}
@@ -139,7 +184,7 @@ export function Button({
             backgroundColor: colors.background,
             borderWidth: 1,
             borderColor: colors.border,
-            opacity: pressed && !isDisabled ? 0.8 : 1,
+            opacity: pressed && !isDisabled && !loading ? 0.8 : 1,
             ...(loading && {
               flexDirection: 'row',
               gap: theme.spacing.sm,
@@ -148,7 +193,7 @@ export function Button({
           }}
         >
           {loading && <LoadingMark color={colors.text} />}
-          <Text variant="label" color={colors.text} {...(loading && { style: { flexShrink: 1 } })}>
+          <Text variant={isLarge ? 'heading' : 'label'} color={colors.text} style={labelStyle}>
             {title}
           </Text>
         </Box>

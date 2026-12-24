@@ -6,6 +6,7 @@ import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { CityScene } from '@/features/city/components/CityScene';
 import { useCityQuery } from '@/features/city/api/useCityQuery';
 import { useCityRealtime } from '@/features/city/realtime/useCityRealtime';
+import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useIsOutdated } from '@/shared/utils/useIsOutdated';
 import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -27,19 +28,13 @@ export default function CityScreen() {
   // unconditionally above the pending/error early returns below.
   useCityRealtime(cityQuery.data?.city.id ?? null, cityQuery.data?.realtime ?? null);
 
-  const isPaused = cityQuery.fetchStatus === 'paused';
-
-  if (cityQuery.isPending && !isPaused) {
-    return <SceneMessage tone="working" title={t('city.loading')} />;
-  }
+  const isPaused = useIsAwaitingConnection(cityQuery);
 
   if (!cityQuery.data) {
-    return (
-      <FailureMessage
-        error={cityQuery.error}
-        isPaused={isPaused}
-        onRetry={() => void retryFirstLoad()}
-      />
+    return isOutdated ? (
+      <FailureMessage error={cityQuery.error} isPaused={isPaused} onRetry={retryFirstLoad} />
+    ) : (
+      <SceneMessage tone="working" title={t('city.loading')} />
     );
   }
 
@@ -54,7 +49,8 @@ export default function CityScreen() {
             error={cityQuery.error}
             isPaused={isPaused}
             staleMessage={t('city.stale')}
-            isRetrying={cityQuery.isRefetching}
+            // A request held back by the background is still an attempt under way.
+            isRetrying={cityQuery.fetchStatus !== 'idle' && !isPaused}
             onRetry={refresh}
           />
         )

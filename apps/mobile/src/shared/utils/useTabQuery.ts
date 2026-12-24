@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { useIsAwaitingConnection } from './useIsAwaitingConnection';
 import { useIsOutdated } from './useIsOutdated';
 import { useQueryRetry } from './useQueryRetry';
 
@@ -34,6 +35,7 @@ export function useTabQuery<TData>({
     ...(refetchInterval !== undefined && { refetchInterval }),
   });
   const isOutdated = useIsOutdated(query);
+  const isPaused = useIsAwaitingConnection(query);
   const [isPulled, setIsPulled] = useState(false);
   const { refetch } = query;
   const retry = useQueryRetry(queryKey, query);
@@ -49,8 +51,9 @@ export function useTabQuery<TData>({
     dataUpdatedAt: query.dataUpdatedAt,
     error: query.error,
     isOutdated,
-    isPaused: query.fetchStatus === 'paused',
-    isFetching: query.isFetching,
+    isPaused,
+    /** Also while the app is in the background, which only holds the request back. */
+    isFetching: query.fetchStatus !== 'idle' && !isPaused,
     /** Only a pull shows the pull indicator; a refresh on focus is silent. */
     isPulling: isPulled && query.isFetching,
     pull: () => {

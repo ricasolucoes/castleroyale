@@ -87,9 +87,10 @@ export function ResourceBar() {
     borderBottomColor: theme.color.border.strong,
   };
 
-  // First load: no cached data yet, a fetch is in flight. A paused one is not:
-  // it waits for a connection, and the screen says so.
-  if (cityQuery.isPending && cityQuery.fetchStatus !== 'paused') {
+  // First load: no cached data yet, a fetch is in flight. Once it has failed or
+  // paused the screen says so, and the bar stays out until there is data. The count
+  // covers a bar mounted after that (the research screen's), which saw no failure.
+  if (cityQuery.isPending && !isOutdated && cityQuery.errorUpdateCount === 0) {
     return (
       <View accessibilityLabel={t('resources.bar_accessibility')} style={containerStyle}>
         {RESOURCE_KEYS.map((resource) => (

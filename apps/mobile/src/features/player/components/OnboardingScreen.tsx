@@ -23,6 +23,8 @@ import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
 import { formatInteger } from '@/shared/utils/formatInteger';
+import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
+import { useIsOutdated } from '@/shared/utils/useIsOutdated';
 import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -55,7 +57,8 @@ export function OnboardingScreen() {
     queryFn: () => apiRequest<WorldList>('/game/worlds', {}, { authenticated: true }),
     networkMode: 'offlineFirst',
   });
-  const isPaused = worldsQuery.fetchStatus === 'paused';
+  const isOutdated = useIsOutdated(worldsQuery);
+  const isPaused = useIsAwaitingConnection(worldsQuery);
   const retryFirstLoad = useQueryRetry(WORLDS_KEY, worldsQuery);
 
   const column = {
@@ -89,7 +92,7 @@ export function OnboardingScreen() {
     errorText: { flex: 1 },
   });
 
-  if (worldsQuery.isPending && !isPaused) {
+  if (!worldsQuery.data && !isOutdated) {
     return <SceneMessage tone="working" title={t('auth.worlds_loading')} />;
   }
 
@@ -107,7 +110,7 @@ export function OnboardingScreen() {
       <FailureMessage
         error={worldsQuery.error}
         isPaused={isPaused}
-        onRetry={() => void retryFirstLoad()}
+        onRetry={retryFirstLoad}
       />
     );
   }

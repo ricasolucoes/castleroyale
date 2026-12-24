@@ -11,10 +11,10 @@ import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
 import { DetailRow } from '@/shared/components/DetailRow';
 import { LabelledTimer } from '@/shared/components/LabelledTimer';
-import { SheetContent } from '@/shared/components/SheetContent';
-import { Text } from '@/shared/components/Text';
+import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
 import { missingPrerequisites } from '@/features/technology/prerequisites';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useOrder } from '@/shared/utils/useOrder';
 import { useTheme } from '@/theme';
 import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
@@ -66,6 +66,7 @@ export function TechnologyDetailSheet({
 }: TechnologyDetailSheetProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const research = useResearchTechnology();
   const order = useOrder(research, open ? (technology?.code ?? null) : null);
 
@@ -136,115 +137,136 @@ export function TechnologyDetailSheet({
         onLayout={(event) => measure('content', event.nativeEvent.layout.height)}
       >
         <SheetContent title={t(technology.name_key)} onClose={onClose}>
-          <View
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: theme.spacing.sm,
-            }}
-          >
-            <Text variant="label" color={theme.color.text.secondary}>
-              {t('progression.level_of', { level: technology.level, max: technology.max_level })}
-            </Text>
-            {isMax && <Badge variant="success" label={t('technology.max_level')} />}
-          </View>
+          <SheetColumns
+            main={
+              <>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: theme.spacing.sm,
+                  }}
+                >
+                  <SheetText variant="label" color={theme.color.text.secondary}>
+                    {t('progression.level_of', { level: technology.level, max: technology.max_level })}
+                  </SheetText>
+                  {isMax && <Badge isLarge={isTablet} variant="success" label={t('technology.max_level')} />}
+                </View>
 
-          {!isIdle && <Text>{t(technology.description_key)}</Text>}
+                {!isIdle && <SheetText>{t(technology.description_key)}</SheetText>}
 
-          {!isMax && isThisTechActive && activeResearch && finishTimestamp !== null && (
-            <View style={{ gap: theme.spacing.xs }}>
-              <Text variant="label">
-                {t('technology.researching_to', { level: activeResearch.target_level })}
-              </Text>
-              <LabelledTimer label={t('technology.finishes_in')} targetTimestamp={finishTimestamp} />
-            </View>
-          )}
-
-          {isIdle && nextLevel && (
-            <UpgradeDetails
-              nextLevel={technology.level + 1}
-              titleKey="technology.research_level"
-              effects={nextLevel.effects.map((effect) => formatEffect(effect, t))}
-              cost={nextLevel.cost}
-              missing={missing}
-              durationSeconds={nextLevel.research_time_seconds}
-            />
-          )}
-
-          {isIdle && technology.prerequisites.length > 0 && (
-            <DetailRow label={t('progression.requires')}>
-              {technology.prerequisites.map((prerequisite) => {
-                const required = technologyByCode.get(prerequisite.code);
-                const current = required?.level ?? 0;
-                const name = required
-                  ? `${t(required.name_key)} · ${t(`technology.category_${required.category}`)}`
-                  : prerequisite.code;
-
-                return (
-                  <View
-                    key={prerequisite.code}
-                    accessible
-                    style={{ flexDirection: 'row', gap: theme.spacing.sm }}
-                  >
-                    <MaterialCommunityIcons
-                      name={current >= prerequisite.level ? 'check-circle-outline' : 'lock-outline'}
-                      size={theme.spacing.lg}
-                      color={theme.color.text.secondary}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text variant="label">{name}</Text>
-                      <Text variant="caption" color={theme.color.text.secondary}>
-                        {t('technology.requirement_level', { required: prerequisite.level, current })}
-                      </Text>
+                {isIdle && nextLevel && (
+                  <UpgradeDetails
+                    nextLevel={technology.level + 1}
+                    titleKey="technology.research_level"
+                    effects={nextLevel.effects.map((effect) => formatEffect(effect, t))}
+                    cost={nextLevel.cost}
+                    missing={missing}
+                    durationSeconds={nextLevel.research_time_seconds}
+                  />
+                )}
+              </>
+            }
+            side={
+              (!isMax || failure) && (
+                <>
+                  {!isMax && isThisTechActive && activeResearch && finishTimestamp !== null && (
+                    <View style={{ gap: theme.spacing.xs }}>
+                      <SheetText variant="label">
+                        {t('technology.researching_to', { level: activeResearch.target_level })}
+                      </SheetText>
+                      <LabelledTimer label={t('technology.finishes_in')} targetTimestamp={finishTimestamp} />
                     </View>
-                  </View>
-                );
-              })}
-            </DetailRow>
-          )}
+                  )}
 
-          {isIdle && !isLocked && activeResearch && finishTimestamp !== null && (
-            <View style={{ gap: theme.spacing.xs }}>
-              <Text variant="label">
-                {t('technology.busy_with', {
-                  technology: activeTechnology
-                    ? t(activeTechnology.name_key)
-                    : activeResearch.technology_code,
-                  level: activeResearch.target_level,
-                })}
-              </Text>
-              <LabelledTimer
-                label={t('technology.queue_free_in')}
-                targetTimestamp={finishTimestamp}
-              />
-            </View>
-          )}
+                  {isIdle && technology.prerequisites.length > 0 && (
+                    <DetailRow label={t('progression.requires')}>
+                      {technology.prerequisites.map((prerequisite) => {
+                        const required = technologyByCode.get(prerequisite.code);
+                        const current = required?.level ?? 0;
+                        const name = required
+                          ? `${t(required.name_key)} · ${t(`technology.category_${required.category}`)}`
+                          : prerequisite.code;
 
-          {failure && (
-            <ActionError message={t(failure.message)} detail={t(failure.detail)} />
-          )}
+                        return (
+                          <View
+                            key={prerequisite.code}
+                            accessible
+                            style={{ flexDirection: 'row', gap: theme.spacing.sm }}
+                          >
+                            <MaterialCommunityIcons
+                              name={current >= prerequisite.level ? 'check-circle-outline' : 'lock-outline'}
+                              size={theme.spacing[isTablet ? 'xl' : 'lg']}
+                              color={theme.color.text.secondary}
+                            />
+                            <View style={{ flex: 1 }}>
+                              <SheetText variant="label">{name}</SheetText>
+                              <SheetText variant="caption" color={theme.color.text.secondary}>
+                                {t('technology.requirement_level', { required: prerequisite.level, current })}
+                              </SheetText>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </DetailRow>
+                  )}
 
-          {isIdle && isLocked && (
-            <Button variant="secondary" disabled title={t('technology.locked')} />
-          )}
-          {isIdle && !isLocked && busyElsewhere && (
-            <Button variant="secondary" disabled title={t('technology.busy')} />
-          )}
-          {isIdle && !isLocked && !busyElsewhere && !affordable && (
-            <Button variant="secondary" disabled title={t('technology.cannot_afford')} />
-          )}
-          {isIdle && !isLocked && !busyElsewhere && affordable && (
-            <Button
-              variant="primary"
-              title={order.isPending ? t('technology.researching') : t('technology.research')}
-              loading={order.isPending}
-              accessibilityLabel={t('technology.research_accessible', {
-                technology: t(technology.name_key),
-              })}
-              onPress={() => research.mutate(technology.code)}
-            />
-          )}
+                  {isIdle && !isLocked && activeResearch && finishTimestamp !== null && (
+                    <View style={{ gap: theme.spacing.xs }}>
+                      <SheetText variant="label">
+                        {t('technology.busy_with', {
+                          technology: activeTechnology
+                            ? t(activeTechnology.name_key)
+                            : activeResearch.technology_code,
+                          level: activeResearch.target_level,
+                        })}
+                      </SheetText>
+                      <LabelledTimer
+                        label={t('technology.queue_free_in')}
+                        targetTimestamp={finishTimestamp}
+                      />
+                    </View>
+                  )}
+
+                  {failure && (
+                    <ActionError
+                      message={t(failure.message)}
+                      detail={t(failure.detail)}
+                      isLarge={isTablet}
+                    />
+                  )}
+                </>
+              )
+            }
+            actions={
+              isIdle && (
+                <>
+                  {isLocked && (
+                    <Button isLarge={isTablet} variant="secondary" disabled title={t('technology.locked')} />
+                  )}
+                  {!isLocked && busyElsewhere && (
+                    <Button isLarge={isTablet} variant="secondary" disabled title={t('technology.busy')} />
+                  )}
+                  {!isLocked && !busyElsewhere && !affordable && (
+                    <Button isLarge={isTablet} variant="secondary" disabled title={t('technology.cannot_afford')} />
+                  )}
+                  {!isLocked && !busyElsewhere && affordable && (
+                    <Button
+                      isLarge={isTablet}
+                      variant="primary"
+                      title={order.isPending ? t('technology.researching') : t('technology.research')}
+                      loading={order.isPending}
+                      accessibilityLabel={t('technology.research_accessible', {
+                        technology: t(technology.name_key),
+                      })}
+                      onPress={() => research.mutate(technology.code)}
+                    />
+                  )}
+                </>
+              )
+            }
+          />
         </SheetContent>
       </View>
     </BottomSheet>

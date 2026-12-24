@@ -7,6 +7,8 @@ export interface TimerProps extends ViewProps {
   targetTimestamp: number;
   /** Optional callback when the countdown reaches 0 */
   onFinish?: () => void;
+  /** One size up, for a sheet on a tablet. */
+  isLarge?: boolean;
 }
 
 export function formatDuration(ms: number): string {
@@ -24,7 +26,7 @@ export function formatDuration(ms: number): string {
  * Timer component that counts down to a given timestamp.
  * In future phases, this will integrate with a server-synced Clock utility.
  */
-export function Timer({ targetTimestamp, onFinish, style, ...rest }: TimerProps) {
+export function Timer({ targetTimestamp, onFinish, isLarge = false, style, ...rest }: TimerProps) {
   const [timeLeft, setTimeLeft] = useState(() => targetTimestamp - Date.now());
 
   useEffect(() => {
@@ -55,7 +57,12 @@ export function Timer({ targetTimestamp, onFinish, style, ...rest }: TimerProps)
 
   return (
     <View style={style} {...rest}>
-      <Text variant="numeric">{formatDuration(timeLeft)}</Text>
+      <Text
+        variant={isLarge ? 'heading' : 'numeric'}
+        style={isLarge && { fontVariant: ['tabular-nums'] }}
+      >
+        {formatDuration(timeLeft)}
+      </Text>
     </View>
   );
 }

@@ -1,5 +1,11 @@
-import React from 'react';
-import { AccessibilityInfo, ActivityIndicator, StyleSheet } from 'react-native';
+import React, { createRef } from 'react';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 import { palette, type ThemeName } from '@castleroyale/tooling/design-tokens';
@@ -116,6 +122,59 @@ describe('Button accessibility', () => {
 
     fireEvent.press(button);
     expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('Button while loading on the web', () => {
+  const realOS = Platform.OS;
+  const setAttribute = jest.fn();
+  const removeAttribute = jest.fn();
+  beforeEach(() => {
+    Platform.OS = 'web';
+    Object.assign(View.prototype, { setAttribute, removeAttribute });
+  });
+  afterEach(() => {
+    screen.unmount();
+    Platform.OS = realOS;
+    jest.clearAllMocks();
+  });
+  const handlers = {
+    onPress: jest.fn(),
+    onPressIn: jest.fn(),
+    onPressMove: jest.fn(),
+    onPressOut: jest.fn(),
+    onLongPress: jest.fn(),
+  };
+  /** What `Button` hands to `Pressable`. */
+  const pressable = () =>
+    (screen.UNSAFE_getByType(Button).children[0] as ReactTestInstance).props as Record<string, unknown>;
+
+  it('keeps the focus: not disabled, only said to be, and deaf to every press', async () => {
+    // Screens disable the button for the same reason it is loading.
+    render(<Button title="Go" loading disabled {...handlers} />);
+    await act(async () => undefined);
+
+    expect(pressable()['disabled']).toBe(false);
+    for (const name of Object.keys(handlers)) expect(pressable()[name]).toBeUndefined();
+    expect(pressable()['aria-busy']).toBe(true);
+    expect(pressable()['accessibilityState']).toEqual({ busy: true, disabled: true });
+    expect(setAttribute).toHaveBeenCalledWith('aria-disabled', 'true');
+
+    screen.rerender(<Button title="Go" {...handlers} />);
+    expect(removeAttribute).toHaveBeenCalledWith('aria-disabled');
+    expect(pressable()).toMatchObject({ disabled: false, ...handlers });
+  });
+
+  it('is really disabled when it is not loading', () => {
+    render(<Button title="Go" disabled {...handlers} />);
+    expect(pressable()['disabled']).toBe(true);
+    expect(setAttribute).not.toHaveBeenCalled();
+  });
+
+  it('still gives its element to the ref of the caller', () => {
+    const ref = createRef<View>();
+    render(<Button title="Go" ref={ref} />);
+    expect(ref.current).toBeInstanceOf(View);
   });
 });
 

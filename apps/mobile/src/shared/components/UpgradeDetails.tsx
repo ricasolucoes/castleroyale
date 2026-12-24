@@ -6,9 +6,10 @@ import { COST_SHORTFALL_ICON } from '@/shared/components/buildingIcons';
 import { DetailRow } from '@/shared/components/DetailRow';
 import { formatResourceAmount, formatResourceCost } from '@/shared/components/ResourceCounter';
 import { RESOURCE_ICONS, RESOURCE_KEYS } from '@/shared/components/resourceIcons';
-import { Text } from '@/shared/components/Text';
+import { SheetText } from '@/shared/components/SheetContent';
 import { formatDuration } from '@/shared/components/Timer';
 import { formatInteger } from '@/shared/utils/formatInteger';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -50,6 +51,7 @@ export function UpgradeDetails({
 }: UpgradeDetailsProps) {
   const theme = useTheme();
   const { t, locale } = useTranslation();
+  const iconSize = theme.spacing[useIsTablet() ? 'xl' : 'lg'];
   const resourceName = (resource: string) => t(`resources.${resource}`);
 
   const title = t(titleKey, { level: nextLevel });
@@ -70,13 +72,13 @@ export function UpgradeDetails({
 
   return (
     <View accessible accessibilityLabel={spoken} style={{ gap: theme.spacing.sm }}>
-      <Text variant="label">{title}</Text>
+      <SheetText variant="label">{title}</SheetText>
       {effects.length > 0 && (
         <DetailRow label={t('progression.effect')}>
           {effects.map((effect) => (
-            <Text key={effect} variant="label">
+            <SheetText key={effect} variant="label">
               {effect}
-            </Text>
+            </SheetText>
           ))}
         </DetailRow>
       )}
@@ -89,31 +91,31 @@ export function UpgradeDetails({
             >
               <MaterialCommunityIcons
                 name={RESOURCE_ICONS[resource]}
-                size={theme.spacing.lg}
+                size={iconSize}
                 color={theme.resourceColors[resource]}
               />
-              <Text variant="numeric">{formatResourceAmount(cost[resource] ?? 0)}</Text>
+              <SheetText variant="numeric">{formatResourceAmount(cost[resource] ?? 0)}</SheetText>
               {missing[resource] !== undefined && (
                 <MaterialCommunityIcons
                   name={COST_SHORTFALL_ICON}
-                  size={theme.spacing.lg}
+                  size={iconSize}
                   color={theme.color.text.secondary}
                 />
               )}
             </View>
           ))}
           {RESOURCE_KEYS.every((resource) => (cost[resource] ?? 0) === 0) && (
-            <Text variant="label">{costText}</Text>
+            <SheetText variant="label">{costText}</SheetText>
           )}
         </View>
       </DetailRow>
       {missingText !== '' && (
         <DetailRow label={t('progression.missing')}>
-          <Text variant="label">{missingText}</Text>
+          <SheetText variant="label">{missingText}</SheetText>
         </DetailRow>
       )}
       <DetailRow label={t('progression.duration')}>
-        <Text variant="numeric">{duration}</Text>
+        <SheetText variant="numeric">{duration}</SheetText>
       </DetailRow>
     </View>
   );

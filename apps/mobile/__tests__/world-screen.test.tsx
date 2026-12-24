@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { onlineManager } from '@tanstack/react-query';
 import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 
 import WorldScreen from '../app/(tabs)/world';
@@ -173,10 +174,12 @@ describe('world screen', () => {
   });
 
   it('does not wait forever for terrain when the device is offline', () => {
+    onlineManager.setOnline(false);
     viewport({ isPending: true, fetchStatus: 'paused' });
     const { getByText, queryByText } = render(<WorldScreen />);
     expect(getByText('common.offline')).toBeTruthy();
     expect(queryByText('world.loading')).toBeNull();
+    act(() => onlineManager.setOnline(true));
   });
 
   it('keeps the map, with a notice, when the world cannot be refreshed', () => {

@@ -4,8 +4,9 @@ import type { WorldTile } from '@castleroyale/contracts';
 import { CastleFigure } from './CastleFigure';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
+import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { SheetHeader } from '@/shared/components/SheetHeader';
-import { Text } from '@/shared/components/Text';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -41,6 +42,7 @@ export function WorldTileDetailSheet({
 }: WorldTileDetailSheetProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
 
   if (!open) return null;
 
@@ -51,74 +53,108 @@ export function WorldTileDetailSheet({
       ? t(`world.terrain_name_${tile.terrain}`)
       : t('world.selected_tile');
 
+  const message = {
+    loading: 'world.tile_loading',
+    stale: 'world.tile_stale',
+    empty: 'world.no_tiles',
+    error: 'world.tile_error',
+    ready: null,
+  }[status];
+
+  const castle = city && (
+    <CastleFigure
+      marker={city.is_player_city ? 'player' : 'city'}
+      tileSize={isTablet ? theme.spacing['3xl'] : theme.minTouchTarget}
+      ground="sheet"
+    />
+  );
+
+  const facts = (
+    <>
+      {message && <SheetText>{t(message)}</SheetText>}
+      {status === 'ready' && tile && (
+        <>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
+            {city?.is_player_city && <SheetText variant="label">{t(city.name_key)}</SheetText>}
+            <SheetText variant="label">
+              {t('world.coordinates', { x: tile.x, y: tile.y })}
+            </SheetText>
+            {distance !== null && distance > 0 && (
+              <SheetText variant="label">
+                {distance === 1
+                  ? t('world.distance_from_city_one')
+                  : t('world.distance_from_city', { tiles: distance })}
+              </SheetText>
+            )}
+          </View>
+          <SheetText color={theme.color.text.secondary}>
+            {t(`world.terrain_desc_${tile.terrain}`)}
+          </SheetText>
+        </>
+      )}
+    </>
+  );
+
+  const canRetry = status === 'stale' || status === 'error';
+  const actions = (canRetry || status === 'empty' || city?.is_player_city) && (
+    <>
+      {canRetry && <Button isLarge={isTablet} title={t('common.retry')} variant="secondary" onPress={onRetry} />}
+      {status === 'empty' && (
+        <Button isLarge={isTablet} title={t('world.reset_to_city')} variant="secondary" onPress={onReset} />
+      )}
+      {city?.is_player_city && (
+        <Button
+          isLarge={isTablet}
+          title={t('world.enter_city')}
+          {...(!isTablet && { style: { marginTop: theme.spacing.sm } })}
+          onPress={onEnterCity}
+        />
+      )}
+    </>
+  );
+
   return (
     <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
       <View
         onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}
-        style={{
-          gap: theme.spacing.sm,
-          paddingHorizontal: theme.spacing.lg,
-          paddingBottom: theme.spacing.lg,
-        }}
+        style={
+          !isTablet && {
+            gap: theme.spacing.sm,
+            paddingHorizontal: theme.spacing.lg,
+            paddingBottom: theme.spacing.lg,
+          }
+        }
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-          {city && (
-            // The castle is narrower than its tile: this lines it up with the text below.
-            <View style={{ marginLeft: -theme.spacing.xs }}>
-              <CastleFigure
-                marker={city.is_player_city ? 'player' : 'city'}
-                tileSize={theme.minTouchTarget}
-                ground="sheet"
-              />
-            </View>
-          )}
-          <View style={{ flex: 1 }}>
-            <SheetHeader title={title} onClose={onClose} />
-          </View>
-        </View>
-        {status === 'loading' && <Text>{t('world.tile_loading')}</Text>}
-        {status === 'stale' && (
+        {isTablet ? (
+          // The castle stands beside the facts, so the title starts where every sheet's does.
+          <SheetContent title={title} onClose={onClose}>
+            <SheetColumns
+              hasWideMain
+              main={
+                <View
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}
+                >
+                  {castle}
+                  <View style={{ flex: 1, gap: theme.spacing.sm }}>{facts}</View>
+                </View>
+              }
+              actions={actions}
+            />
+          </SheetContent>
+        ) : (
           <>
-            <Text>{t('world.tile_stale')}</Text>
-            <Button title={t('common.retry')} variant="secondary" onPress={onRetry} />
-          </>
-        )}
-        {status === 'empty' && (
-          <>
-            <Text>{t('world.no_tiles')}</Text>
-            <Button title={t('world.reset_to_city')} variant="secondary" onPress={onReset} />
-          </>
-        )}
-        {status === 'error' && (
-          <>
-            <Text>{t('world.tile_error')}</Text>
-            <Button title={t('common.retry')} variant="secondary" onPress={onRetry} />
-          </>
-        )}
-        {status === 'ready' && tile && (
-          <>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
-              {city?.is_player_city && <Text variant="label">{t(city.name_key)}</Text>}
-              <Text variant="label">{t('world.coordinates', { x: tile.x, y: tile.y })}</Text>
-              {distance !== null && distance > 0 && (
-                <Text variant="label">
-                  {distance === 1
-                    ? t('world.distance_from_city_one')
-                    : t('world.distance_from_city', { tiles: distance })}
-                </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+              {castle && (
+                // The castle is narrower than its tile: this lines it up with the text below.
+                <View style={{ marginLeft: -theme.spacing.xs }}>{castle}</View>
               )}
+              <View style={{ flex: 1 }}>
+                <SheetHeader title={title} onClose={onClose} />
+              </View>
             </View>
-            <Text color={theme.color.text.secondary}>
-              {t(`world.terrain_desc_${tile.terrain}`)}
-            </Text>
+            {facts}
+            {actions}
           </>
-        )}
-        {city?.is_player_city && (
-          <Button
-            title={t('world.enter_city')}
-            style={{ marginTop: theme.spacing.sm }}
-            onPress={onEnterCity}
-          />
         )}
       </View>
     </BottomSheet>

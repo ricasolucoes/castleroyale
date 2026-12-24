@@ -5,7 +5,6 @@ import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 
 import { missingPrerequisites } from '@/features/technology/prerequisites';
 import { Badge } from '@/shared/components/Badge';
-import { Box } from '@/shared/components/Box';
 import { ProgressEdge } from '@/shared/components/ProgressEdge';
 import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
@@ -135,23 +134,7 @@ export function TechnologyNodeCard({
               color={theme.color.text.secondary}
             />
           </View>
-          {isLarge ? (
-            // The neutral `Badge`, whose text has a single size.
-            <Box
-              px="sm"
-              py="xs"
-              borderRadius="sm"
-              style={{
-                backgroundColor: theme.color.surface.overlay,
-                borderWidth: 1,
-                borderColor: theme.color.border.strong,
-              }}
-            >
-              <Text variant="numeric">{level}</Text>
-            </Box>
-          ) : (
-            <Badge variant="neutral" label={level} style={{ alignSelf: 'center' }} />
-          )}
+          <Badge variant="neutral" label={level} isLarge={isLarge} style={{ alignSelf: 'center' }} />
           {isLocked && (
             <View style={cornerBadgeStyle(cornerSize, theme.color.surface.overlay, theme.color.border.strong)}>
               <MaterialCommunityIcons

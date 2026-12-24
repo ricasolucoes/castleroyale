@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { act, render } from '@testing-library/react-native';
+import { onlineManager } from '@tanstack/react-query';
 import type { CityData } from '@castleroyale/contracts';
 import { palette, resourceColors, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
@@ -94,8 +95,11 @@ function mockQueryResult(overrides: Record<string, unknown>) {
     isPending: false,
     isError: false,
     isSuccess: false,
+    errorUpdateCount: 0,
     ...overrides,
   } as unknown as ReturnType<typeof useCityQuery>);
+  // Every pause in this suite is for want of a connection.
+  act(() => onlineManager.setOnline(overrides['fetchStatus'] !== 'paused'));
 }
 
 function flattenStyle(style: unknown): Record<string, unknown> {
@@ -153,6 +157,7 @@ describe('formatResourceAmount', () => {
 describe('ResourceBar', () => {
   afterEach(() => {
     mockScheme = 'dark';
+    act(() => onlineManager.setOnline(true));
     jest.useRealTimers();
     jest.clearAllMocks();
   });

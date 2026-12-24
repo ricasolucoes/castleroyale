@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Text } from '@/shared/components/Text';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -14,10 +15,11 @@ export type SheetHeaderProps = {
 export function SheetHeader({ title, onClose }: SheetHeaderProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-      <Text accessibilityRole="header" variant="heading" style={{ flex: 1 }}>
+      <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'} style={{ flex: 1 }}>
         {title}
       </Text>
       <Pressable
@@ -37,7 +39,7 @@ export function SheetHeader({ title, onClose }: SheetHeaderProps) {
         <MaterialCommunityIcons
           aria-hidden
           name="close"
-          size={theme.spacing.xl}
+          size={theme.spacing[isTablet ? '2xl' : 'xl']}
           color={theme.color.text.secondary}
         />
       </Pressable>

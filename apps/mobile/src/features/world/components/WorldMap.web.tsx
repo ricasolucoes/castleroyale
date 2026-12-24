@@ -5,6 +5,8 @@ import type { MapCanvasProps } from './MapCanvas';
 import { MapLoading } from './MapLoading';
 import { UnexpectedResponseError } from '@/api/client';
 import { FailureMessage } from '@/shared/components/FailureMessage';
+import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
+import { useIsOutdated } from '@/shared/utils/useIsOutdated';
 import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -48,10 +50,11 @@ export function WorldMap(props: MapCanvasProps) {
     gcTime: Infinity,
     networkMode: 'offlineFirst',
   });
-  const isPaused = map.fetchStatus === 'paused';
+  const isOutdated = useIsOutdated(map);
+  const isPaused = useIsAwaitingConnection(map);
   const retry = useQueryRetry(MAP_CANVAS_KEY, map);
 
-  if (map.isPending && !isPaused) {
+  if (!map.data && !isOutdated) {
     // The same wait the screen shows for the terrain, which this one follows.
     return (
       <MapLoading
@@ -70,7 +73,7 @@ export function WorldMap(props: MapCanvasProps) {
         error={map.error}
         isPaused={isPaused}
         title={t('world.map_error')}
-        onRetry={() => void retry()}
+        onRetry={retry}
       />
     );
   }

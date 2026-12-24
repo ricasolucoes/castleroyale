@@ -8,6 +8,8 @@ export type ActionErrorProps = {
   message: string;
   /** What became of the action, when the message only says why it failed. */
   detail?: string;
+  /** One size up, for a sheet on a tablet. */
+  isLarge?: boolean;
 };
 
 /**
@@ -16,8 +18,10 @@ export type ActionErrorProps = {
  * Marked by the icon and the alert role. Not `danger`: that token means
  * destruction, and a refused upgrade destroys nothing.
  */
-export function ActionError({ message, detail }: ActionErrorProps) {
+export function ActionError({ message, detail, isLarge = false }: ActionErrorProps) {
   const theme = useTheme();
+  const variant = isLarge ? 'heading' : 'label';
+  const textStyle = { fontWeight: theme.typography.label.weight };
 
   return (
     <View
@@ -29,12 +33,12 @@ export function ActionError({ message, detail }: ActionErrorProps) {
       <MaterialCommunityIcons
         aria-hidden
         name="alert"
-        size={theme.spacing.xl}
+        size={theme.spacing[isLarge ? '2xl' : 'xl']}
         color={theme.color.warning}
       />
       <View style={{ flex: 1 }}>
-        <Text variant="label">{message}</Text>
-        {detail && <Text variant="label">{detail}</Text>}
+        <Text variant={variant} style={textStyle}>{message}</Text>
+        {detail && <Text variant={variant} style={textStyle}>{detail}</Text>}
       </View>
     </View>
   );

@@ -17,6 +17,8 @@ import { HudPanel } from '@/shared/components/HudPanel';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
+import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
+import { useIsOutdated } from '@/shared/utils/useIsOutdated';
 import { useTabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -59,6 +61,8 @@ export default function WorldScreen() {
   // Called unconditionally, above the early returns: hook order must not
   // depend on the world query's phase.
   const viewportQuery = useWorldViewport(mapBounds, world?.world.id);
+  const isViewportOutdated = useIsOutdated(viewportQuery);
+  const isViewportPaused = useIsAwaitingConnection(viewportQuery);
 
   const loading = (
     <MapLoading
@@ -70,12 +74,12 @@ export default function WorldScreen() {
   );
 
   if (!world) {
-    if (!worldQuery.error && !worldQuery.isPaused) return loading;
+    if (!worldQuery.isOutdated) return loading;
     return (
       <FailureMessage
         error={worldQuery.error}
         isPaused={worldQuery.isPaused}
-        onRetry={() => void worldQuery.retry()}
+        onRetry={worldQuery.retry}
       />
     );
   }
@@ -98,7 +102,6 @@ export default function WorldScreen() {
       ? Math.max(Math.abs(selectedX - playerX), Math.abs(selectedY - playerY))
       : null;
 
-  const isViewportPaused = viewportQuery.fetchStatus === 'paused';
   const isSyncing = viewportQuery.isPending || viewportQuery.isRefetching;
   const isStale = viewportQuery.data?.cacheStatus === 'stale';
   // The notice above the map already says it.
@@ -135,14 +138,14 @@ export default function WorldScreen() {
             coveredBottom={hasSelection ? sheetHeight : 0}
             actions={<WorldArtLink onPress={() => setShowAtlas(true)} />}
           />
-        ) : viewportQuery.isPending && !isViewportPaused ? (
+        ) : !viewportQuery.data && !isViewportOutdated ? (
           loading
-        ) : viewportQuery.isError || isViewportPaused ? (
+        ) : isViewportOutdated ? (
           <FailureMessage
             error={viewportQuery.error}
             isPaused={isViewportPaused}
             title={t('world.map_error')}
-            onRetry={() => void viewportQuery.retry()}
+            onRetry={viewportQuery.retry}
           />
         ) : (
           <SceneMessage

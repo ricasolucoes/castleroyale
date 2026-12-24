@@ -1,4 +1,4 @@
-import { Image, View } from 'react-native';
+import { Image, View, type ImageSourcePropType, type ImageURISource } from 'react-native';
 import { router } from 'expo-router';
 import type { CitySlot, Construction, ResourceBundle } from '@castleroyale/contracts';
 
@@ -10,9 +10,9 @@ import { Badge } from '@/shared/components/Badge';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
 import { LabelledTimer } from '@/shared/components/LabelledTimer';
-import { SheetContent } from '@/shared/components/SheetContent';
-import { Text } from '@/shared/components/Text';
+import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useOrder } from '@/shared/utils/useOrder';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -31,6 +31,13 @@ export type CitySlotDetailSheetProps = {
   onConstructionFinish: () => void;
 };
 
+/** Width over height. On the web a bundled image already is its own description. */
+function ratioOf(asset: ImageSourcePropType): number {
+  const { width, height } =
+    typeof asset === 'number' ? Image.resolveAssetSource(asset) : (asset as ImageURISource);
+  return width && height ? width / height : 1;
+}
+
 export function CitySlotDetailSheet({
   slot,
   construction,
@@ -44,35 +51,45 @@ export function CitySlotDetailSheet({
 }: CitySlotDetailSheetProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const building = slot?.building ?? null;
   const upgrade = useUpgradeBuilding();
   const order = useOrder(upgrade, open ? (building?.code ?? null) : null);
 
   if (!open) return null;
 
-  const artStyle = {
-    width: theme.spacing['3xl'] * 3,
-    height: theme.spacing['3xl'] * 2 + theme.spacing.md,
-    borderRadius: theme.radius.md,
-  };
-  const introStyle = {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
-  };
-
   if (building === null) {
     return (
       <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
         <SheetContent title={t('city.slot_empty')} onClose={onClose}>
-          <Text>{t('city.slot_empty_hint')}</Text>
-          <Text color={theme.color.text.secondary}>{t('city.slot_empty_next')}</Text>
+          <SheetText>{t('city.slot_empty_hint')}</SheetText>
+          <SheetText color={theme.color.text.secondary}>{t('city.slot_empty_next')}</SheetText>
         </SheetContent>
       </BottomSheet>
     );
   }
 
   const buildingAsset = getBuildingAsset(building.code, building.level);
+  const artRatio = buildingAsset ? ratioOf(buildingAsset) : 1;
+  // On a tablet the frame has the shape of the art, so both start at the same edge. It
+  // never takes more than half the column: the narrowest one has no room to spare.
+  const artSize = isTablet
+    ? {
+        width: '50%' as const,
+        maxWidth: theme.spacing['3xl'] * 3 * artRatio,
+        height: 'auto' as const,
+        aspectRatio: artRatio,
+      }
+    : {
+        width: theme.spacing['3xl'] * 3,
+        height: theme.spacing['3xl'] * 2 + theme.spacing.md,
+      };
+  const introStyle = {
+    flexDirection: 'row' as const,
+    // The second column of a tablet starts at the top too.
+    alignItems: isTablet ? ('flex-start' as const) : ('center' as const),
+    gap: theme.spacing.md,
+  };
   const isMax = building.level >= building.max_level;
   const isIdle = !isMax && construction === null;
   const state = upgradeState(building, {
@@ -88,79 +105,99 @@ export function CitySlotDetailSheet({
   return (
     <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
       <SheetContent title={t(building.name_key)} onClose={onClose}>
-        <View style={introStyle}>
-          {buildingAsset && (
-            <Image
-              accessibilityLabel={t('city.building_image_accessibility', {
-                building: t(building.name_key),
-              })}
-              source={buildingAsset}
-              resizeMode="contain"
-              style={artStyle}
-            />
-          )}
-          <View style={{ flex: 1, gap: theme.spacing.xs }}>
-            <Text variant="label">
-              {t('progression.level_of', { level: building.level, max: building.max_level })}
-            </Text>
-            <Text variant="label" color={theme.color.text.secondary}>
-              {t('city.slot_category', { category: t(`building.category_${building.category}`) })}
-            </Text>
-            {isMax && <Badge variant="success" label={t('building.max_level')} />}
-          </View>
-        </View>
+        <SheetColumns
+          main={
+            <View style={introStyle}>
+              {buildingAsset && (
+                <Image
+                  accessibilityLabel={t('city.building_image_accessibility', {
+                    building: t(building.name_key),
+                  })}
+                  source={buildingAsset}
+                  resizeMode="contain"
+                  style={[artSize, { borderRadius: theme.radius.md }]}
+                />
+              )}
+              <View style={{ flex: 1, gap: theme.spacing.xs }}>
+                <SheetText variant="label">
+                  {t('progression.level_of', { level: building.level, max: building.max_level })}
+                </SheetText>
+                <SheetText variant="label" color={theme.color.text.secondary}>
+                  {t('city.slot_category', { category: t(`building.category_${building.category}`) })}
+                </SheetText>
+                {isMax && <Badge isLarge={isTablet} variant="success" label={t('building.max_level')} />}
+              </View>
+            </View>
+          }
+          side={
+            (!isMax || failure) && (
+              <>
+                {construction && (
+                  <View style={{ gap: theme.spacing.xs }}>
+                    <SheetText variant="label">
+                      {t('building.upgrading_to', { level: construction.target_level })}
+                    </SheetText>
+                    <LabelledTimer
+                      label={t('city.construction_finish')}
+                      targetTimestamp={Date.parse(construction.finishes_at) + clockSkewMs}
+                      onFinish={onConstructionFinish}
+                    />
+                  </View>
+                )}
 
-        {construction && (
-          <View style={{ gap: theme.spacing.xs }}>
-            <Text variant="label">
-              {t('building.upgrading_to', { level: construction.target_level })}
-            </Text>
-            <LabelledTimer
-              label={t('city.construction_finish')}
-              targetTimestamp={Date.parse(construction.finishes_at) + clockSkewMs}
-              onFinish={onConstructionFinish}
-            />
-          </View>
-        )}
+                {isIdle && (
+                  <UpgradeDetails
+                    nextLevel={building.level + 1}
+                    cost={building.next_level_cost}
+                    missing={missingResources(building.next_level_cost, resources)}
+                    durationSeconds={building.build_time_seconds}
+                  />
+                )}
 
-        {isIdle && (
-          <UpgradeDetails
-            nextLevel={building.level + 1}
-            cost={building.next_level_cost}
-            missing={missingResources(building.next_level_cost, resources)}
-            durationSeconds={building.build_time_seconds}
-          />
-        )}
+                {failure && (
+                  <ActionError
+                    message={t(failure.message)}
+                    detail={t(failure.detail)}
+                    isLarge={isTablet}
+                  />
+                )}
+              </>
+            )
+          }
+          actions={
+            (isIdle || building.code === 'academy') && (
+              <>
+                {state === 'queue_full' && (
+                  <Button isLarge={isTablet} variant="secondary" disabled title={t('building.queue_full')} />
+                )}
+                {state === 'cannot_afford' && (
+                  <Button isLarge={isTablet} variant="secondary" disabled title={t('building.cannot_afford')} />
+                )}
+                {state === 'ready' && (
+                  <Button
+                    isLarge={isTablet}
+                    variant="primary"
+                    title={order.isPending ? t('building.upgrading') : t('building.upgrade')}
+                    loading={order.isPending}
+                    accessibilityLabel={t('building.upgrade_accessible', {
+                      building: t(building.name_key),
+                    })}
+                    onPress={() => upgrade.mutate(building.code)}
+                  />
+                )}
 
-        {failure && (
-          <ActionError message={t(failure.message)} detail={t(failure.detail)} />
-        )}
-
-        {state === 'queue_full' && (
-          <Button variant="secondary" disabled title={t('building.queue_full')} />
-        )}
-        {state === 'cannot_afford' && (
-          <Button variant="secondary" disabled title={t('building.cannot_afford')} />
-        )}
-        {state === 'ready' && (
-          <Button
-            variant="primary"
-            title={order.isPending ? t('building.upgrading') : t('building.upgrade')}
-            loading={order.isPending}
-            accessibilityLabel={t('building.upgrade_accessible', {
-              building: t(building.name_key),
-            })}
-            onPress={() => upgrade.mutate(building.code)}
-          />
-        )}
-
-        {building.code === 'academy' && (
-          <Button
-            variant="secondary"
-            title={t('city.open_research')}
-            onPress={() => router.push('/technology')}
-          />
-        )}
+                {building.code === 'academy' && (
+                  <Button
+                    isLarge={isTablet}
+                    variant="secondary"
+                    title={t('city.open_research')}
+                    onPress={() => router.push('/technology')}
+                  />
+                )}
+              </>
+            )
+          }
+        />
       </SheetContent>
     </BottomSheet>
   );
