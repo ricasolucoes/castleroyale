@@ -145,6 +145,26 @@ describe('subscribeToCityChannel', () => {
     expect(socket.onclose).toBeNull();
   });
 
+  it('closes the socket, without asking the server, when the session is locked', async () => {
+    const socket = new FakeSocket();
+    const fetchMock = jest.fn();
+    subscribeToCityChannel({
+      config: REALTIME_CONFIG,
+      cityId: 'city-x',
+      onEvent: jest.fn(),
+      getAccessToken: () => Promise.reject(new Error('locked')),
+      socketFactory: () => socket,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    socket.receive({ event: 'pusher:connection_established', data: JSON.stringify({ socket_id: '1.2' }) });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(socket.closed).toBe(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('closes the socket on a connection error', () => {
     const { socket } = setUp();
 

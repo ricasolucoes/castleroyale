@@ -249,6 +249,18 @@ describe('a request to the server', () => {
     expect(storage.clearTokens).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['before sending', 'when renewing'])('keeps the session when it is locked %s', async (moment) => {
+    const client = load();
+    const locked = new Error('locked');
+    if (moment === 'when renewing') storage.getTokens.mockResolvedValueOnce({ access: 'a1', refresh: 'r1' });
+    storage.getTokens.mockRejectedValue(locked);
+    expireSession(async () => renewed);
+
+    expect(await caught(client.authenticatedRequest('/game/city'))).toBe(locked);
+    expect(fetchMock).toHaveBeenCalledTimes(moment === 'when renewing' ? 1 : 0);
+    expect(storage.clearTokens).not.toHaveBeenCalled();
+  });
+
   it('renews once for simultaneous requests, whether it works or not', async () => {
     const client = load();
     const both = () =>

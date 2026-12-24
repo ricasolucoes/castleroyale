@@ -18,9 +18,19 @@ jest.mock('../src/features/auth/firebaseAuth', () => ({
     getIdentityToken: async () => `${name}-token`,
   })),
 }));
+jest.mock('@gorhom/bottom-sheet', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    BottomSheetScrollView: View,
+  };
+});
 jest.mock('../src/features/auth/SecureStorage', () => ({
+  knownStoredAccount: () => false,
+  hasStoredAccount: async () => false,
   saveTokens: jest.fn(),
-  clearTokens: jest.fn(),
   saveAccountKind: (kind: string) => mockSaveAccountKind(kind),
 }));
 jest.mock('../src/api/client', () => ({

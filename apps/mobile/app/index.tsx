@@ -1,13 +1,15 @@
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
 import type { WorldList } from '@castleroyale/contracts';
 
 import { authenticatedRequest } from '@/api/client';
-import { getAccountKind, getTokens } from '@/features/auth/SecureStorage';
+import { getTokens, SessionLockedError, unlockTokens } from '@/features/auth/SecureStorage';
 import { useTranslation } from '@/i18n/useTranslation';
 import { Button } from '@/shared/components/Button';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
+import { useTheme } from '@/theme';
 
 /** A quick start goes straight to its screen, without flashing a message on the way. */
 const QUIET_START_MS = 500;
@@ -21,8 +23,8 @@ type Opening =
   | { status: 'unreadable' }
   | { status: 'failed'; error: unknown };
 
-async function hasTokens(): Promise<boolean> {
-  const { access, refresh } = await getTokens();
+async function hasTokens(read: typeof getTokens): Promise<boolean> {
+  const { access, refresh } = await read();
   return Boolean(access || refresh);
 }
 
@@ -33,15 +35,9 @@ async function hasTokens(): Promise<boolean> {
  */
 async function resolveOpening(): Promise<Opening> {
   try {
-    if (!(await hasTokens())) {
-      // A refused unlock also reads as no tokens, but the account kind is still there:
-      // it needs no unlock, and leaves the device together with the tokens.
-      return (await getAccountKind()) === null
-        ? { status: 'ready', href: '/auth/login' }
-        : { status: 'locked' };
-    }
-  } catch {
-    return { status: 'unreadable' };
+    if (!(await hasTokens(unlockTokens))) return { status: 'ready', href: '/auth/login' };
+  } catch (error) {
+    return { status: error instanceof SessionLockedError ? 'locked' : 'unreadable' };
   }
 
   try {
@@ -49,12 +45,13 @@ async function resolveOpening(): Promise<Opening> {
     const hasCity = worlds.some((world) => world.has_player);
     return { status: 'ready', href: hasCity ? '/(tabs)/city' : '/onboarding' };
   } catch (error) {
-    const isSessionOver = !(await hasTokens().catch(() => true));
+    const isSessionOver = !(await hasTokens(getTokens).catch(() => true));
     return isSessionOver ? { status: 'ready', href: '/auth/login' } : { status: 'failed', error };
   }
 }
 
 export default function Index() {
+  const theme = useTheme();
   const { t } = useTranslation();
   const [opening, setOpening] = useState<Opening>({ status: 'quiet' });
 
@@ -83,18 +80,20 @@ export default function Index() {
     case 'ready':
       return <Redirect href={opening.href} />;
     case 'locked':
-      // No retry: the refusal is remembered until the app is closed.
       return (
         <SceneMessage
           tone="problem"
           title={t('auth.biometric_required')}
           detail={t('auth.session_locked')}
           action={
-            <Button
-              variant="secondary"
-              title={t('auth.back_to_sign_in')}
-              onPress={() => router.replace('/auth/login')}
-            />
+            <View style={{ gap: theme.spacing.md }}>
+              <Button title={t('auth.unlock')} onPress={retry} />
+              <Button
+                variant="secondary"
+                title={t('auth.back_to_sign_in')}
+                onPress={() => router.replace('/auth/login')}
+              />
+            </View>
           }
         />
       );
@@ -103,7 +102,7 @@ export default function Index() {
         <SceneMessage
           tone="problem"
           title={t('auth.session_unreadable')}
-          action={<Button variant="secondary" title={t('common.retry')} onPress={retry} />}
+          action={<Button title={t('common.retry')} onPress={retry} />}
         />
       );
     case 'failed':

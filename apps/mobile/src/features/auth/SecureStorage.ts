@@ -14,7 +14,17 @@ export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 type Tokens = { access: string | null; refresh: string | null };
 
+/** An account is stored, but the player did not pass the device's unlock. Not the same as no tokens. */
+export class SessionLockedError extends Error {
+  constructor() {
+    super('The stored session is locked');
+    this.name = 'SessionLockedError';
+  }
+}
+
 let memoryCache: Tokens | undefined;
+let unlocking: Promise<Tokens> | null = null;
+let wasUnlockRefused = false;
 let accountKindCache: AccountKind | null | undefined;
 
 async function isSecureStoreAvailable(): Promise<boolean> {
@@ -50,9 +60,7 @@ export async function saveTokens(access: string, refresh: string): Promise<void>
   memoryCache = { access, refresh };
 }
 
-export async function getTokens(): Promise<Tokens> {
-  if (memoryCache !== undefined) return memoryCache;
-
+async function readTokens(): Promise<Tokens> {
   if (!(await isSecureStoreAvailable())) {
     memoryCache = { access: null, refresh: null };
     return memoryCache;
@@ -65,15 +73,64 @@ export async function getTokens(): Promise<Tokens> {
   }
 
   const isAuthenticated = await authenticate();
-  if (!isAuthenticated) {
-    memoryCache = { access: null, refresh: null };
-    return memoryCache;
-  }
+  wasUnlockRefused = !isAuthenticated;
+  if (!isAuthenticated) throw new SessionLockedError();
 
   const access = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
   const refresh = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
   memoryCache = { access, refresh };
   return memoryCache;
+}
+
+/**
+ * Reads the stored tokens, asking for the device's unlock even after a refusal.
+ * For when the player opens the app or asks to try again; requests use `getTokens`.
+ */
+export async function unlockTokens(): Promise<Tokens> {
+  if (memoryCache !== undefined) return memoryCache;
+
+  unlocking ??= readTokens().finally(() => {
+    unlocking = null;
+  });
+  return unlocking;
+}
+
+/**
+ * Throws `SessionLockedError` when the unlock is refused. After that it throws
+ * without asking, or every request on screen would bring the prompt back.
+ */
+export async function getTokens(): Promise<Tokens> {
+  if (memoryCache === undefined && unlocking === null && wasUnlockRefused) {
+    throw new SessionLockedError();
+  }
+  return unlockTokens();
+}
+
+/**
+ * What is already known, without reading the device, about an account stored on
+ * it. `undefined` before the first read: ask `hasStoredAccount`.
+ */
+export function knownStoredAccount(): boolean | undefined {
+  // First: tokens the device could no longer read count as none, marker or not.
+  if (memoryCache !== undefined) return Boolean(memoryCache.access || memoryCache.refresh);
+  return wasUnlockRefused || undefined;
+}
+
+/**
+ * Whether signing in would replace an account, without asking for the unlock.
+ * A failed read counts as one: the player may have a city to lose.
+ */
+export async function hasStoredAccount(): Promise<boolean> {
+  const known = knownStoredAccount();
+  if (known !== undefined) return known;
+
+  try {
+    // Not `isSecureStoreAvailable`, which reads a failure as "not available".
+    if (!(await SecureStore.isAvailableAsync())) return false;
+    return (await SecureStore.getItemAsync(TOKEN_PRESENCE_KEY)) === TOKEN_PRESENCE_VALUE;
+  } catch {
+    return true;
+  }
 }
 
 export async function clearTokens(): Promise<void> {

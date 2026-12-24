@@ -1,5 +1,7 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { palette } from '@castleroyale/tooling/design-tokens';
 
 // The real client and the real storage run here: the entry depends on when they drop the tokens.
 const mockStore = new Map<string, string>();
@@ -31,6 +33,7 @@ jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
 
 const WORKING = 'Abrindo os portões...';
 const RETRY = 'Tentar novamente';
+const UNLOCK = 'Desbloquear';
 const TO_LOGIN = '-> /auth/login';
 const TO_CITY = '-> /(tabs)/city';
 
@@ -184,18 +187,61 @@ describe('the stored account', () => {
     expect(screen.getByText(TO_CITY)).toBeTruthy();
   });
 
-  it('is not mistaken for a missing one when the unlock is refused', async () => {
-    storeSession();
+  it.each(['guest', null])('is not mistaken for a missing one when the unlock is refused (kind %s)', async (kind) => {
+    storeSession(kind);
     mockUnlock.mockResolvedValue({ success: false });
     openApp();
     await settle();
 
     expect(screen.getByText('Confirme sua identidade para acessar a sessão.')).toBeTruthy();
+    expect(screen.getByText(/substitui a que está guardada neste aparelho/)).toBeTruthy();
     expect(screen.queryByText(TO_LOGIN)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(mockStore.get('secure_refresh_token')).toBe('refresh');
 
     fireEvent.press(screen.getByText('Voltar para o login'));
     expect(mockReplace).toHaveBeenCalledWith('/auth/login');
+    expect(mockStore.get('secure_refresh_token')).toBe('refresh');
+  });
+
+  it('asks for the unlock again as many times as the player wants, and opens', async () => {
+    storeSession();
+    mockUnlock.mockResolvedValue({ success: false });
+    fetchMock.mockResolvedValue(worlds(true));
+    openApp();
+    await settle();
+
+    fireEvent.press(screen.getByText(UNLOCK));
+    await settle();
+    expect(mockUnlock).toHaveBeenCalledTimes(2);
+
+    let answerUnlock!: (value: unknown) => void;
+    mockUnlock.mockReturnValueOnce(new Promise((resolve) => (answerUnlock = resolve)));
+    fireEvent.press(screen.getByText(UNLOCK));
+    expect(screen.getByText(WORKING)).toBeTruthy();
+    expect(screen.queryByText(UNLOCK)).toBeNull();
+
+    await settle();
+    answerUnlock({ success: true });
+    await settle();
+    expect(screen.getByText(TO_CITY)).toBeTruthy();
+  });
+
+  it.each(['locked', 'unreadable'])('has the way back to it as the filled button when %s', async (state) => {
+    storeSession();
+    if (state === 'locked') mockUnlock.mockResolvedValue({ success: false });
+    else mockReadItem.mockRejectedValueOnce(new Error('keystore'));
+    openApp();
+    await settle();
+
+    const fill = (name: string) => {
+      const box = screen.getByRole('button', { name }).children[0] as unknown as {
+        props: { style: object };
+      };
+      return (StyleSheet.flatten(box.props.style) as { backgroundColor: string }).backgroundColor;
+    };
+    const bronze = [palette.light, palette.dark].map((theme) => theme.accent.bronze);
+    expect(bronze).toContain(fill(state === 'locked' ? UNLOCK : RETRY));
+    if (state === 'locked') expect(bronze).not.toContain(fill('Voltar para o login'));
   });
 });

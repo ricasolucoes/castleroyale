@@ -1,13 +1,17 @@
 import React from 'react';
 import { AccessibilityInfo, ImageBackground, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { router } from 'expo-router';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { palette } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, NetworkError } from '../src/api/client';
 import { LoginScreen } from '../src/features/auth/components/LoginScreen';
 
 const mockApiRequest = jest.fn();
+const mockSaveTokens = jest.fn();
+const mockClearTokens = jest.fn();
+const mockKnownAccount = jest.fn<boolean | undefined, []>(() => false);
+const mockHasAccount = jest.fn(async () => false);
 
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
 jest.mock('expo-router', () => ({ router: { replace: jest.fn(), push: jest.fn() } }));
@@ -23,9 +27,20 @@ jest.mock('@expo/vector-icons', () => {
     ),
   };
 });
+jest.mock('@gorhom/bottom-sheet', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    BottomSheetScrollView: View,
+  };
+});
 jest.mock('../src/features/auth/SecureStorage', () => ({
-  saveTokens: jest.fn(),
-  clearTokens: jest.fn(),
+  knownStoredAccount: () => mockKnownAccount(),
+  hasStoredAccount: () => mockHasAccount(),
+  saveTokens: (...tokens: string[]) => mockSaveTokens(...tokens),
+  clearTokens: () => mockClearTokens(),
   saveAccountKind: jest.fn(),
 }));
 jest.mock('../src/api/client', () => ({
@@ -81,7 +96,7 @@ describe('signing in with email', () => {
         error: { code: 'INVALID_CREDENTIALS', message: 'x', retryable: false },
       }),
     );
-    expect(await screen.findByText('Credenciais inválidas.')).toBeTruthy();
+    expect(await screen.findByText('E-mail ou senha incorretos. Confira e tente de novo.')).toBeTruthy();
     expect(signIn()).toBeEnabled();
   });
 
@@ -223,4 +238,197 @@ describe('the login screen', () => {
     expect(announce).toHaveBeenCalledWith(SERVER_ERROR);
     expect(screen.getByRole('button', { name: other })).toBeEnabled();
   });
+});
+
+describe('the account on the device', () => {
+  beforeEach(() => {
+    mockApiRequest.mockReset();
+    mockSaveTokens.mockReset();
+    mockClearTokens.mockReset();
+    jest.mocked(router.replace).mockReset();
+    render(<LoginScreen />);
+  });
+
+  it.each([
+    [
+      'the server refuses the password',
+      new ApiError(401, { error: { code: 'INVALID_CREDENTIALS', message: 'x', retryable: false } }),
+    ],
+    ['there is no answer', new NetworkError('x')],
+  ])('is left alone when %s', async (_case, error) => {
+    mockApiRequest.mockRejectedValue(error);
+    type('E-mail', 'gov@exemplo.com');
+    type('Senha', 'senha-ficticia');
+    fireEvent.press(signIn());
+
+    await screen.findByRole('alert');
+    expect(mockSaveTokens).not.toHaveBeenCalled();
+    expect(mockClearTokens).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('stays when what follows the sign-in fails, and the opening takes over', async () => {
+    mockApiRequest.mockImplementation(async (path: string) => {
+      if (path === '/game/worlds') throw new NetworkError('x');
+      return { access_token: 'a', refresh_token: 'r' };
+    });
+    fireEvent.press(screen.getByRole('button', { name: GUEST }));
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+    expect(mockSaveTokens).toHaveBeenCalledWith('a', 'r');
+    expect(mockClearTokens).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    // A second press before the screen leaves must not create a second guest.
+    fireEvent.press(screen.getByRole('button', { name: 'Criando sua conta de convidado...' }));
+    expect(mockApiRequest.mock.calls.filter(([path]) => path === '/auth/guest')).toHaveLength(1);
+  });
+});
+
+describe('two presses before the screen renders again', () => {
+  const sent = (path: string) => mockApiRequest.mock.calls.filter(([called]) => called === path);
+  // In one `act`, nothing renders between them.
+  const pressTwice = (first: string, second = first) => {
+    const presses = [first, second].map(
+      (name) => screen.getByRole('button', { name }).props['onClick'] as (event: object) => void,
+    );
+    return act(async () => presses.forEach((press) => press({ stopPropagation: () => undefined })));
+  };
+
+  beforeEach(() => {
+    mockApiRequest.mockReset().mockRejectedValue(serverError());
+    mockKnownAccount.mockReturnValue(false);
+    render(<LoginScreen />);
+    type('E-mail', 'gov@exemplo.com');
+    type('Senha', 'senha-ficticia');
+  });
+  afterEach(() => mockKnownAccount.mockReturnValue(false));
+
+  it.each([
+    ['guest', GUEST, '/auth/guest'],
+    ['email', 'Entrar com e-mail', '/auth/login'],
+  ])('send one %s request, and a failure allows another', async (_method, name, path) => {
+    await pressTwice(name);
+    expect(sent(path)).toHaveLength(1);
+
+    await screen.findByText(SERVER_ERROR);
+    await pressTwice(name);
+    expect(sent(path)).toHaveLength(2);
+  });
+
+  it('send only the first of two methods', async () => {
+    await pressTwice(GUEST, 'Entrar com e-mail');
+    expect(mockApiRequest.mock.calls.map(([path]) => path)).toEqual(['/auth/guest']);
+  });
+
+  it('send only the first while the device is still being read', async () => {
+    mockKnownAccount.mockReturnValue(undefined);
+    await pressTwice(GUEST, 'Entrar com e-mail');
+    expect(mockApiRequest.mock.calls.map(([path]) => path)).toEqual(['/auth/guest']);
+  });
+
+  it('create one guest from the confirmation', async () => {
+    mockKnownAccount.mockReturnValue(true);
+    fireEvent.press(screen.getByRole('button', { name: GUEST }));
+    await screen.findByTestId('new-guest-confirm');
+    await pressTwice('Criar mesmo assim');
+    expect(sent('/auth/guest')).toHaveLength(1);
+  });
+});
+
+describe('with an account stored on the device', () => {
+  const RETURN = 'Voltar para a conta guardada';
+  const WARNING = /substitui a que está guardada neste aparelho/;
+  const guests = () => mockApiRequest.mock.calls.filter(([path]) => path === '/auth/guest');
+  const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+  const fill = (name: string) => {
+    const box = screen.getByRole('button', { name }).children[0] as unknown as {
+      props: { style: object };
+    };
+    return (StyleSheet.flatten(box.props.style) as { backgroundColor: string }).backgroundColor;
+  };
+
+  beforeEach(() => {
+    mockApiRequest.mockReset().mockImplementation(async (path: string) =>
+      path === '/game/worlds' ? { worlds: [] } : { access_token: 'a', refresh_token: 'r' },
+    );
+    mockSaveTokens.mockReset();
+    jest.mocked(router.replace).mockReset();
+    mockKnownAccount.mockReturnValue(true);
+    mockHasAccount.mockResolvedValue(true);
+  });
+  afterEach(() => {
+    mockKnownAccount.mockReturnValue(false);
+    mockHasAccount.mockResolvedValue(false);
+  });
+
+  it('has going back to it as the only filled button, from the first frame', async () => {
+    render(<LoginScreen />);
+    const bronze = [palette.light, palette.dark].map((theme) => theme.accent.bronze);
+    expect(bronze).toContain(fill(RETURN));
+    expect(bronze).not.toContain(fill(GUEST));
+    expect(bronze).not.toContain(fill('Entrar com e-mail'));
+
+    press(RETURN);
+    expect(router.replace).toHaveBeenCalledWith('/');
+    await waitFor(() => expect(mockApiRequest).not.toHaveBeenCalled());
+  });
+
+  it('creates another guest only after saying what it costs', async () => {
+    render(<LoginScreen />);
+    press(GUEST);
+    expect(await screen.findByText(/perde a cidade dela para sempre/)).toBeTruthy();
+    press('Cancelar');
+    expect(screen.queryByTestId('new-guest-confirm')).toBeNull();
+    expect(mockApiRequest).not.toHaveBeenCalled();
+
+    press(GUEST);
+    press('Criar mesmo assim');
+    expect(screen.queryByTestId('new-guest-confirm')).toBeNull();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/onboarding'));
+    expect(guests()).toHaveLength(1);
+    expect(mockSaveTokens).toHaveBeenCalledWith('a', 'r');
+  });
+
+  it('says beside the form that an email replaces it, and signs in directly', async () => {
+    render(<LoginScreen />);
+    expect(screen.getByText(WARNING)).toBeTruthy();
+    type('E-mail', 'gov@exemplo.com');
+    type('Senha', 'senha-ficticia');
+    fireEvent.press(signIn());
+    await waitFor(() => expect(mockSaveTokens).toHaveBeenCalledWith('a', 'r'));
+    expect(screen.queryByTestId('new-guest-confirm')).toBeNull();
+  });
+
+  it('never creates a guest over an account the screen has not read yet', async () => {
+    mockKnownAccount.mockReturnValue(undefined);
+    let answer!: (isStored: boolean) => void;
+    mockHasAccount.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<LoginScreen />);
+    expect(screen.queryByText(RETURN)).toBeNull();
+
+    press(GUEST);
+    answer(true);
+    expect(await screen.findByTestId('new-guest-confirm')).toBeTruthy();
+    expect(mockApiRequest).not.toHaveBeenCalled();
+    expect(screen.getAllByText(RETURN).length).toBeGreaterThan(0);
+  });
+
+  it('asks even when the account came after the screen', async () => {
+    mockKnownAccount.mockReturnValue(false);
+    mockHasAccount.mockResolvedValue(false);
+    render(<LoginScreen />);
+    await waitFor(() => expect(screen.queryByText(RETURN)).toBeNull());
+    mockKnownAccount.mockReturnValue(true);
+    press(GUEST);
+    expect(await screen.findByTestId('new-guest-confirm')).toBeTruthy();
+    expect(guests()).toHaveLength(0);
+  });
+});
+
+it('shows nothing about a stored account when there is none', async () => {
+  render(<LoginScreen />);
+  await waitFor(() => expect(mockHasAccount).toHaveBeenCalled());
+  expect(screen.queryByText('Voltar para a conta guardada')).toBeNull();
+  expect(screen.queryByText(/guardada neste aparelho/)).toBeNull();
 });

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import {
   AccessibilityInfo,
@@ -19,13 +19,15 @@ import type { AuthTokens, WorldList } from '@castleroyale/contracts';
 
 import { apiRequest } from '@/api/client';
 import {
-  clearTokens,
+  hasStoredAccount,
+  knownStoredAccount,
   saveAccountKind,
   saveTokens,
   type AccountKind,
 } from '@/features/auth/SecureStorage';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
+import { ConfirmSheet } from '@/shared/components/ConfirmSheet';
 import { PasswordField } from '@/shared/components/PasswordField';
 import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
@@ -85,6 +87,9 @@ function FailedRequest({ failure }: { failure: Failure }) {
  * A first launch goes in as a guest, so that is the primary action; the email
  * form below it is for who already has an account.
  *
+ * With an account stored on the device, the primary action is to go back to it:
+ * signing in replaces its tokens, and a guest who loses them loses the city.
+ *
  * The card sits at the bottom and an error enters above its button: the card
  * grows upwards and the button that failed stays where it was.
  */
@@ -95,9 +100,19 @@ export function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState<SignInMethod | null>(null);
+  // Held as long as `pending` is. Two presses can come before the render that
+  // disables the buttons, and each would create a guest.
+  const isBusy = useRef(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [requestError, setRequestError] = useState<RequestError | null>(null);
   const passwordInput = useRef<TextInput>(null);
+  const guestButton = useRef<View>(null);
+  // Both ways here from the opening are already known, so neither flashes the other.
+  const [hasAccount, setHasAccount] = useState(() => knownStoredAccount() ?? false);
+  // Numbered, as in the profile: a sheet dragged closed reports it late, when the
+  // player may have opened the next one.
+  const confirmationCount = useRef(0);
+  const [confirmation, setConfirmation] = useState<number | null>(null);
   const isPending = pending !== null;
   const styles = StyleSheet.create({
     screen: {
@@ -149,13 +164,31 @@ export function LoginScreen() {
     },
   });
 
-  async function finishLogin(tokens: AuthTokens, kind: AccountKind) {
-    await saveTokens(tokens.access_token, tokens.refresh_token);
-    await saveAccountKind(kind);
-    const worlds = await apiRequest<WorldList>('/game/worlds', {}, { authenticated: true });
-    router.replace(
-      worlds.worlds.some((world) => world.has_player) ? '/(tabs)/city' : '/onboarding',
-    );
+  useEffect(() => {
+    let isCurrent = true;
+    void hasStoredAccount().then((isStored) => {
+      if (isCurrent) setHasAccount(isStored);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  const cancelNewGuest = useCallback(() => {
+    if (confirmation !== confirmationCount.current) return;
+    setConfirmation(null);
+    if (Platform.OS === 'web') guestButton.current?.focus();
+  }, [confirmation]);
+
+  /** The account is on the device by now: a failure here is for the opening to report and retry. */
+  async function enterGame(kind: AccountKind) {
+    try {
+      await saveAccountKind(kind);
+      const { worlds } = await apiRequest<WorldList>('/game/worlds', {}, { authenticated: true });
+      router.replace(worlds.some((world) => world.has_player) ? '/(tabs)/city' : '/onboarding');
+    } catch {
+      router.replace('/');
+    }
   }
 
   async function signIn(
@@ -163,7 +196,8 @@ export function LoginScreen() {
     kind: AccountKind,
     requestTokens: () => Promise<AuthTokens>,
   ) {
-    if (isPending) return;
+    if (isBusy.current) return;
+    isBusy.current = true;
 
     // Without the keyboard the button and its answer are both on screen.
     Keyboard.dismiss();
@@ -171,19 +205,43 @@ export function LoginScreen() {
     setFieldErrors({});
     setRequestError(null);
     try {
-      await finishLogin(await requestTokens(), kind);
+      const tokens = await requestTokens();
+      await saveTokens(tokens.access_token, tokens.refresh_token);
     } catch (error) {
-      await clearTokens();
+      // The stored tokens stay: they may be a guest's only proof of the account.
       const failure = describeFailure(error);
       setRequestError({ method, failure });
       // iOS has no live regions.
       if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(t(failure.message));
-    } finally {
+      isBusy.current = false;
       setPending(null);
+      return;
     }
+    // Still pending until this screen leaves, so no second guest can be created.
+    await enterGame(kind);
   }
 
-  function playAsGuest() {
+  /** Reads again on each press: this screen may be older than the account. */
+  async function playAsGuest() {
+    if (isBusy.current) return;
+    isBusy.current = true;
+
+    setPending('guest');
+    const isStored = knownStoredAccount() ?? (await hasStoredAccount());
+    // `createGuest` takes it again before anything else can run.
+    isBusy.current = false;
+    if (isStored) {
+      Keyboard.dismiss();
+      setPending(null);
+      setHasAccount(true);
+      setConfirmation(++confirmationCount.current);
+      return;
+    }
+    await createGuest();
+  }
+
+  function createGuest() {
+    setConfirmation(null);
     return signIn('guest', 'guest', () =>
       apiRequest<AuthTokens>('/auth/guest', { method: 'POST' }),
     );
@@ -216,6 +274,10 @@ export function LoginScreen() {
         }),
       }),
     );
+  }
+
+  function returnToAccount() {
+    router.replace('/');
   }
 
   const failureOf = (method: SignInMethod) =>
@@ -262,8 +324,17 @@ export function LoginScreen() {
           </Pressable>
         </View>
         <Card style={styles.card}>
+          {hasAccount && (
+            <Button
+              title={t('auth.return_to_account')}
+              onPress={returnToAccount}
+              disabled={isPending}
+            />
+          )}
           {failureOf('guest')}
           <Button
+            ref={guestButton}
+            variant={hasAccount ? 'secondary' : 'primary'}
             title={pending === 'guest' ? t('auth.loading') : t('auth.play_guest')}
             accessibilityState={{ busy: pending === 'guest' }}
             onPress={() => void playAsGuest()}
@@ -273,6 +344,7 @@ export function LoginScreen() {
             <Text variant="label" color={theme.color.text.secondary}>
               {t('auth.have_account')}
             </Text>
+            {hasAccount && <Text>{t('auth.session_locked')}</Text>}
             <TextField
               label={t('auth.email_label')}
               error={fieldErrors.email && t(fieldErrors.email)}
@@ -334,6 +406,24 @@ export function LoginScreen() {
           </View>
         </Card>
       </ScrollView>
+      {confirmation !== null && (
+        <ConfirmSheet
+          key={confirmation}
+          testID="new-guest-confirm"
+          title={t('auth.replace_title')}
+          message={t('auth.replace_copy')}
+          bottomInset={insets.bottom}
+          onCancel={cancelNewGuest}
+        >
+          <Button title={t('auth.return_to_account')} onPress={returnToAccount} />
+          <Button
+            title={t('auth.replace_anyway')}
+            variant="danger"
+            onPress={() => void createGuest()}
+          />
+          <Button title={t('common.cancel')} variant="secondary" onPress={cancelNewGuest} />
+        </ConfirmSheet>
+      )}
     </KeyboardAvoidingView>
   );
 }
