@@ -1,19 +1,23 @@
 import type { RefObject } from 'react';
-import { ScrollView, View, type LayoutChangeEvent } from 'react-native';
+import { View, type LayoutChangeEvent } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 
 import { Text } from '@/shared/components/Text';
-import { technologyIcon } from '@/shared/components/technologyIcons';
-import { useTheme } from '@/theme';
+import { technologyCategoryIcon } from '@/shared/components/technologyIcons';
+import { useTheme, type AppTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
 import { TechnologyNodeCard } from './TechnologyNodeCard';
 
 export type TechnologyCategorySectionProps = {
   category: string;
-  /** Measured by the screen. Zero until the first layout pass. */
+  /** Its share of the measured tree. */
   width: number;
+  /** The narrowest a card may be: see `minTechnologyCardWidth`. */
+  minCardWidth: number;
+  /** One size up, on a tablet. */
+  isLarge: boolean;
   /** Already filtered to this category by the caller. */
   technologies: Technology[];
   technologyByCode: Map<string, Technology>;
@@ -28,40 +32,40 @@ export type TechnologyCategorySectionProps = {
   onLayout: (event: LayoutChangeEvent) => void;
 };
 
-/** The narrowest card that still holds the longest single word of any catalogue name. */
-export function minTechnologyCardWidth(spacingUnit: number): number {
-  return spacingUnit * 3;
-}
+const CARDS_PER_ROW = 2;
 
 /**
- * Cards share the lane's whole width. When they do not all fit at `minWidth`,
- * the last visible one is cut in half so the lane reads as scrollable.
+ * The narrowest card that still holds the longest single word of any catalogue
+ * name ("Weaponsmithing", "fortificaciones") between its padding and border.
+ * Only the word grows with the system's font size.
  */
-export function technologyCardWidth(
-  laneWidth: number,
-  count: number,
-  minWidth: number,
-  gap: number,
-): number | undefined {
-  if (laneWidth <= 0 || count <= 0) return undefined;
+export function minTechnologyCardWidth(
+  spacing: AppTheme['spacing'],
+  fontScale: number,
+  isLarge = false,
+): number {
+  const longestWord = isLarge ? spacing['3xl'] * 3 : spacing['3xl'] * 2 + spacing.lg;
+  const padding = isLarge ? spacing.md : spacing.sm;
+  return Math.ceil(longestWord * fontScale) + (padding + 1) * 2;
+}
 
-  const evenWidth = (laneWidth - gap * (count - 1)) / count;
-  if (count === 1 || evenWidth >= minWidth) return Math.floor(evenWidth);
-
-  const whole = Math.max(1, Math.floor((laneWidth - minWidth / 2) / (minWidth + gap)));
-  return Math.floor((laneWidth - gap * whole) / (whole + 0.5));
+/** Two equal cards to a row, or one when two would break a word. */
+export function technologyCardWidth(rowWidth: number, minWidth: number, gap: number): number {
+  const shared = Math.floor((rowWidth - gap * (CARDS_PER_ROW - 1)) / CARDS_PER_ROW);
+  return shared >= minWidth ? shared : rowWidth;
 }
 
 /**
- * One category: a heading, then one horizontal lane per non-empty `tier`
- * present in this category, ascending, skipping any tier with no nodes here
- * (10-UI-SPEC.md's Military example — tier 1 skipped silently). `tier` is the
- * server's own topological-depth field; this never re-derives graph structure.
+ * One category: a heading, then its cards in ascending `tier`, two to a row. A
+ * card alone in the last row keeps its half. `tier` is the server's own
+ * topological-depth field; this never re-derives graph structure.
  * A category with zero technologies in the current dataset renders nothing.
  */
 export function TechnologyCategorySection({
   category,
   width,
+  minCardWidth,
+  isLarge,
   technologies,
   technologyByCode,
   activeResearch,
@@ -76,54 +80,47 @@ export function TechnologyCategorySection({
 
   if (technologies.length === 0) return null;
 
-  const tiers = Array.from(new Set(technologies.map((tech) => tech.tier))).sort((a, b) => a - b);
+  const byTier = [...technologies].sort((a, b) => a.tier - b.tier);
+  const cardWidth = technologyCardWidth(width, minCardWidth, theme.spacing.sm);
 
   return (
     <View
       onLayout={onLayout}
-      style={{ width: width > 0 ? width : '100%', gap: theme.spacing.sm }}
+      style={{ width, gap: isLarge ? theme.spacing.md : theme.spacing.sm }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: isLarge ? theme.spacing.sm : theme.spacing.xs }}>
         <MaterialCommunityIcons
-          name={technologyIcon(category)}
-          size={theme.spacing.xl}
+          name={technologyCategoryIcon(category)}
+          size={isLarge ? theme.spacing['2xl'] : theme.spacing.xl}
           color={theme.color.text.secondary}
         />
-        <Text variant="heading">{t(`technology.category_${category}`)}</Text>
+        <Text variant={isLarge ? 'title' : 'heading'}>{t(`technology.category_${category}`)}</Text>
       </View>
 
-      {tiers.map((tier) => {
-        const lane = technologies.filter((tech) => tech.tier === tier);
-        const cardWidth = technologyCardWidth(
-          width,
-          lane.length,
-          minTechnologyCardWidth(theme.spacing['3xl']),
-          theme.spacing.sm,
-        );
-
-        return (
-          <ScrollView
-            key={tier}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: theme.spacing.sm }}
-          >
-            {lane.map((tech) => (
-              <TechnologyNodeCard
-                key={tech.code}
-                ref={tech.code === selectedCode ? selectedCardRef : undefined}
-                technology={tech}
-                width={cardWidth}
-                technologyByCode={technologyByCode}
-                activeResearch={activeResearch}
-                isSelected={tech.code === selectedCode}
-                clockSkewMs={clockSkewMs}
-                onPress={onSelectTechnology}
-              />
-            ))}
-          </ScrollView>
-        );
-      })}
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          // Cards side by side end together.
+          alignItems: 'stretch',
+          gap: theme.spacing.sm,
+        }}
+      >
+        {byTier.map((tech) => (
+          <TechnologyNodeCard
+            key={tech.code}
+            ref={tech.code === selectedCode ? selectedCardRef : undefined}
+            technology={tech}
+            width={cardWidth}
+            isLarge={isLarge}
+            technologyByCode={technologyByCode}
+            activeResearch={activeResearch}
+            isSelected={tech.code === selectedCode}
+            clockSkewMs={clockSkewMs}
+            onPress={onSelectTechnology}
+          />
+        ))}
+      </View>
     </View>
   );
 }

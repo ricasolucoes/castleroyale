@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Text } from '@/shared/components/Text';
-import { technologyIcon } from '@/shared/components/technologyIcons';
+import { technologyCategoryIcon } from '@/shared/components/technologyIcons';
 import { scrollTo } from '@/shared/utils/scrollTo';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -174,7 +174,7 @@ export function CategoryJumpStrip({ current, cardsShown, onSelect }: CategoryJum
             >
               <MaterialCommunityIcons
                 aria-hidden
-                name={technologyIcon(category)}
+                name={technologyCategoryIcon(category)}
                 size={theme.spacing.lg}
                 color={isCurrent ? theme.color.accent.bronze : theme.color.text.secondary}
               />

@@ -194,6 +194,14 @@ Nothing else competes for that role. The screen header is deliberately `heading`
 rather than `display` (see Typography) partly so it does not — a 32px title would
 pull the eye to a word the player already knows, having just tapped to get here.
 
+> **Changed 2026-12-24: no more tier lanes.** Points 3 and 4 and the drawing below
+> are the original design. Each category is now one grid, two equal cards to a row,
+> in ascending `tier`, with no horizontal scroll. Cards in a row share the taller
+> one's height, and a card alone in the last row keeps its half. It falls to one
+> card a row when two would break the longest word (very narrow phone, enlarged
+> font). A tablet keeps two columns of categories, each with this same grid.
+> What a card needs is written on it ("Requires X level N"), not told by its lane.
+
 **Chosen: category sections stacked vertically, each containing horizontally-
 scrolling tier lanes — the "Netflix-row" pattern, not a graph.**
 
@@ -622,6 +630,10 @@ Above the CTA area:
 ## Assets (icons only — no generated art, per hard constraint)
 
 ### Category icon map (new file: `apps/mobile/src/shared/components/technologyIcons.ts`)
+
+> **Changed 2026-12-24:** the category glyphs below stay on the section headings and
+> the jump strip. Each card shows its technology's own glyph (`TECHNOLOGY_ICONS`, same
+> file), and the category's only for a code the app does not know yet.
 
 Every glyph below was verified present in the installed `MaterialCommunityIcons.json`
 glyph map before being written here (verification run, 2026-09-07). Chosen to be

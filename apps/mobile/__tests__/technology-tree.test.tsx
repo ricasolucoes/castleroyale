@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Dimensions, ScrollView, StyleSheet, View } from 'react-native';
+import { spacing } from '@castleroyale/tooling/design-tokens';
 import { act, configure, fireEvent, render, within } from '@testing-library/react-native';
 import type {
   ActiveResearch,
@@ -16,7 +17,10 @@ import {
   stripOffset,
 } from '../src/features/technology/components/CategoryJumpStrip';
 import { offsetToReveal } from '../src/features/technology/useCardAboveSheet';
-import { technologyCardWidth } from '../src/features/technology/components/TechnologyCategorySection';
+import {
+  minTechnologyCardWidth,
+  technologyCardWidth,
+} from '../src/features/technology/components/TechnologyCategorySection';
 import { useTechnologySelectionStore } from '../src/features/technology/state/technologySelectionStore';
 
 // Same mock artifact as city-scene.test.tsx and building-upgrade.test.tsx: the
@@ -165,6 +169,12 @@ function buildTreeData(): TechnologyTreeData {
   } as unknown as TechnologyTreeData;
 }
 
+const setFontScale = (fontScale: number) =>
+  Dimensions.set({ window: { ...Dimensions.get('window'), fontScale } });
+
+// Jest's React Native declares a window with the font at twice its size.
+beforeEach(() => setFontScale(1));
+
 describe('TechnologyTreeScreen', () => {
   beforeEach(() => {
     useTechnologySelectionStore.setState({ selectedTechnology: null });
@@ -240,10 +250,10 @@ describe('TechnologyTreeScreen', () => {
   });
 
   it.each([
-    { screen: 360, card: 328 },
-    { screen: 412, card: 380 },
-    { screen: 820, card: 386 },
-  ])('fills the measured width with whole names at $screen pt', ({ screen, card }) => {
+    { screen: 360, card: 160 },
+    { screen: 412, card: 186 },
+    { screen: 820, card: 189 },
+  ])('gives a lone card half a row, with its whole name, at $screen pt', ({ screen, card }) => {
     const { getByTestId, getByText } = render(<TechnologyTreeScreen />);
     fireEvent(getByTestId('technology-tree'), 'layout', {
       nativeEvent: { layout: { width: screen - 32, height: 600, x: 0, y: 0 } },
@@ -260,16 +270,105 @@ describe('TechnologyTreeScreen', () => {
     expect(style.height).toBeUndefined();
   });
 
-  it('shares a lane between its cards and leaves half a card showing when it scrolls', () => {
-    expect(technologyCardWidth(328, 2, 144, 8)).toBe(160);
+  it('lays every category out two to a row, in tier order, without a lane that scrolls', () => {
+    const tiers = [2, 0, 1];
+    mockTechnologyQueryState.data = {
+      ...buildTreeData(),
+      research: null,
+      technologies: ['economy', 'siege'].flatMap((category) =>
+        tiers.map((tier) =>
+          buildTechnology({ code: `${category}_${tier}`, category, tier } as Partial<Technology>),
+        ),
+      ),
+    };
+    const view = render(<TechnologyTreeScreen />);
+    fireEvent(view.getByTestId('technology-tree'), 'layout', {
+      nativeEvent: { layout: { width: 328, height: 600, x: 0, y: 0 } },
+    });
+    const tree = within(view.getByTestId('technology-tree'));
 
-    for (const lane of [328, 380, 386]) {
-      const width = technologyCardWidth(lane, 5, 144, 8)!;
-      expect(width).toBeGreaterThanOrEqual(144);
-      const visible = (lane + 8) / (width + 8);
-      expect(visible % 1).toBeGreaterThan(0.4);
-      expect(visible % 1).toBeLessThan(0.6);
+    expect(tree.UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
+    // The order on screen is also the order of focus.
+    expect(tree.getAllByText(/^technologies\./).map((name) => name.props['children'])).toEqual(
+      ['economy', 'siege'].flatMap((category) =>
+        [0, 1, 2].map((tier) => `technologies.${category}_${tier}`),
+      ),
+    );
+    const cards = tree.getAllByRole('button');
+    expect(cards.map((card) => StyleSheet.flatten(card.props['style']).width)).toEqual(
+      Array(6).fill(160),
+    );
+    let row = cards[0]!.parent;
+    while (row && StyleSheet.flatten(row.props['style'])?.flexWrap !== 'wrap') row = row.parent;
+    expect(StyleSheet.flatten(row!.props['style'])).toMatchObject({
+      flexDirection: 'row',
+      alignItems: 'stretch',
+      gap: 8,
+    });
+  });
+
+  it('falls to one card a row only when two would break the longest word', () => {
+    const width = (screen: number, fontScale: number) =>
+      technologyCardWidth(screen - 32, minTechnologyCardWidth(spacing, fontScale), spacing.sm);
+
+    expect(width(360, 1)).toBe(160);
+    expect(width(320, 1)).toBe(140);
+    expect(width(280, 1)).toBe(248);
+    expect(width(360, 1.2)).toBe(160);
+    expect(width(360, 1.5)).toBe(328);
+  });
+
+  describe('the size of what is read', () => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    afterEach(() => act(() => Dimensions.set(initial)));
+
+    function sizesAt(width: number, height: number, fontScale = 1) {
+      const size = { width, height, scale: 1, fontScale };
+      Dimensions.set({ window: size, screen: size });
+      const view = render(<TechnologyTreeScreen />);
+      fireEvent(view.getByTestId('technology-tree'), 'layout', {
+        nativeEvent: { layout: { width: width - 32, height: 600, x: 0, y: 0 } },
+      });
+      const tree = within(view.getByTestId('technology-tree'));
+      const fontSize = (text: string | RegExp) =>
+        StyleSheet.flatten(tree.getAllByText(text)[0]!.props['style']).fontSize;
+      return {
+        heading: fontSize('technology.category_economy'),
+        name: fontSize('technologies.economy_tech'),
+        level: fontSize('0/3'),
+        requirement: fontSize(/^technology\.requires_level/),
+      };
     }
+
+    const PHONE = { heading: 18, name: 14, level: 12, requirement: 12 };
+
+    it.each([
+      [360, 800],
+      [412, 915],
+      // On its side it is still a phone.
+      [915, 412],
+      // Two columns do not fit one size up.
+      [600, 960],
+    ])('is the phone one at %d x %d', (width, height) => {
+      expect(sizesAt(width, height)).toEqual(PHONE);
+    });
+
+    it.each([
+      [744, 1133],
+      [820, 1180],
+      [1180, 820],
+    ])('goes one up on a tablet, at %d x %d', (width, height) => {
+      expect(sizesAt(width, height)).toEqual({ heading: 24, name: 18, level: 16, requirement: 14 });
+    });
+
+    it('keeps the two columns of a tablet when the system font is enlarged', () => {
+      expect(sizesAt(820, 1180, 1.3)).toEqual(PHONE);
+    });
+
+    it('leaves the longest word room to grow with its size', () => {
+      expect(minTechnologyCardWidth(spacing, 1)).toBe(130);
+      expect(minTechnologyCardWidth(spacing, 1, true)).toBe(170);
+    });
   });
 
   it('counts down on the card between reads, and the sheet opens on the same time', () => {

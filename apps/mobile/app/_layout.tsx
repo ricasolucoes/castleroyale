@@ -6,7 +6,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { ApiError } from '@/api/client';
+import { ApiError, NetworkError } from '@/api/client';
 import { useTheme } from '@/theme';
 
 // Without this, TanStack Query's focus-based refetching never fires on React
@@ -44,6 +44,8 @@ export default function RootLayout() {
               if (error instanceof ApiError) {
                 return error.retryable && failureCount < 3;
               }
+              // Each attempt would hold the failure back for another whole deadline.
+              if (error instanceof NetworkError && error.timedOut) return false;
               return failureCount < 2;
             },
           },

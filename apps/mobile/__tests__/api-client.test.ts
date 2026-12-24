@@ -117,6 +117,7 @@ describe('a request to the server', () => {
     await jest.advanceTimersByTimeAsync(1);
     expect(settled).toHaveBeenCalled();
     expect(await result).toBeInstanceOf(client.NetworkError);
+    expect(await result).toMatchObject({ timedOut: true });
     expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(true);
     expect(jest.getTimerCount()).toBe(0);
   });
@@ -131,7 +132,9 @@ describe('a request to the server', () => {
     expect(jest.getTimerCount()).toBe(0);
 
     fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
-    expect(await caught(client.apiRequest('/game/city'))).toBeInstanceOf(client.NetworkError);
+    const failure = await caught(client.apiRequest('/game/city'));
+    expect(failure).toBeInstanceOf(client.NetworkError);
+    expect(failure).toMatchObject({ timedOut: false });
     expect(jest.getTimerCount()).toBe(0);
     timers.mockRestore();
   });
@@ -181,7 +184,7 @@ describe('a request to the server', () => {
 
     const error = await result;
     expect(error).toBeInstanceOf(client.NetworkError);
-    expect(error).toMatchObject({ message: 'Aborted' });
+    expect(error).toMatchObject({ message: 'Aborted', timedOut: false });
     expect(jest.getTimerCount()).toBe(0);
   });
 
@@ -215,10 +218,15 @@ describe('a request to the server', () => {
     expect(storage.saveTokens).not.toHaveBeenCalled();
   });
 
-  it('repeats a lost renewal with the same key, so the server replays it', async () => {
+  it.each([
+    ['dropped', () => Promise.reject(new Error('dropped'))],
+    ['never answered', silence],
+  ])('repeats a renewal that was %s with the same key, so the server replays it', async (_case, lose) => {
     const client = load();
-    expireSession(() => Promise.reject(new Error('dropped')));
-    await caught(client.authenticatedRequest('/game/city'));
+    expireSession(lose);
+    const lost = caught(client.authenticatedRequest('/game/city'));
+    await jest.advanceTimersByTimeAsync(client.REQUEST_TIMEOUT_MS);
+    await lost;
     expireSession(async () => renewed);
     await expect(client.authenticatedRequest('/game/city')).resolves.toBe('ok');
 

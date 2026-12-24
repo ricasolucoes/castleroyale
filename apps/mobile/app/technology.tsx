@@ -22,6 +22,7 @@ import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
 import { scrollTo } from '@/shared/utils/scrollTo';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -54,6 +55,7 @@ export default function TechnologyTreeScreen() {
   // The window's width is the tree's before the first layout, so the first pass
   // already has the right columns and the height it measures is the final one.
   const window = useWindowDimensions();
+  const isTablet = useIsTablet();
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const treeWidth = measuredWidth || window.width - theme.spacing.lg * 2;
   const [treeHeight, setTreeHeight] = useState(0);
@@ -168,12 +170,19 @@ export default function TechnologyTreeScreen() {
 
   // As many category columns as the measured width can hold, each wide enough
   // for two cards side by side: one on a phone, two on a tablet.
-  const minSectionWidth = minTechnologyCardWidth(theme.spacing['3xl']) * 2 + theme.spacing.sm;
   const sectionGap = theme.spacing.lg;
-  const columns = Math.max(
-    1,
-    Math.floor((treeWidth + sectionGap) / (minSectionWidth + sectionGap)),
-  );
+  const columnsOf = (cardWidth: number) =>
+    Math.max(
+      1,
+      Math.floor((treeWidth + sectionGap) / (cardWidth * 2 + theme.spacing.sm + sectionGap)),
+    );
+  const largeCardWidth = minTechnologyCardWidth(theme.spacing, window.fontScale, true);
+  // One size up on a tablet, unless that would leave it a phone's single column.
+  const isLarge = isTablet && columnsOf(largeCardWidth) > 1;
+  const minCardWidth = isLarge
+    ? largeCardWidth
+    : minTechnologyCardWidth(theme.spacing, window.fontScale);
+  const columns = columnsOf(minCardWidth);
 
   function trackCategory({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) {
     const scrolled = contentOffset.y;
@@ -299,7 +308,8 @@ export default function TechnologyTreeScreen() {
                 flexWrap: 'wrap',
                 // A short category keeps its own height beside a taller one.
                 alignItems: 'flex-start',
-                gap: sectionGap,
+                columnGap: sectionGap,
+                rowGap: isLarge ? theme.spacing.xl : sectionGap,
               }}
             >
               {CATEGORY_ORDER.map((category) => (
@@ -307,6 +317,8 @@ export default function TechnologyTreeScreen() {
                   key={category}
                   category={category}
                   width={sectionWidth}
+                  minCardWidth={minCardWidth}
+                  isLarge={isLarge}
                   technologies={data.technologies.filter((tech) => tech.category === category)}
                   technologyByCode={technologyByCode}
                   activeResearch={data.research}

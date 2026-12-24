@@ -158,6 +158,7 @@ describe.each([
 
   it.each([
     ['no answer', new NetworkError('x'), 'Não houve resposta do servidor.', UNCONFIRMED],
+    ['the deadline', new NetworkError('x', { timedOut: true }), 'Não houve resposta do servidor.', UNCONFIRMED],
     ['a gateway page', new UnexpectedResponseError(502), 'Erro no servidor.', UNCONFIRMED],
     ['a server failure', apiError(500, 'SERVER_ERROR'), 'Erro no servidor.', UNCONFIRMED],
     ['a refusal', apiError(409, 'INSUFFICIENT_RESOURCES'), 'Recursos insuficientes.', 'A ordem não foi aceita.'],

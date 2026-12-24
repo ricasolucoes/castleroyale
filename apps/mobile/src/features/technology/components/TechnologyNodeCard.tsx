@@ -5,6 +5,7 @@ import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 
 import { missingPrerequisites } from '@/features/technology/prerequisites';
 import { Badge } from '@/shared/components/Badge';
+import { Box } from '@/shared/components/Box';
 import { ProgressEdge } from '@/shared/components/ProgressEdge';
 import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
@@ -19,8 +20,9 @@ const REQUIREMENTS_SHOWN = 2;
 export type TechnologyNodeCardProps = {
   ref?: ComponentProps<typeof Pressable>['ref'];
   technology: Technology;
-  /** Share of the measured lane; undefined until the lane has been measured. */
-  width: number | undefined;
+  width: number;
+  /** One size up, on a tablet. */
+  isLarge?: boolean;
   /** Resolves a prerequisite's code to its full record, for the name in what it requires. */
   technologyByCode: Map<string, Technology>;
   /** The empire's one open research, or null. Only read when this card is in-progress. */
@@ -33,16 +35,15 @@ export type TechnologyNodeCardProps = {
 };
 
 /**
- * A 20pt corner badge, one per node state (locked/in-progress/completed).
+ * A round corner badge, one per node state (locked/in-progress/completed).
  * Presence, not colour, is what "available" is missing — see 10-UI-SPEC.md §C.
- * It sits in the card's own top row: hanging over the edge, the lane's
- * ScrollView clipped it.
+ * It sits in the card's own top row, inside the card's clipped edge.
  */
-function cornerBadgeStyle(fill: string, ring?: string): ViewStyle {
+function cornerBadgeStyle(size: number, fill: string, ring?: string): ViewStyle {
   return {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: size,
+    height: size,
+    borderRadius: size / 2,
     backgroundColor: fill,
     borderWidth: ring ? 1 : 0,
     borderColor: ring ?? 'transparent',
@@ -52,18 +53,19 @@ function cornerBadgeStyle(fill: string, ring?: string): ViewStyle {
 }
 
 /**
- * The tree's unit card. Its width is a share of the lane and its height comes
- * from the text, so a name or prerequisite wraps instead of being cut
+ * The tree's unit card. Its width is a share of the row and its height comes
+ * from the text, its own or that of the card beside it, so a name or prerequisite wraps instead of being cut
  * (replaces 10-UI-SPEC.md's fixed 96x120pt — docs/gsd/DECISIONS.md). State comes straight from the server's
  * `state` field; this component never re-derives it. Every state pair differs
  * in at least one shape channel (border style, badge shape/presence, progress
- * bar presence) — never colour alone. The category icon stays `text.secondary`
+ * bar presence) — never colour alone. The technology's icon stays `text.secondary`
  * in every state, exactly as `CitySlot`'s building glyph never changes tint.
  */
 export function TechnologyNodeCard({
   ref,
   technology,
   width,
+  isLarge = false,
   technologyByCode,
   activeResearch,
   clockSkewMs,
@@ -98,6 +100,11 @@ export function TechnologyNodeCard({
   const missing = isLocked ? missingPrerequisites(technology, technologyByCode) : [];
   const unlisted = missing.length - REQUIREMENTS_SHOWN;
 
+  const level = `${technology.level}/${technology.max_level}`;
+  const cornerSize = isLarge ? theme.spacing.xl : 20;
+  const cornerIconSize = isLarge ? theme.spacing.lg : 12;
+  const requirementVariant = isLarge ? 'label' : 'caption';
+
   return (
     <Pressable
       ref={ref}
@@ -114,50 +121,67 @@ export function TechnologyNodeCard({
         overflow: 'hidden',
       }}
     >
-      <View style={{ gap: theme.spacing.xs, padding: theme.spacing.sm }}>
+      <View
+        style={{
+          gap: isLarge ? theme.spacing.sm : theme.spacing.xs,
+          padding: isLarge ? theme.spacing.md : theme.spacing.sm,
+        }}
+      >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}>
           <View style={{ flex: 1, alignItems: 'flex-start' }}>
             <MaterialCommunityIcons
-              name={technologyIcon(technology.category)}
-              size={theme.spacing.xl}
+              name={technologyIcon(technology)}
+              size={isLarge ? theme.spacing['2xl'] : theme.spacing.xl}
               color={theme.color.text.secondary}
             />
           </View>
-          <Badge
-            variant="neutral"
-            label={`${technology.level}/${technology.max_level}`}
-            style={{ alignSelf: 'center' }}
-          />
+          {isLarge ? (
+            // The neutral `Badge`, whose text has a single size.
+            <Box
+              px="sm"
+              py="xs"
+              borderRadius="sm"
+              style={{
+                backgroundColor: theme.color.surface.overlay,
+                borderWidth: 1,
+                borderColor: theme.color.border.strong,
+              }}
+            >
+              <Text variant="numeric">{level}</Text>
+            </Box>
+          ) : (
+            <Badge variant="neutral" label={level} style={{ alignSelf: 'center' }} />
+          )}
           {isLocked && (
-            <View style={cornerBadgeStyle(theme.color.surface.overlay, theme.color.border.strong)}>
+            <View style={cornerBadgeStyle(cornerSize, theme.color.surface.overlay, theme.color.border.strong)}>
               <MaterialCommunityIcons
                 name="lock-outline"
-                size={12}
+                size={cornerIconSize}
                 color={theme.color.text.secondary}
               />
             </View>
           )}
           {isInProgress && (
-            <View style={cornerBadgeStyle(theme.color.accent.bronze)}>
+            <View style={cornerBadgeStyle(cornerSize, theme.color.accent.bronze)}>
               <MaterialCommunityIcons
                 name="progress-clock"
-                size={12}
+                size={cornerIconSize}
                 color={theme.color.text.inverse}
               />
             </View>
           )}
           {technology.state === 'completed' && (
-            <View style={cornerBadgeStyle(theme.color.success)}>
+            <View style={cornerBadgeStyle(cornerSize, theme.color.success)}>
               <MaterialCommunityIcons
                 name="check-circle"
-                size={12}
+                size={cornerIconSize}
                 color={theme.color.text.inverse}
               />
             </View>
           )}
         </View>
 
-        <Text variant="label">{t(technology.name_key)}</Text>
+        <Text variant={isLarge ? 'heading' : 'label'}>{t(technology.name_key)}</Text>
 
         {isInProgress && finishTimestamp !== null && <Timer targetTimestamp={finishTimestamp} />}
 
@@ -166,7 +190,7 @@ export function TechnologyNodeCard({
           return (
             <Text
               key={prerequisite.code}
-              variant="caption"
+              variant={requirementVariant}
               color={theme.color.text.secondary}
             >
               {t('technology.requires_level', {
@@ -177,7 +201,7 @@ export function TechnologyNodeCard({
           );
         })}
         {unlisted > 0 && (
-          <Text variant="caption" color={theme.color.text.secondary}>
+          <Text variant={requirementVariant} color={theme.color.text.secondary}>
             {t('technology.requires_more', { count: unlisted })}
           </Text>
         )}

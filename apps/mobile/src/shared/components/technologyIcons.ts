@@ -4,25 +4,12 @@ import type { MaterialCommunityIcons } from '@expo/vector-icons';
 type GlyphName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 /**
- * The category-to-glyph mapping, sibling to `buildingIcons.ts` and following its
- * exact structure.
+ * One glyph per category, for the section headings and the jump strip.
  *
- * Unlike the 18-building catalogue (fully known and named at UI-spec time), the
- * technology catalogue is game-data's to author and is not yet fixed in size —
- * but its 8 categories are. These are **category** icons, not per-technology
- * icons: every technology in `economy`, for example, shares `sack` regardless of
- * how many technologies that category ends up holding. A new category must be
- * added here, not left on the fallback — falling back silently would reopen the
- * colourblind-safety gap this map exists to close, the same reasoning
- * `buildingIcons.ts` records for its own fallback.
- *
- * Chosen to be silhouette-distinct from every glyph already in `buildingIcons.ts`,
- * since a prerequisite chip and a building glyph can appear in the same detail
- * sheet. Every name below was verified present in the installed
- * MaterialCommunityIcons glyph map before being written here (10-UI-SPEC.md,
- * verification run 2026-09-07).
+ * A new category must be added here, not left on the fallback: falling back
+ * silently would reopen the colourblind-safety gap this map exists to close.
  */
-export const TECHNOLOGY_ICONS: Record<string, GlyphName> = {
+export const TECHNOLOGY_CATEGORY_ICONS: Record<string, GlyphName> = {
   economy: 'sack',
   military: 'sword-cross',
   defense: 'shield',
@@ -33,9 +20,41 @@ export const TECHNOLOGY_ICONS: Record<string, GlyphName> = {
   siege: 'target',
 };
 
+/**
+ * One glyph per technology in `packages/game-data/data/technologies.json`, for its
+ * card. None repeats a category, a building, a resource or another glyph the app
+ * already gives a meaning to: iron is `anvil`, so ironworking is what a smith makes.
+ *
+ * Every name in both maps is in the installed MaterialCommunityIcons glyph map;
+ * `technology-icons.test.ts` checks it, and that no code is missing or repeated.
+ */
+export const TECHNOLOGY_ICONS: Record<string, GlyphName> = {
+  agriculture: 'sprout',
+  mining: 'pickaxe',
+  weaponsmithing: 'axe-battle',
+  tactics: 'strategy',
+  ironworking: 'horseshoe',
+  fortress_doctrine: 'chess-rook',
+  logistics_core: 'package-variant-closed',
+  supply_lines: 'map-marker-path',
+  masonry: 'wall',
+  engineering: 'ruler-square-compass',
+  cartography: 'map-search',
+  pathfinding: 'sign-direction',
+  diplomatic_relations: 'script-text-outline',
+  trade_agreements: 'scale-balance',
+  siege_engineering: 'cogs',
+  fortification_breaking: 'bomb',
+};
+
 /** A category with no mapping yet. Visually distinct from every entry above, on purpose. */
 export const UNMAPPED_TECHNOLOGY_ICON: GlyphName = 'help-circle-outline';
 
-export function technologyIcon(category: string): GlyphName {
-  return TECHNOLOGY_ICONS[category] ?? UNMAPPED_TECHNOLOGY_ICON;
+export function technologyCategoryIcon(category: string): GlyphName {
+  return TECHNOLOGY_CATEGORY_ICONS[category] ?? UNMAPPED_TECHNOLOGY_ICON;
+}
+
+/** A technology this version does not know yet shows its category's glyph. */
+export function technologyIcon({ code, category }: { code: string; category: string }): GlyphName {
+  return TECHNOLOGY_ICONS[code] ?? technologyCategoryIcon(category);
 }

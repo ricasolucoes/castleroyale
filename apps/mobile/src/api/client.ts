@@ -76,9 +76,13 @@ export class ApiError extends Error {
 
 /** A request that got no answer. Why is not known. */
 export class NetworkError extends Error {
-  constructor(message: string) {
+  /** It waited the whole of {@link REQUEST_TIMEOUT_MS}, unlike a refused or dropped connection. */
+  readonly timedOut: boolean;
+
+  constructor(message: string, { timedOut = false }: { timedOut?: boolean } = {}) {
     super(message);
     this.name = 'NetworkError';
+    this.timedOut = timedOut;
   }
 }
 
@@ -148,7 +152,7 @@ async function exchange(path: string, init: RequestInit): Promise<Exchange> {
   // Aborting is not enough: on a device, Expo's fetch never settles a body read that was cut off.
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      reject(new NetworkError(`No answer within ${REQUEST_TIMEOUT_MS} ms`));
+      reject(new NetworkError(`No answer within ${REQUEST_TIMEOUT_MS} ms`, { timedOut: true }));
       controller.abort();
     }, REQUEST_TIMEOUT_MS);
   });
