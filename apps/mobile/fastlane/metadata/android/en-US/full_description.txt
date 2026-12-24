@@ -1,0 +1,9 @@
+Castle Royale is an online medieval strategy game. You run a fortified city in a shared world.
+
+- Build and upgrade buildings such as the palace, farm, lumber mill, quarry and barracks.
+- Keep track of the resources your city produces.
+- Research technologies.
+- Check your troops and the world map.
+- Create an alliance.
+
+You can start as a guest and create an account later from your Profile. The game is free, has no ads or purchases, and needs an internet connection. This is version 0.1.0 and features are still being added.

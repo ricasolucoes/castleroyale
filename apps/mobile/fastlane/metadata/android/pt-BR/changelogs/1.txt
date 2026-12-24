@@ -1,0 +1,1 @@
+Primeira versão: cidade, construção, pesquisa, mapa do mundo e alianças.
