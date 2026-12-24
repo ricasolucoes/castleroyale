@@ -1,0 +1,148 @@
+import { useRef, useState, type RefObject } from 'react';
+import { StyleSheet, View, type TextInput } from 'react-native';
+
+import { ApiError } from '@/api/client';
+import { useCreateAlliance } from '@/features/alliance/api/useCreateAlliance';
+import { ActionError } from '@/shared/components/ActionError';
+import { Button } from '@/shared/components/Button';
+import { Text } from '@/shared/components/Text';
+import { TextField } from '@/shared/components/TextField';
+import { useTheme } from '@/theme';
+import { useTranslation } from '@/i18n/useTranslation';
+
+// All four mirror the server's rules in CreateAllianceController.
+const NAME = { min: 3, max: 32 };
+const TAG = { min: 2, max: 5 };
+
+// Only what is certainly not a letter or a digit. The server also takes accented
+// letters and other alphabets, and has the last word on them.
+const ASCII_SYMBOL = /[^0-9A-Za-z\u0080-\uFFFF]/;
+
+/** Translation keys, each shown next to what it is about. */
+type FormErrors = {
+  name?: string | undefined;
+  tag?: string | undefined;
+  form?: string | undefined;
+};
+
+/** Counted by character, as the server does, not by UTF-16 unit. */
+const lengthOf = (value: string) => [...value].length;
+
+/** What still keeps the player from founding, as a translation key. */
+function missingKey(name: string, tag: string): string | null {
+  if (!name && !tag) return 'alliance.missing_name_and_tag';
+  if (lengthOf(name) < NAME.min) return 'alliance.name_short';
+  if (ASCII_SYMBOL.test(tag)) return 'alliance.tag_invalid';
+  return lengthOf(tag) < TAG.min ? 'alliance.tag_short' : null;
+}
+
+function describeFailure(error: unknown): FormErrors {
+  if (!(error instanceof ApiError)) return { form: 'errors.network' };
+  if (error.code !== 'VALIDATION_FAILED') return { form: `errors.${error.code}` };
+
+  // The contract names the field but not the rule, so the message is the whole rule.
+  const fields = (error.details?.['fields'] ?? {}) as Record<string, unknown>;
+  const errors: FormErrors = {
+    name: fields['name'] ? 'alliance.name_hint' : undefined,
+    tag: fields['tag'] ? 'alliance.tag_hint' : undefined,
+  };
+  return errors.name || errors.tag ? errors : { form: 'errors.VALIDATION_FAILED' };
+}
+
+type CreateAllianceFormProps = {
+  tagInput: RefObject<TextInput | null>;
+  onTagFocus: () => void;
+};
+
+export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormProps) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const createAlliance = useCreateAlliance();
+  const isSending = useRef(false);
+  const [name, setName] = useState('');
+  const [tag, setTag] = useState('');
+  const [errors, setErrors] = useState<FormErrors>({});
+  const { isPending } = createAlliance;
+  const missing = missingKey(name.trim(), tag.trim());
+  const styles = StyleSheet.create({
+    form: { gap: theme.spacing.md },
+    action: { gap: theme.spacing.sm },
+  });
+
+  function found() {
+    // The ref closes the gap between a tap and the render that disables the button.
+    if (missing || isSending.current) return;
+
+    isSending.current = true;
+    setErrors({});
+    createAlliance.mutate(
+      { name: name.trim(), tag: tag.trim() },
+      {
+        onError: (error) => setErrors(describeFailure(error)),
+        onSettled: () => {
+          isSending.current = false;
+        },
+      },
+    );
+  }
+
+  return (
+    <View style={styles.form}>
+      <Text accessibilityRole="header" variant="heading">
+        {t('alliance.create_title')}
+      </Text>
+      <TextField
+        label={t('alliance.name_label')}
+        hint={t('alliance.name_hint')}
+        error={errors.name && t(errors.name)}
+        autoCapitalize="words"
+        autoCorrect={false}
+        editable={!isPending}
+        maxLength={NAME.max}
+        onChangeText={(value) => {
+          setName(value);
+          setErrors((current) => ({ tag: current.tag }));
+        }}
+        onSubmitEditing={() => tagInput.current?.focus()}
+        placeholder={t('alliance.name_placeholder')}
+        returnKeyType="next"
+        submitBehavior="submit"
+        value={name}
+      />
+      <TextField
+        ref={tagInput}
+        label={t('alliance.tag_label')}
+        hint={t('alliance.tag_hint')}
+        error={errors.tag && t(errors.tag)}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        editable={!isPending}
+        maxLength={TAG.max}
+        onChangeText={(value) => {
+          setTag(value.toUpperCase());
+          setErrors((current) => ({ name: current.name }));
+        }}
+        onFocus={onTagFocus}
+        onSubmitEditing={found}
+        placeholder={t('alliance.tag_placeholder')}
+        returnKeyType="done"
+        value={tag}
+      />
+      <View style={styles.action}>
+        {errors.form && <ActionError message={t(errors.form)} />}
+        {missing && (
+          <Text variant="label" color={theme.color.text.secondary}>
+            {t(missing)}
+          </Text>
+        )}
+        <Button
+          title={t(isPending ? 'alliance.creating' : 'alliance.create_cta')}
+          accessibilityHint={missing ? t(missing) : undefined}
+          accessibilityState={{ busy: isPending }}
+          disabled={isPending || missing !== null}
+          onPress={found}
+        />
+      </View>
+    </View>
+  );
+}

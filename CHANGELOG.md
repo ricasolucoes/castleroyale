@@ -11,6 +11,11 @@
 
 ### 🎨 Melhorias
 
+- [x] **Militar** — poder e tropas no alto da tela, números com separador de milhar e aviso
+      de que o treinamento ainda não existe
+- [x] **Aliança** — membros numa lista só, com o líder no topo e o jogador marcado; o
+      formulário de fundação mostra as regras e o que falta preencher
+- [x] **Militar e Aliança sem conexão** — os dados continuam na tela, com aviso
 - [x] **Folhas de pesquisa e de lote** — custo, tempo, requisito e recurso que falta com
       rótulo, nome da pesquisa que ocupa a fila e botão de fechar
 - [x] **Barra de recursos** — números legíveis nos dois temas e sinal de armazém cheio sem

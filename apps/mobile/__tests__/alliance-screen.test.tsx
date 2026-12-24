@@ -1,0 +1,213 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AllianceData, ErrorCode } from '@castleroyale/contracts';
+
+import { ApiError, apiRequest } from '../src/api/client';
+import AllianceScreen from '../app/(tabs)/alliance';
+
+let mockFocus: () => void = () => undefined;
+
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
+jest.mock('expo-router', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useEffect } = require('react');
+  return {
+    useFocusEffect: (effect: () => void) => {
+      mockFocus = effect;
+      useEffect(effect, [effect]);
+    },
+  };
+});
+jest.mock('../src/api/client', () => ({
+  ...jest.requireActual('../src/api/client'),
+  apiRequest: jest.fn(),
+}));
+jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    MaterialCommunityIcons: ({ name }: { name: string }) => <View testID={`icon-${name}`} />,
+  };
+});
+
+const request = apiRequest as jest.MockedFunction<typeof apiRequest>;
+
+// Icons are hidden from assistive technology.
+const HIDDEN = { includeHiddenElements: true };
+const base = { player: { id: 'p1', name: 'Aureliano' } };
+const NONE = { ...base, alliance: null, members: [], can_create: true } as unknown as AllianceData;
+const JOINED = {
+  ...base,
+  alliance: { id: 'a1', name: 'Guardiões', tag: 'AUR', role: 'member', member_count: 3, max_members: 50 },
+  members: [
+    { player_id: 'p1', player_name: 'Aureliano', role: 'member' },
+    { player_id: 'p2', player_name: 'Ysolda', role: 'member' },
+    { player_id: 'p3', player_name: 'Beatriz', role: 'leader' },
+  ],
+  can_create: false,
+} as unknown as AllianceData;
+
+const apiError = (code: ErrorCode, details?: Record<string, unknown>) =>
+  new ApiError(409, { error: { code, message: 'x', retryable: false, ...(details && { details }) } });
+
+let client: QueryClient;
+function open() {
+  client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity, staleTime: 30_000 },
+      mutations: { gcTime: Infinity },
+    },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <AllianceScreen />
+    </QueryClientProvider>,
+  );
+}
+const founding = () => request.mock.calls.filter(([, init]) => init?.method === 'POST');
+const cta = () => screen.getByRole('button', { name: 'Fundar aliança' });
+const type = (label: string, value: string) =>
+  fireEvent.changeText(screen.getByLabelText(label), value);
+async function openFilled() {
+  request.mockResolvedValueOnce(NONE);
+  open();
+  await screen.findByText('Fundar uma aliança');
+  type('Nome', ' Guardiões ');
+  type('Sigla', 'aur');
+}
+
+beforeEach(() => request.mockReset());
+afterEach(() => {
+  client.clear();
+  jest.restoreAllMocks();
+});
+
+describe('alliance roster', () => {
+  it('puts the leader first, keeps the rest in order and marks the player', async () => {
+    request.mockResolvedValue(JOINED);
+    open();
+
+    expect(await screen.findByText('[AUR] Guardiões')).toBeTruthy();
+    expect(screen.getByText('3 de 50 membros')).toBeTruthy();
+    const rows = screen.UNSAFE_getAllByProps({ role: 'listitem', accessible: true });
+    const labels = [...new Set(rows.map((row) => row.props['aria-label'] as string))];
+    expect(labels).toEqual(['Beatriz, Líder', 'Aureliano, você, Membro', 'Ysolda, Membro']);
+    expect(screen.getAllByTestId('icon-crown', HIDDEN)).toHaveLength(1);
+    expect(screen.getAllByText('Líder')).toHaveLength(1);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('stays on screen when a refresh fails', async () => {
+    request.mockResolvedValueOnce(JOINED);
+    open();
+    await screen.findByText('[AUR] Guardiões');
+
+    request.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await act(() => client.refetchQueries({ queryKey: ['game', 'alliance'] }));
+
+    expect(await screen.findByText('Sem conexão')).toBeTruthy();
+    expect(screen.getByText('A aliança pode estar desatualizada.')).toBeTruthy();
+    expect(screen.getByText('[AUR] Guardiões')).toBeTruthy();
+  });
+
+  it('asks again on focus once the data is stale', async () => {
+    request.mockResolvedValue(JOINED);
+    open();
+    await screen.findByText('[AUR] Guardiões');
+    await act(async () => mockFocus());
+    expect(request).toHaveBeenCalledTimes(1);
+
+    const later = Date.now() + 31_000;
+    jest.spyOn(Date, 'now').mockReturnValue(later);
+    await act(async () => mockFocus());
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('founding an alliance', () => {
+  it('says what is missing while the button is disabled', async () => {
+    request.mockResolvedValue(NONE);
+    open();
+    await screen.findByText('Fundar uma aliança');
+
+    const expectReason = (reason: string) => {
+      expect(screen.getByText(reason)).toBeTruthy();
+      expect(cta()).toBeDisabled();
+      expect(cta().props['accessibilityHint']).toBe(reason);
+    };
+    expectReason('Digite o nome e a sigla.');
+    type('Nome', '  Ab  ');
+    expectReason('O nome precisa ter pelo menos 3 caracteres.');
+    type('Nome', 'Abc');
+    type('Sigla', 'a');
+    expectReason('A sigla precisa ter pelo menos 2 letras ou números.');
+    type('Sigla', 'a-b');
+    expectReason('A sigla só aceita letras e números.');
+    type('Sigla', 'ção1');
+    expect(cta()).toBeEnabled();
+  });
+
+  it('does not offer the form when the server says the player cannot found', async () => {
+    request.mockResolvedValue({ ...NONE, can_create: false });
+    open();
+
+    expect(
+      await screen.findByText('Você não está em uma aliança e não pode fundar uma agora.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Fundar uma aliança')).toBeNull();
+  });
+
+  it('sends once, shows it is working and opens the alliance from the answer', async () => {
+    await openFilled();
+    let answer: (data: AllianceData) => void = () => undefined;
+    request.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+    const button = cta();
+    fireEvent.press(button);
+    fireEvent.press(button);
+    expect(await screen.findByRole('button', { name: 'Fundando...' })).toBeDisabled();
+    expect(founding()).toHaveLength(1);
+    expect(JSON.parse(founding()[0]?.[1]?.body as string)).toEqual({ name: 'Guardiões', tag: 'AUR' });
+
+    await act(async () => answer(JOINED));
+    expect(await screen.findByText('[AUR] Guardiões')).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a taken name', apiError('ALLIANCE_NAME_TAKEN'), 'Esse nome ou sigla já está em uso.'],
+    ['a conflict', apiError('CONFLICT'), 'Essa escolha não está mais disponível.'],
+    ['no connection', new TypeError('x'), 'Servidor indisponível. Verifique sua conexão.'],
+  ])('keeps what was typed after %s, and drops the message on edit', async (_case, error, message) => {
+    await openFilled();
+    request.mockRejectedValueOnce(error);
+    fireEvent.press(cta());
+
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByLabelText('Sigla').props['value']).toBe('AUR');
+    expect(cta()).toBeEnabled();
+    type('Nome', 'Guardiões II');
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('puts a refused field next to the field', async () => {
+    await openFilled();
+    request.mockRejectedValueOnce(apiError('VALIDATION_FAILED', { fields: { tag: ['x'] } }));
+    fireEvent.press(cta());
+
+    expect(await screen.findAllByTestId('icon-alert-circle-outline', HIDDEN)).toHaveLength(1);
+    expect(screen.getByText('De 2 a 5 letras ou números.')).toBeTruthy();
+    type('Sigla', 'AU');
+    expect(screen.queryByTestId('icon-alert-circle-outline', HIDDEN)).toBeNull();
+  });
+
+  it('reads the alliance that exists when an earlier attempt had gone through', async () => {
+    await openFilled();
+    request.mockRejectedValueOnce(apiError('ALREADY_IN_ALLIANCE'));
+    request.mockResolvedValueOnce(JOINED);
+    fireEvent.press(cta());
+
+    expect(await screen.findByText('[AUR] Guardiões')).toBeTruthy();
+  });
+});
