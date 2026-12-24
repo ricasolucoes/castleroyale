@@ -1,4 +1,4 @@
-"""Muralhas: muro com ameias ao longo do lote, portão enorme com rastrilho de ferro na face -Y e escada atrás."""
+"""Muralhas: trecho de muro com ameias e adarve que atravessa o lote, portão com rastrilho de ferro na face -Y e escada atrás."""
 
 import math
 
@@ -19,7 +19,10 @@ COR = {
 }
 TIPO = {"muro_pedra": "pedra", "muro_base": "pedra", "muro_bloco": "bloco", "muro_escuro": "bloco", "muro_piso": "bloco",
         "muro_tabua": "madeira", "muro_agua": "agua"}
-MEIO = 2.95              # meio lado útil do lote
+MEIO = 2.95              # meio lado do lote, no eixo do meio-fio
+PONTA = 3.0              # o muro cobre o meio-fio e acaba em corte, com o adarve aberto
+PORTA_2 = .804           # nos níveis 2 e 3 o portão anda uma pedra para a direita: sobra mais muro à esquerda
+PORTA = .268             # eixo do portão: quatro pedras do meio-fio dão lugar à passagem
 
 
 def fiada_ameias(m, x0, x1, y, z, larg, alt, t):
@@ -139,96 +142,90 @@ def caminho(m, w, y0, y1):
         y -= .39
 
 
-def verde(m, y0, y1, arb):
-    """Gramado do lote, capim fora da faixa y0..y1 (muro e fosso) e arbustos (x, y, raio)."""
+def verde(m, y0, y1, arb, porta=PORTA):
+    """Gramado do lote com meio-fio aberto na passagem do portão, capim fora da faixa y0..y1 (muro e fosso) e arbustos (x, y, raio)."""
     m.caixa("patio", (0, 0, -.02), (5.9, 5.9, .05), .02)
-    capim(m, 5.6, 230, lambda x, y: y0 < y < y1 or (abs(x) < 1.4 and y < y0), "patio")
+    m.meio_fio(5.9, vao=(porta - .9, porta + .9))
+    capim(m, 5.6, 230, lambda x, y: y0 < y < y1 or (abs(x - porta) < 1.4 and y < y0), "patio")
     for x, y, r in arb:
         m.arbusto(x, y, r, "folha_escura" if r > .27 else "folha")
 
 
 def muralha_1():
-    """Muro baixo de ponta a ponta do lote, com ameias, portão em arco com rastrilho de ferro e escada de pedra atrás."""
+    """Trecho de muro baixo que atravessa o lote, com ameias e adarve, portão em arco com rastrilho de ferro e escada de pedra atrás."""
     m = Malha(281)
-    verde(m, -1.5, .5, ((-2.45, -1.75, .26), (2.5, -1.8, .24), (2.0, -2.5, .2), (2.55, 1.0, .28), (.9, 2.4, .3), (-2.3, -2.5, .18)))
-    am, x = (.5, .36, .28), 2.8
-    pano(m, -x, x, -.95, .15, 1.7, am, .5)
-    cunhais(m, -x, x, -1.0, .6, 1.4, .24)
-    lateral(m, x, -.95, .15, 1.7, am)
-    escada(m, 1.75, .95, .2, 2.5, 1.7)
-    corpo(m, -1.42, 1.42, -1.35, .2, 2.4, am, .5)
-    with m.em(0, -1.35):
-        rastrilho(m, 2.05, 2.0, 4, .19, .08, .28)
-    caminho(m, 1.9, -1.7, -MEIO)
+    verde(m, -1.5, .5, ((-2.4, -1.85, .24), (2.4, -1.85, .24), (2.0, -2.45, .2), (2.45, 1.0, .26), (.9, 2.35, .28), (-2.3, -2.45, .18)))
+    am = (.38, .32, .26)
+    pano(m, -PONTA, PONTA, -.95, .1, 1.6, am, .5)
+    escada(m, 1.95, .9, .15, 2.2, 1.6)
+    with m.em(PORTA):
+        corpo(m, -1.05, 1.05, -1.2, .15, 2.15, am, .5)
+        with m.em(0, -1.2):
+            rastrilho(m, 1.55, 1.8, 4, .17, .08, .24)
+        caminho(m, 2.0, -1.5, -MEIO - .1)
     return m
 
 
 def muralha_2():
-    """Muro mais alto e grosso, portão maior, fosso por todo o comprimento e ponte de madeira."""
+    """Muro mais alto e grosso, portão maior, fosso rente ao pé do muro, com comporta de pedra em cada ponta, e ponte de madeira."""
     m = Malha(282)
-    verde(m, -2.95, .8, ((2.6, 1.3, .28), (1.0, 2.6, .28)))
-    am, x = (.54, .42, .32), 2.82
-    pano(m, -x, x, -.9, .5, 2.4, am, .6)
-    cunhais(m, -x, x, -.95, .7, 2.05, .24)
-    lateral(m, x, -.9, .5, 2.4, am)
-    escada(m, 1.8, 1.0, .55, 2.75, 2.4)
-    corpo(m, -1.62, 1.62, -1.35, .55, 3.15, am, .65)
-    with m.em(0, -1.35):
-        rastrilho(m, 2.4, 2.65, 4, .22, .1, .31)
-    fosso(m, -1.78, -2.78)
-    ponte(m, 2.0, -1.5, -MEIO)
+    verde(m, -2.95, .8, ((2.45, 1.3, .26), (1.0, 2.45, .28)), PORTA_2)
+    am = (.4, .38, .3)
+    pano(m, -PONTA, PONTA, -.9, .3, 2.4, am, .6)
+    escada(m, 2.38, .85, .35, 2.5, 2.4)
+    fosso(m, -1.0)
+    with m.em(PORTA_2):
+        corpo(m, -1.2, 1.2, -1.2, .35, 3.2, am, .65)
+        with m.em(0, -1.2):
+            rastrilho(m, 1.84, 2.65, 4, .2, .3, .27)
+        ponte(m, 2.2, -1.2, -MEIO - .1)
     return m
 
 
 def muralha_3():
-    """Duas ordens de muro ameado, portão enorme, fosso por todo o comprimento e ponte levadiça com correntes."""
+    """Muro alto com contrafortes, portão enorme, fosso rente ao pé do muro, com comporta de pedra em cada ponta, e ponte de madeira."""
     m = Malha(283)
-    verde(m, -2.95, 1.2, ((2.65, 1.6, .28),))
-    am, x = (.58, .48, .34), 2.84
-    pano(m, -x, x, -.55, .85, 3.5, am, .6)                          # ordem de trás, alta
-    cunhais(m, -x, x, -.6, .7, 3.15, .24)
-    lateral(m, x, -.55, .85, 3.5, am)
-    pano(m, -x, x, -1.2, -.8, 1.45, (.44, .36, .24), .45)           # ordem da frente, baixa
-    with m.em(rot=90):
-        m.caixa("muro_bloco", (-1.0, -x - .02, 1.425), (.55, .2, .14), .03)
-    escada(m, 1.85, 1.05, .9, 2.85, 3.5)
-    corpo(m, -1.82, 1.82, -1.4, .9, 4.15, am, .75)
-    with m.em(0, -1.4):
-        rastrilho(m, 2.75, 3.25, 4, .25, .12, .34)
-    fosso(m, -1.72, -2.78)
-    ponte(m, 2.3, -1.55, -MEIO, True, 3.6, -1.4)
+    verde(m, -2.95, 1.2, ((2.5, 1.65, .24),), PORTA_2)
+    am = (.42, .44, .34)
+    pano(m, -PONTA, PONTA, -.85, .5, 3.35, am, .75)
+    for x in (-1.62, 2.52):                  # contrafortes entre o portão e as pontas
+        m.caixa("muro_base", (x, -1.02, 0), (.46, .44, .8), .04)
+        m.caixa("muro_pedra", (x, -.95, .78), (.38, .32, 1.6), .03)
+        m.caixa("muro_bloco", (x, -.96, 2.36), (.46, .38, .14), .04)
+    escada(m, 2.4, .85, .55, 2.7, 3.35)
+    fosso(m, -.95)
+    with m.em(PORTA_2):
+        corpo(m, -1.3, 1.3, -1.2, .55, 4.2, am, .8)
+        with m.em(0, -1.2):
+            rastrilho(m, 1.98, 3.45, 4, .23, .3, .28)
+        ponte(m, 2.2, -1.2, -MEIO - .1)
     return m
 
 
-def fosso(m, y0, y1):
-    """Fosso reto de uma beira do lote à outra, com água e guias de pedra."""
-    m.faces("muro_agua", [(-MEIO, y0, .07), (-MEIO, y1, .07), (MEIO, y1, .07), (MEIO, y0, .07)], [(0, 1, 2, 3)])
-    for y in (y0, y1):
-        n = round(2 * MEIO / .5)
-        for i in range(n):
-            m.caixa("muro_escuro", (-MEIO + (i + .5) * 2 * MEIO / n, y, 0), (2 * MEIO / n - .03, .22, .2 * m.r.uniform(.9, 1.15)), .04, torto=.03)
-    for x in (-MEIO + .1, MEIO - .1):
-        m.caixa("muro_escuro", (x, (y0 + y1) / 2, 0), (.2, y0 - y1 - .2, .17), .04)
+def fosso(m, y0):
+    """Fosso do pé do muro (y0) até o meio-fio da frente; em cada ponta a água passa por uma comporta de pedra com grade."""
+    a, y1 = MEIO, -MEIO + .05
+    m.faces("muro_agua", [(-a, y0, .07), (-a, y1, .07), (a, y1, .07), (a, y0, .07)], [(0, 1, 2, 3)])
+    c, L = (y0 + y1) / 2 - .02, y0 - y1 + .1
+    for x in (-MEIO, MEIO):
+        m.caixa("muro_pedra", (x, c, 0), (.3, L, .56), .03)
+        m.caixa("muro_bloco", (x, c, .54), (.4, L + .06, .13), .035)
+        with m.em(x + .15, c - .06, 0, 90):
+            m.prisma("muro_vao", m.arco(.95, .46, 10), -.012, .02)
+            for q in (-.3, -.1, .1, .3):
+                m.caixa("muro_grade", (q, -.02, 0), (.065, .05, .44 if abs(q) < .2 else .33), .01, .6)
 
 
-def ponte(m, w, v0, v1, correntes=False, z=0, vc=0):
-    """Ponte de pranchas de v0 a v1; com correntes, vira ponte levadiça presa ao portão na altura z."""
+def ponte(m, w, v0, v1):
+    """Ponte de pranchas de v0 a v1, com soleira de pedra na beira do lote."""
+    m.caixa("muro_escuro", (0, v1 + .18, 0), (w - .06, .3, .2), .03)
     n = round((v0 - v1) / .24)
     for s in (-1, 1):
-        m.caixa("muro_tabua", (s * (w / 2 - .15), (v0 + v1) / 2, .1), (.2, v0 - v1, .14), .03, .1)
+        m.caixa("muro_tabua", (s * .62, (v0 + v1) / 2, .02), (.2, v0 - v1, .22), .03, .1)
     for i in range(n):
         m.caixa("muro_tabua", (m.r.uniform(-.03, .03), v0 - (i + .5) * (v0 - v1) / n, .23), (w, (v0 - v1) / n - .025, .1), .02)
     for s in (-1, 1):
-        x = s * (w / 2 - .06)
-        m.caixa("muro_corrente", (x, (v0 + v1) / 2, .32), (.1, v0 - v1 - .1, .05), .01)
-        if correntes:
-            a, b = (x, v1 + .2, .36), (s * (w / 2 + .22), vc - .24, z)
-            k = 14
-            for i in range(k):
-                p, q = (tuple(a[c] + (b[c] - a[c]) * t for c in range(3)) for t in ((i + .08) / k, (i + .92) / k))
-                m.viga("muro_corrente", p, q, .15 if i % 2 else .09)
-            m.caixa("muro_corrente", (b[0], vc - .06, z - .19), (.38, .14, .38), .03)
-            m.viga("muro_corrente", (b[0], vc - .02, z), (b[0], vc - .3, z), .16)
+        m.caixa("muro_corrente", (s * (w / 2 - .06), (v0 + v1) / 2, .32), (.1, v0 - v1 - .1, .05), .01)
 
 
 PREDIOS = {"walls-level-1": muralha_1, "walls-level-2": muralha_2, "walls-level-3": muralha_3}

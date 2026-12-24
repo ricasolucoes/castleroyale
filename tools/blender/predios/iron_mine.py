@@ -3,6 +3,7 @@ import math
 
 import bpy
 from mathutils import Vector
+from mathutils.geometry import delaunay_2d_cdt
 
 from castelo import Malha, Nos, capim, esc
 
@@ -18,7 +19,7 @@ COR = {
     "mina_chao": (.15, .10, .06),
 }
 TIPO = {"mina_viga": "madeira", "mina_escora": "madeira", "mina_chao": "terra"}
-MEIO = 3.93              # meia diagonal útil do lote: |u| + |v| <= MEIO
+LADO = 2.72              # meio lado útil do lote, por dentro do meio-fio
 
 
 def _material_rocha():
@@ -60,77 +61,62 @@ def pedra(m, x, y, z, r, mat="mina_rocha", achata=.8):
     m.faces(mat, V, F)
 
 
-def alcance(cu, cv, a, vf, rmax):
-    """Distância de (cu, cv) até a borda do lote, a frente v = vf ou rmax, na direção a."""
-    c, s = math.cos(a), math.sin(a)
-    r = rmax
-    for su in (-1, 1):
-        for sv in (-1, 1):
-            d = su * c + sv * s
-            if d > 1e-6:
-                r = min(r, (MEIO - su * cu - sv * cv) / d)
-    if s < -1e-6:
-        r = min(r, (vf - cv) / s)
-    return r
+def morro(m, picos, frente, tunel, passo=.5, degrau=.8, ressalto=0, margem=0, platos=(), prumo=5.5):
+    """Um morro só: malha irregular de facetas sobre a soma suave dos picos (x, y, altura, raio), sem passar do lote nem de y = frente e livre na entrada do túnel (x0, x1, y1). ressalto = 0 a 1, quanto a encosta vira degrau; margem = recuo da guia nos lados; platos = terraços planos (x, y, z, raio); prumo = inclinação do paredão."""
+    R = m.r
+    ang = [(R.uniform(0, 6.28), R.uniform(-1, 1)) for _ in range(3)]
 
+    def altura(x, y):
+        if tunel[0] < x < tunel[1] and y < tunel[2]:
+            return 0
+        s = 0
+        for px, py, h, r in picos:
+            a = math.atan2(y - py, x - px)
+            q = r * (1 + sum(.075 * k * math.sin((i + 2) * a + f) for i, (f, k) in enumerate(ang)))
+            s += max(0, h * (1 - (math.hypot(x - px, y - py) / q) ** 1.45)) ** 5
+        z = s ** .2
+        borda = min(LADO - margem - abs(x), LADO - margem - y, y - frente)      # paredão rente ao limite
+        z = max(0, min(z, borda * prumo))
+        if ressalto:                                          # degraus: parede a prumo e piso quase plano
+            t = z / degrau + .18 * math.sin(1.7 * x + 1.1 * y)
+            q = t - math.floor(t)
+            z += ressalto * degrau * (min(1, max(0, (q - .45) / .4)) - q) * min(1, z)
+        for px, py, pz, pr in platos:
+            d = math.hypot(x - px, y - py) - pr
+            if d < .4:
+                k = min(1, max(0, d / .4))
+                z = pz * (1 - k) + z * k
+                if d > .01:
+                    z = max(0, min(z, borda * 14))
+        if ressalto:
+            return z
+        t = z / degrau                                        # patamares de rocha, meio apagados
+        return z + degrau * .13 * math.sin(2 * math.pi * t + 1.3 * x) if z > .3 else z
 
-def pico(m, cu, cv, h, vf=-9, rmax=9, topo=(0, 0), n=15, k=7, q=.8):
-    """Morro facetado: paredão na base, arestas irregulares e ponta fora do centro."""
-    R = [alcance(cu, cv, 2 * math.pi * j / n, vf, rmax) for j in range(n)]
-    ar = [m.r.uniform(-.10, .10) + (.06 if j % 2 else -.06) for j in range(n)]
-    P = []
-    for i in range(k):
-        t = i / k
-        f = t * q + (1 - q) * (1 - (1 - t) ** 3)
-        L = []
-        for j in range(n):
-            a = 2 * math.pi * (j + (.0 if i == 0 else m.r.uniform(-.22, .22))) / n
-            r = R[j] * (1 - t) ** .85 * (1 if i == 0 else 1 + ar[j] * math.sin(math.pi * t) + m.r.uniform(-.06, .06))
-            z = -.05 if i == 0 else h * f * (1 + ar[j] * .55 * (1 - t) + m.r.uniform(-.05, .05))
-            L.append(Vector((cu + topo[0] * t + r * math.cos(a), cv + topo[1] * t + r * math.sin(a), z)))
-        P.append(L)
-    p = Vector((cu + topo[0], cv + topo[1], h))
-    for i in range(k):
-        for j in range(n):
-            l = (j + 1) % n
-            if i == k - 1:
-                m.faces("mina_rocha", [P[i][j], P[i][l], p], [(0, 1, 2)])
-                continue
-            a, b, c, d = P[i][j], P[i][l], P[i + 1][l], P[i + 1][j]
-            t = m.r.random()
-            for T in (((a, b, c), (a, c, d)) if (i + j) % 2 else ((a, b, d), (b, c, d))):
-                m.faces("mina_rocha", list(T), [(0, 1, 2)], tom=min(1, max(0, t + m.r.uniform(-.2, .2))))
-
-
-def penhasco(m, cu, cv, h, vf=-9, rmax=9, topo=(0, 0), n=10, k=5, cume=.42, gordo=.68):
-    """Morro de planos largos: cada anel tem menos pontos que o de baixo e o cume é um bloco inclinado, sem dobras convergindo."""
-    aneis = []
-    for i in range(k + 1):
-        t = i / k
-        c = max(4, round(n * (1 - .6 * t)))
-        fase = m.r.uniform(-.2, .2) + (i % 2) * .5
-        L = []
-        for j in range(c):
-            a = 2 * math.pi * (j + fase + (m.r.uniform(-.16, .16) if i else 0)) / c
-            r = alcance(cu, cv, a, vf, rmax)
-            r = r * (1 - t) ** gordo * (m.r.uniform(.98, 1.12) if (i + j) % 2 else m.r.uniform(.84, .96)) if 0 < i < k else (r if i == 0 else cume * m.r.uniform(.8, 1.2))
-            z = -.05 if i == 0 else h * t * (1 + m.r.uniform(-.07, .05)) if i < k else h * (1 - .055 * (1 + math.cos(a - .6)))
-            L.append((a, Vector((cu + topo[0] * t + r * math.cos(a), cv + topo[1] * t + r * math.sin(a), z))))
-        aneis.append(L)
-    for A, B in zip(aneis, aneis[1:]):          # costura anéis com contagens diferentes, pelo ângulo
-        na, nb, i, j = len(A), len(B), 0, 0
-        ang = lambda L, q: L[q % len(L)][0] + 2 * math.pi * (q // len(L))
-        j0 = min(range(-nb, nb), key=lambda q: abs(ang(B, q) - A[0][0]))
-        while i < na or j < nb:
-            a, b = A[i % na][1], B[(j0 + j) % nb][1]
-            if j >= nb or (i < na and ang(A, i + 1) + ang(A, i) <= ang(B, j0 + j + 1) + ang(B, j0 + j)):
-                m.faces("mina_rocha", [a, A[(i + 1) % na][1], b], [(0, 1, 2)])
-                i += 1
-            else:
-                m.faces("mina_rocha", [a, B[(j0 + j + 1) % nb][1], b], [(0, 1, 2)])
-                j += 1
-    T = [p for _, p in aneis[-1]]
-    m.faces("mina_rocha", T, [tuple(range(len(T)))], tom=.8)
+    pts, n = [], round(2 * LADO / passo) + 1
+    for i in range(n + 1):
+        for j in range(n + 1):
+            x = -LADO + (i + .5 * (j % 2)) * passo + R.uniform(-.3, .3) * passo
+            y = -LADO + j * passo + R.uniform(-.3, .3) * passo
+            x, y = max(-LADO, min(LADO, x)), max(-LADO, min(LADO, y))
+            if all(math.hypot(x - p[0], y - p[1]) > passo * .6 for p in picos):
+                pts.append((x, y))
+    if margem:                                                # beira fechada: sem ela a malha acaba no ar
+        k = [-LADO + i * passo * .7 for i in range(int(2 * LADO / passo / .7) + 1)] + [LADO]
+        pts = [p for p in pts if max(abs(p[0]), abs(p[1])) < LADO - .06]
+        pts += [(LADO, q) for q in k] + [(-LADO, q) for q in k] + [(q, LADO) for q in k[1:-1]] + [(q, -LADO) for q in k[1:-1]]
+    for px, py, _, pr in platos:
+        pts = [p for p in pts if math.hypot(p[0] - px, p[1] - py) > pr + .12]
+        pts += [(px, py)] + [(px + pr * math.cos(a * math.pi / 5), py + pr * math.sin(a * math.pi / 5)) for a in range(10)]
+    pts += [(p[0], p[1]) for p in picos]
+    V, _, F, *_ = delaunay_2d_cdt([Vector(p) for p in pts], [], [], 0, 1e-5)
+    calmo = lambda p: any(math.hypot(p[0] - q[0], p[1] - q[1]) < q[3] + .05 for q in platos)
+    Z = [max(-.01, altura(*p) + (R.uniform(-.14, .14) if altura(*p) > .5 and not calmo(p) else 0)) for p in V]
+    for f in F:
+        if max(Z[i] for i in f) > .02:
+            p = [Vector((*V[i], Z[i])) for i in f]
+            c = sum(p, Vector()) / 3
+            m.faces("mina_rocha", p, [(0, 1, 2)], tom=min(1, max(0, .5 + .3 * math.sin(c.z * 2.1 + c.x) + R.uniform(-.25, .25))))
 
 
 def boca(m, w, h, e, prof, telhado=True):
@@ -147,15 +133,14 @@ def boca(m, w, h, e, prof, telhado=True):
         for z in (h * .3, h + e * .3):       # cintas de ferro
             m.caixa("mina_ferro", (s * (w / 2 + e * .5 + (.06 if z < h else .02)), -.01, z), (e + .07, e + (.07 if z < h else .2), .1), .015)
         m.caixa("mina_ferro", (s * (w / 2 + e * .5 + .1), 0, 0), (e + .2, e + .2, .14), .03)
+    for s in (-1, 1):                        # paredes de prancha do túnel
+        for i in range(max(2, round(h / .36))):
+            q = h / max(2, round(h / .36))
+            m.caixa("mina_escora", (s * (w / 2 + e * .5), prof / 2 + .22, i * q), (.12, prof, q - .02), .02)
     if telhado:                              # pranchas sobre o túnel
         n = max(3, round((prof + .1) / .22))
         for i in range(n):
             m.caixa("mina_escora", (m.r.uniform(-.05, .05), .3 + i * .22, h + e * .95), (w + (2 * e + m.r.uniform(.1, .4) if i < 3 else -.3), .2, .1), .02)
-
-
-def bezier(P, n):
-    a, b, c, d = map(Vector, P)
-    return [a * (1 - t) ** 3 + b * 3 * t * (1 - t) ** 2 + c * 3 * t * t * (1 - t) + d * t ** 3 for t in (i / n for i in range(n + 1))]
 
 
 def trilho(m, P, bitola=.62, e=.09):
@@ -227,88 +212,134 @@ def lanterna(m, x, y, h=1.25):
     m.caixa("mina_ferro", (x + .27, y, h - .15), (.22, .22, .06), .02)
 
 
-def terreno(m, livre, n=60):
-    """Chão de terra, cascalho escuro e lascas de minério no piso livre; capim só na beira."""
-    m.caixa("mina_chao", (0, 0, -.02), (5.6, 5.6, .05), .02)
-    capim(m, 5.4, 110, lambda x, y: max(abs(x), abs(y)) < 2.35)
-    with m.em(rot=45):
-        for _ in range(n):
-            u, v = m.r.uniform(-3.4, 3.4), m.r.uniform(-3.4, .2)
-            if abs(u) + abs(v) < 3.6 and livre(u, v):
-                pedra(m, u, v, 0, m.r.uniform(.05, .13), "mina_minerio" if m.r.random() < .25 else "mina_rocha")
+def terreno(m, w, n=60):
+    """Chão de terra com meio-fio, cascalho escuro e lascas de minério no piso livre; capim só na beira."""
+    m.caixa("mina_chao", (0, 0, -.02), (5.9, 5.9, .05), .02)
+    m.meio_fio(5.9)
+    capim(m, 5.3, 110, lambda x, y: max(abs(x), abs(y)) < 2.35)
+    for _ in range(n):
+        x, y = m.r.uniform(-2.6, 2.6), m.r.uniform(-2.6, -.4)
+        if abs(x) > .75 and not (x < 0 and -2.75 < y < -1.4) and not (y > -1.2 and abs(x) < w / 2 + .5):
+            pedra(m, x, y, 0, m.r.uniform(.05, .13), "mina_minerio" if m.r.random() < .25 else "mina_rocha")
 
 
 def cercar(m, w, e, vb, prof, h, r):
     """Rochas que calçam a boca dos dois lados e por cima do túnel."""
     for s in (-1, 1):
-        for dv, k, z in ((.35, 1., 0), (.75, 1.15, .25), (.55, .8, .8), (.95, 1., 1.15)):
-            pedra(m, s * (w / 2 + e + r * .55 + m.r.uniform(0, .12)), vb + dv, z * h / 2, r * k)
+        for dv, k, z in ((.5, 1., 0), (.85, 1.1, .5), (1.0, .9, 1.1)):
+            pedra(m, s * (w / 2 + e + r * .6 + m.r.uniform(0, .1)), vb + dv, z * h / 2, r * k)
     for u in (-.36, .0, .36):
-        pedra(m, u * (w + e), vb + prof * .85, h + e * .95, r * m.r.uniform(.75, 1.))
+        pedra(m, u * (w + e), vb + prof * .9, h + e * .95, r * m.r.uniform(.75, 1.))
 
 
-def mina_1():
-    """Morro baixo e pontudo de rocha escura com boca de mina de arco de madeira, trilho e vagonete de minério cor de ferrugem."""
-    m = Malha(271)
+def roldana(m, x, y, z, r):
+    """Roda de ferro e madeira no plano XZ, com raios e cubo."""
+    n = 16
+    P = [(x + r * math.cos(2 * math.pi * i / n), z + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    for a, b in zip(P, P[1:] + P[:1]):
+        m.viga("mina_trilho", (a[0], y, a[1]), (b[0], y, b[1]), .15, .6)
+    for i in range(3):
+        a = math.pi * i / 3 + .3
+        m.viga("mina_viga", (x - r * math.cos(a), y, z - r * math.sin(a)), (x + r * math.cos(a), y, z + r * math.sin(a)), .09)
+    m.viga("mina_ferro", (x, y - .34, z), (x, y + .34, z), .13)
+
+
+def poco(m, x, y, z, s=1.):
+    """Boca de poço: estrado de pranchas com vão escuro no meio, assentado no terraço."""
+    with m.em(x, y, z - .06, 0, s):
+        for q in (-1, 1):
+            m.caixa("mina_escora", (0, q * .43, 0), (1.12, .26, .16), .02)
+            m.caixa("mina_escora", (q * .43, 0, 0), (.26, .62, .16), .02)
+        m.caixa("mina_vao", (0, 0, 0), (.64, .64, .1), .005)
+
+
+def torre_poco(m, x, y, z, h):
+    """Torre de poço baixa: quatro pernas abertas, travessas e roldana grande no alto."""
+    poco(m, x, y, z, .82)
+    with m.em(x, y, z - .15):
+        for sy in (-1, 1):
+            for sx in (-1, 1):
+                m.viga("mina_viga", (sx * .52, sy * .42, 0), (sx * .2, sy * .27, h), .16)
+            for t in (.38, .72):
+                a = .52 - .32 * t
+                m.viga("mina_viga", (-a - .06, sy * (.42 - .15 * t), h * t), (a + .06, sy * (.42 - .15 * t), h * t), .11)
+            m.caixa("mina_viga", (0, sy * .27, h - .04), (.7, .15, .17), .02)
+        for sx in (-1, 1):
+            m.viga("mina_viga", (sx * .4, -.36, h * .38), (sx * .4, .36, h * .38), .1)
+        roldana(m, 0, 0, h + .12, .5)
+        m.viga("mina_trilho", (-.04, 0, .1), (-.04, 0, h - .3), .06)
+
+
+def sarilho(m, x, y, z):
+    """Sarilho de mão sobre o poço: duas forquilhas, tambor com corda e manivela."""
+    poco(m, x, y, z, .85)
+    with m.em(x, y, z - .1):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                m.viga("mina_viga", (sx * .55, sy * .36, 0), (sx * .55, -sy * .07, 1.12), .13)
+        m.viga("mina_viga", (-.8, 0, .92), (.72, 0, .92), .2)
+        m.caixa("mina_escora", (0, 0, .78), (.5, .3, .3), .06, .9)
+        m.viga("mina_ferro", (-.8, 0, .92), (-.8, -.3, .72), .08)
+        m.viga("mina_ferro", (-.76, -.3, .72), (-1.02, -.3, .72), .08)
+        m.viga("mina_trilho", (0, 0, .1), (0, 0, .8), .06)
+
+
+def mina(semente, picos, w, h, e, vb, vag, mt, lan, **rocha):
+    """Morro com a boca na face -Y; trilho que sai da boca e curva para a esquerda, vagonete ao lado do vão e monte de minério à direita."""
+    m = Malha(semente)
     _material_rocha()
-    w, h, e, vb = 1.6, 1.8, .34, -.5
-    terreno(m, lambda u, v: v < -.9)
-    with m.em(rot=45):
-        pico(m, .1, .95, 3.6, vf=vb + .35, rmax=2.75, topo=(.25, -.1))
-        pico(m, -1.75, .6, 1.75, vf=-.3, rmax=1.35, n=11, k=5)
-        pico(m, 1.85, .5, 1.35, vf=-.4, rmax=1.3, n=11, k=5)
-        cercar(m, w, e, vb, 1.0, h, .4)
+    terreno(m, w)
+    prof = 1.3
+    with m.em(MX):
+        cercar(m, w, e, vb, prof, h, .24 * h ** .5 + .06)
         with m.em(0, vb):
-            boca(m, w, h, e, 1.0)
-        em = trilho(m, bezier(((0, vb + .1), (0, -1.9), (-.35, -2.35), (-1.45, -2.35)), 12))
-        x, y, r = em(.8)
-        vagonete(m, x, y, r, .86)
-        monte(m, 1.35, -1.75, 0, .5, .5, 26, .15)
-        lanterna(m, 1.45, -.95)
+            boca(m, w, h, e, prof)
+        r, yc = .95, -2.12                   # raio da curva e eixo do trecho junto à guia
+        reto, arco = vb + .3 - (yc + r), r * math.pi / 2
+        total = reto + arco + 2.72 + MX - r
+
+        def ponto(s):
+            if s < reto:
+                return Vector((0, vb + .3 - s))
+            if s < reto + arco:
+                a = (s - reto) / r
+                return Vector((-r + r * math.cos(a), yc + r - r * math.sin(a)))
+            return Vector((-r - (s - reto - arco), yc))
+        n = round(total / .27)
+        trilho(m, [ponto(total * i / n) for i in range(n + 1)], .68)
+        vagonete(m, -2.0, yc, 180, vag)
+    morro(m, picos, vb + .3, (MX - w / 2 - .2, MX + w / 2 + .2, vb + .95), **rocha)
+    monte(m, 2.1, -2.05, 0, *mt)
+    lanterna(m, -2.45, vb + .1, lan)
     return m
 
 
+MX = .1                  # eixo da boca
+
+
+def mina_1():
+    """Morro baixo de rocha escura com boca de mina de arco de madeira na face da frente, trilho e vagonete de minério cor de ferrugem."""
+    return mina(271, ((.3, 1.05, 3.6, 2.7), (-1.75, .75, 2.1, 1.7)), 2.1, 1.75, .36, -.75, .85, (.5, .5, 26, .15), 1.25)
+
+
 def mina_2():
-    """Morro de dois picos, mais alto, com boca larga, vagonete maior e monte de minério."""
-    m = Malha(272)
-    _material_rocha()
-    w, h, e, vb = 1.95, 2.3, .4, -.55
-    terreno(m, lambda u, v: v < -1.)
-    with m.em(rot=45):
-        penhasco(m, .35, 1.0, 4.95, vf=vb + .35, rmax=2.9, topo=(.35, .0), n=12, k=5)
-        penhasco(m, 1.35, .95, 3.5, vf=vb + .6, rmax=1.6, topo=(.1, 0), n=9, k=3, cume=.5)
-        penhasco(m, -1.7, .7, 3.2, vf=-.4, rmax=1.6, topo=(-.1, 0), n=9, k=3, cume=.38)
-        penhasco(m, 2.2, .4, 1.9, vf=-.5, rmax=1.3, n=8, k=2, cume=.4)
-        cercar(m, w, e, vb, 1.1, h, .48)
-        with m.em(0, vb):
-            boca(m, w, h, e, 1.1)
-        em = trilho(m, bezier(((0, vb + .1), (.45, -1.5), (.35, -2.1), (-.6, -2.8)), 12), .68)
-        x, y, r = em(.74)
-        vagonete(m, x, y, r, .98)
-        monte(m, 2.2, -.9, 0, .5, .75, 36, .17)
-        lanterna(m, -2.15, -.95, 1.4)
+    """Morro mais alto, com ombro à esquerda, boca larga e sarilho de mão num terraço à direita."""
+    P = (1.62, .95, 2.35, .7)
+    m = mina(272, ((.1, 1.3, 4.5, 2.5), (-.7, 1.4, 3.9, 2.0), (-1.85, .7, 3.2, 1.7), (1.75, 1.0, 3.0, 1.7)), 2.45, 2.2, .42, -.75, .9, (.55, .75, 36, .17), 1.4,
+             margem=.1, platos=(P,))
+    sarilho(m, *P[:3])
     return m
 
 
 def mina_3():
-    """Montanha de três picos com boca enorme, vagonete grande e monte alto de minério."""
-    m = Malha(273)
-    _material_rocha()
-    w, h, e, vb = 2.25, 2.75, .46, -.6
-    terreno(m, lambda u, v: v < -1.1)
-    with m.em(rot=45):
-        penhasco(m, .3, 1.0, 6.45, vf=vb + .35, rmax=2.8, topo=(.35, .0), n=12, k=6, cume=.46)
-        penhasco(m, 1.45, 1.0, 4.9, vf=vb + .6, rmax=1.6, topo=(.0, 0), n=9, k=4, cume=.5)
-        penhasco(m, -1.75, .75, 4.7, vf=-.4, rmax=1.7, topo=(-.05, .1), n=9, k=4, cume=.44)
-        penhasco(m, 2.2, .5, 3.4, vf=-.5, rmax=1.5, topo=(.05, 0), n=9, k=3, cume=.42)
-        cercar(m, w, e, vb, 1.2, h, .54)
-        with m.em(0, vb):
-            boca(m, w, h, e, 1.2)
-        em = trilho(m, bezier(((0, vb + .1), (.45, -1.5), (.35, -2.1), (-.6, -2.8)), 12), .72)
-        x, y, r = em(.74)
-        vagonete(m, x, y, r, 1.08)
-        monte(m, 2.4, -.75, 0, .5, 1.0, 46, .18)
-        lanterna(m, -2.35, -.95, 1.5)
+    """Maciço largo de três cumes, com ressaltos em degrau, boca enorme e torre de poço com roldana num terraço à direita."""
+    P = (1.6, .86, 2.9, .74)
+    m = mina(273, ((-.5, 1.75, 6.2, 2.2), (-1.75, .6, 5.2, 1.7), (1.05, 1.85, 5.3, 1.9), (1.7, .8, 3.6, 1.6)), 2.6, 2.6, .46, -.75, .95, (.6, 1.0, 46, .18), 1.5,
+             passo=.36, degrau=1.15, ressalto=.8, margem=.2, prumo=9.5,
+             platos=(P, (-.6, .75, 4.35, .42), (1.9, 1.85, 3.3, .36)))
+    torre_poco(m, *P[:3], 1.9)
+    for x, y, r in ((2.4, .1, .3), (2.36, .72, .42), (2.42, 1.3, .27), (2.3, 1.85, .46), (2.45, 2.4, .26), (1.7, 2.42, .36)):
+        pedra(m, x, y, 0, r, achata=1.05)      # rocha caída: quebra o pé do paredão
     return m
 
 

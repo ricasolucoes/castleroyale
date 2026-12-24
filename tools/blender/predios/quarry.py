@@ -1,8 +1,10 @@
 """Pedreira: cava em degraus de pedra clara e guindaste de madeira com bloco suspenso."""
 import math
+import random
 
 import bpy
 from mathutils import Vector
+from mathutils.geometry import delaunay_2d_cdt
 
 from castelo import Malha, Nos, capim, esc
 
@@ -164,6 +166,65 @@ def relva(m, P, z, n=3):
                 capim(m, .34, 9)
 
 
+def _passos(P, passo):
+    """Contorno fechado P dividido em trechos de até passo."""
+    r = []
+    for p, q in zip(P, P[1:] + P[:1]):
+        p, q = Vector(p), Vector(q)
+        n = max(1, math.ceil((q - p).length / passo))
+        r += [p + (q - p) * i / n for i in range(n)]
+    return r
+
+
+def capa(m, P, borda, z):
+    """Grama baixa sobre o trecho P do bloco de contorno borda: beira irregular na rocha e franjas que escorrem pela face do bloco."""
+    R = random.Random(round(sum(a + 7 * b for a, b in P) * 100))      # não mexe no sorteio do resto
+    f = [R.uniform(0, 6.28) for _ in range(6)]
+    onda = lambda s, k: math.sin(s * 5.1 + f[k]) * .5 + math.sin(s * 11.7 + f[k + 1]) * .3 + math.sin(s * 23. + f[k + 2]) * .2
+    c = sum((Vector(p) for p in P), Vector((0, 0))) / len(P)
+    A = [p + (p - c).normalized() * .09 * onda(p.x + 1.7 * p.y, 0) for p in _passos(P, .07)]
+    B = _passos(borda, .07)
+    solto = [Vector((R.uniform(min(p.x for p in A), max(p.x for p in A)), R.uniform(min(p.y for p in A), max(p.y for p in A)))) for _ in range(90)]
+    na, nb = len(A), len(B)
+    V, _, F, _, _, FO = delaunay_2d_cdt(A + B + solto, [], [list(range(na)), list(range(na, na + nb))], 0, 1e-5)
+    F = [t for t, o in zip(F, FO) if 0 in o and 1 in o]
+    arestas = {(t[i], t[(i + 1) % 3]) for t in F for i in range(3)}
+    fora = [(i, j) for i, j in arestas if (j, i) not in arestas]
+    if not fora:
+        return
+    prox = {i: j for i, j in fora}
+    ant = {j: i for i, j in fora}
+
+    def no_corte(p):                      # o ponto está na beira livre do bloco?
+        if p.x < .02 or p.y < .02:
+            return False
+        for a, b in zip(borda, borda[1:] + borda[:1]):
+            a, b = Vector(a), Vector(b)
+            t = max(0, min(1, (p - a).dot(b - a) / (b - a).length_squared))
+            if (p - a - (b - a) * t).length < .012:
+                return True
+        return False
+    mundo = lambda p, h: (p.x - 2.8, 2.8 - p.y, z + h)
+    alto = {i: .055 if i in prox else .1 + R.uniform(-.02, .035) for t in F for i in t}
+    for t in F:                           # planta espelhada em b: inverte a ordem
+        m.faces("grama_chao", [mundo(V[i], alto[i]) for i in reversed(t)], [(0, 1, 2)], tom=R.uniform(.35, .65))
+    pe = {}
+    for i, j in fora:
+        for k in (i, j):
+            if k in pe:
+                continue
+            d = V[prox.get(k, k)] - V[ant.get(k, k)]
+            n = Vector((d.y, -d.x)).normalized() if d.length > 1e-6 else Vector((0, 0))
+            if no_corte(V[k]):
+                q = max(0, onda((V[k].x - V[k].y) * 1.3, 3))
+                pe[k] = [(V[k] + n * .05, .01), (V[k] + n * .055, -.09 - .34 * q)]
+            else:
+                pe[k] = [(V[k] + n * .02, .02), (V[k] + n * .03, -.01)]
+        a, b = pe[i], pe[j]
+        for (p, hp), (q, hq), (r, hr), (s, hs) in (((V[i], alto[i]), (V[j], alto[j]), b[0], a[0]), (a[0], b[0], b[1], a[1])):
+            m.faces("grama_chao", [mundo(p, hp), mundo(q, hq), mundo(r, hr), mundo(s, hs)], [(0, 1, 2, 3)], tom=R.uniform(.25, .6))
+
+
 def desmonte(m, Z, L):
     """Rocha bruta caída nos cantos dos degraus: (a, b, bancada, raio)."""
     for a, b, k, r in L:
@@ -176,7 +237,7 @@ def pedreira_1():
     m = Malha(71)
     for n in ("quarry_rocha", "quarry_bloco"):
         _material_rocha(n)
-    m.caixa("terra", (0, 0, -.02), (5.6, 5.6, .05), .02)
+    m.caixa("terra", (0, 0, -.02), (5.9, 5.9, .05), .02)
     # cava: três bancadas em L contra os lados do fundo, mais baixas nas pontas
     D = (.74, .52, .66)
     Z = alturas(D)
@@ -227,6 +288,7 @@ def pedreira_1():
     m.arbusto(1.1, 2.45, .24)
     m.arbusto(-2.5, -1.9, .2)
     capim(m, 5.4, 120, lambda x, y: abs(x) < 2.1 and abs(y) < 2.1 or nivel(x, y))
+    m.meio_fio(5.9)
     return m
 
 
@@ -329,17 +391,21 @@ BANCADAS_3 = [
 ]
 
 
-def cava(m, bancadas, D, morro, soltos, caidas=(), verdes=()):
-    """Chão, bancadas de alturas D, morro no alto, blocos soltos (a, b, bancada, tamanho, giro), rocha caída e relva (bancada, contorno)."""
+def cava(m, bancadas, D, morro, soltos, caidas=(), verdes=(), soltas=()):
+    """Chão, bancadas de alturas D, morro no alto, blocos soltos (a, b, bancada, tamanho, giro), rocha caída e verde (bancada, contorno): relva em placa ou, em soltas, capa que escorre pela borda do bloco."""
     Z = alturas(D)
     for n in ("quarry_rocha", "quarry_bloco"):
         _material_rocha(n)
-    m.caixa("terra", (0, 0, -.02), (5.6, 5.6, .05), .02)
+    m.caixa("terra", (0, 0, -.02), (5.9, 5.9, .05), .02)
+    cortes = []
     for k, P in enumerate(bancadas):
-        bancada(m, torto(P, m.r), Z[k], D[k], k)
+        cortes.append(torto(P, m.r))
+        bancada(m, cortes[k], Z[k], D[k], k)
     desmonte(m, Z, caidas)
     for k, P in verdes:
         relva(m, P, Z[k])
+    for k, P in soltas:
+        capa(m, P, cortes[k - 1], Z[k])
     ka, kb = morro
     M = [(a * ka, b * kb) for a, b in MORRO]
     with m.em(z=Z[-1]):
@@ -401,6 +467,7 @@ def pedreira_2():
     no_chao(m, BANCADAS_2[0], lambda x, y: math.hypot(x - .3, y + .75) < .95)
     m.arbusto(1.6, 2.45, .24)
     m.arbusto(-2.5, -2.35, .2)
+    m.meio_fio(5.9)
     return m
 
 
@@ -410,9 +477,9 @@ def pedreira_3():
     D = (.94, .6, .84, .56, .62)
     cava(m, BANCADAS_3, D, (.82, .6), ((2.05, 2.6, 1, (.42, .5, .36), 5), (.8, 4.08, 1, (.7, .46, .4), -4), (3.25, .38, 2, (.46, .4, .34), 14)),
          ((2.65, 1.45, 1, .34), (1.5, 2.2, 2, .26), (2.2, 1.0, 2, .24)),
-         ((4, [(1.3, 0), (2.27, 0), (2.2, .34), (1.9, .54), (1.3, .6)]), (4, [(0, 1.35), (.56, 1.35), (.68, 1.8), (.5, 2.24), (0, 2.32)]),
-          (3, [(0, 2.2), (.6, 2.2), (.8, 2.6), (.62, 3.0), (0, 3.08)]), (3, [(2.2, 0), (2.97, 0), (2.9, .4), (2.6, .56), (2.2, .6)]),
-          (5, [(0, 0), (1.42, 0), (1.36, .4), (.58, .48), (.5, 1.3), (0, 1.38)])))
+         soltas=((4, [(1.3, 0), (2.5, 0), (2.5, .42), (2.2, .5), (1.9, .85), (1.3, .6)]), (4, [(0, 1.35), (.56, 1.35), (1.0, 1.7), (.95, 2.1), (.6, 2.55), (0, 2.55)]),
+          (3, [(0, 2.2), (.6, 2.2), (1.2, 2.5), (1.2, 2.8), (.7, 3.3), (0, 3.3)]), (3, [(2.2, 0), (3.2, 0), (3.2, .45), (2.8, .6), (2.6, .98), (2.2, .6)]),
+          (5, [(0, 0), (1.7, 0), (1.7, .45), (1.0, .8), (.8, 1.2), (.4, 1.7), (0, 1.7)])))
     with m.em(.3, -.75, 0, 45):
         guindaste(m, 7.2, 2.95, 1.55, 2.35, .52, roda=1.2)
     for x, y, z, s, r in ((1.0, -2.2, 0, (.74, .66, .54), 4), (1.82, -2.25, 0, (.74, .64, .52), -5), (1.42, -2.22, .53, (.74, .58, .48), 7)):
@@ -422,6 +489,7 @@ def pedreira_3():
     no_chao(m, BANCADAS_3[0], lambda x, y: math.hypot(x - .3, y + .75) < .95 or abs(x - y - 1.05) < .8 and x < .3)
     m.arbusto(1.95, 2.45, .22)
     m.arbusto(-2.5, -2.3, .22)
+    m.meio_fio(5.9)
     return m
 
 
