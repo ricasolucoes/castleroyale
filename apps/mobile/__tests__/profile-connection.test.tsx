@@ -1,9 +1,10 @@
 import React from 'react';
-import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import type { ReactTestInstance } from 'react-test-renderer';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { apiRequest } from '../src/api/client';
+import { ApiError, apiRequest } from '../src/api/client';
 import ProfileScreen from '../app/(tabs)/profile';
 import { useCameraStore } from '../src/features/world/state/cameraStore';
 import { LogoutConfirm } from '../src/shared/components/LogoutConfirm';
@@ -76,6 +77,10 @@ function open(queries: object = { retry: false }) {
   );
 }
 const button = (name: string) => screen.getByRole('button', { name });
+const sheet = () => within(screen.getByTestId('logout-confirm'));
+const confirmLeave = () => sheet().getByRole('button', { name: 'Sair mesmo assim' });
+const LINK = 'Vincular e-mail e senha';
+const LINK_OFFLINE = 'Conecte-se à internet para vincular.';
 const logouts = () => request.mock.calls.filter(([path]) => path === '/auth/logout');
 
 beforeEach(() => {
@@ -129,25 +134,209 @@ describe('profile without an answer', () => {
 
     fireEvent.press(button('Sair da conta'));
     expect(screen.getByTestId('logout-confirm')).toBeTruthy();
-    fireEvent.press(button('Sair mesmo assim'));
+    fireEvent.press(confirmLeave());
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/auth/login'));
     expect(mockClearTokens).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the way out smaller than trying again until there is a profile', async () => {
-    const width = () =>
-      (StyleSheet.flatten(button('Sair da conta').props['style']) as ViewStyle | undefined)
-        ?.alignSelf;
+  it('keeps the way out compact until there is a profile, so trying again leads', async () => {
+    const shape = () => StyleSheet.flatten(button('Sair da conta').props['style'])?.alignSelf;
     bootstrap = () => Promise.reject(NO_ANSWER);
     open();
     await screen.findByText('Não foi possível conectar');
-    expect(width()).toBe('center');
+    expect(shape()).toBe('center');
 
     bootstrap = async () => PROFILE;
     fireEvent.press(button('Tentar novamente'));
     await screen.findByText('Aureliano');
-    expect(width()).toBeUndefined();
+    expect(shape()).toBeUndefined();
+  });
+
+  it('shows the retry running on its own button', async () => {
+    open();
+    await screen.findByText('Aureliano');
+    bootstrap = () => Promise.reject(NO_ANSWER);
+    await act(() => client.refetchQueries({ queryKey: ['game', 'profile'] }));
+    await screen.findByTestId('stale-data-notice');
+
+    bootstrap = () => new Promise(() => undefined);
+    fireEvent.press(button('Tentar novamente'));
+    await waitFor(() => expect(button('Tentar novamente')).toBeBusy());
+    expect(button('Tentar novamente')).toBeDisabled();
+  });
+});
+
+describe('linking without a connection', () => {
+  const realWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const realOnLine = Object.getOwnPropertyDescriptor(globalThis.navigator, 'onLine');
+  const listeners = new Map<string, Set<() => void>>();
+  const report = (onLine: boolean) =>
+    act(() => {
+      Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
+      listeners.get(onLine ? 'online' : 'offline')?.forEach((listener) => listener());
+    });
+
+  beforeEach(() => {
+    listeners.clear();
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        addEventListener: (type: string, listener: () => void) =>
+          listeners.set(type, (listeners.get(type) ?? new Set()).add(listener)),
+        removeEventListener: (type: string, listener: () => void) =>
+          listeners.get(type)?.delete(listener),
+      },
+    });
+  });
+  afterEach(() => {
+    screen.unmount();
+    if (realWindow) Object.defineProperty(globalThis, 'window', realWindow);
+    if (realOnLine) Object.defineProperty(globalThis.navigator, 'onLine', realOnLine);
+    else Reflect.deleteProperty(globalThis.navigator, 'onLine');
+  });
+
+  it('waits with the reason, and comes back with the connection', async () => {
+    open();
+    await screen.findByText('Aureliano');
+    expect(button(LINK)).toBeEnabled();
+    expect(screen.queryByText(LINK_OFFLINE)).toBeNull();
+
+    report(false);
+    expect(button(LINK)).toBeDisabled();
+    expect(screen.getByText(LINK_OFFLINE)).toBeTruthy();
+    fireEvent.press(button(LINK));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(button('Sair da conta')).toBeEnabled();
+
+    report(true);
+    expect(button(LINK)).toBeEnabled();
+    expect(screen.queryByText(LINK_OFFLINE)).toBeNull();
+  });
+
+  it('follows the connection with the confirmation open, where leaving still works', async () => {
+    open();
+    await screen.findByText('Aureliano');
+    fireEvent.press(button('Sair da conta'));
+
+    report(false);
+    expect(sheet().getByRole('button', { name: LINK })).toBeDisabled();
+    expect(sheet().getByText(LINK_OFFLINE)).toBeTruthy();
+    expect(confirmLeave()).toBeEnabled();
+    report(true);
+    expect(sheet().getByRole('button', { name: LINK })).toBeEnabled();
+
+    report(false);
+    fireEvent.press(confirmLeave());
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/auth/login'));
+  });
+
+  it('waits too while the refresh is paused, which is when the notice says so', async () => {
+    open({ retry: 1, retryDelay: 1 });
+    await screen.findByText('Aureliano');
+    onlineManager.setOnline(false);
+    bootstrap = () => Promise.reject(NO_ANSWER);
+    act(() => void client.refetchQueries({ queryKey: ['game', 'profile'] }));
+
+    expect(await screen.findByText('Sem conexão')).toBeTruthy();
+    expect(button(LINK)).toBeDisabled();
+
+    bootstrap = async () => PROFILE;
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(button(LINK)).toBeEnabled());
+  });
+
+  it.each([
+    [
+      'the server fails',
+      new ApiError(500, { error: { code: 'SERVER_ERROR', message: 'x', retryable: false } }),
+    ],
+    ['the server does not answer', NO_ANSWER],
+  ])('stays available when %s', async (_name, error) => {
+    open();
+    await screen.findByText('Aureliano');
+    bootstrap = () => Promise.reject(error);
+    await act(() => client.refetchQueries({ queryKey: ['game', 'profile'] }));
+
+    expect(await screen.findByTestId('stale-data-notice')).toBeTruthy();
+    expect(button(LINK)).toBeEnabled();
+    expect(screen.queryByText(LINK_OFFLINE)).toBeNull();
+  });
+});
+
+describe('the width of the profile', () => {
+  const hostChildren = (node: ReactTestInstance): ReactTestInstance[] =>
+    node.children.flatMap((child) => {
+      if (typeof child === 'string') return [];
+      return typeof child.type === 'string' ? [child] : hostChildren(child);
+    });
+  const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+  const showOn = (width: number, height: number) => {
+    const size = { width, height, scale: 1, fontScale: 1 };
+    Dimensions.set({ window: size, screen: size });
+  };
+  const direction = () =>
+    StyleSheet.flatten(screen.getByTestId('profile-columns').props['style']).flexDirection;
+  const maxWidth = () =>
+    StyleSheet.flatten(screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle']).maxWidth;
+  const sizeOf = (text: string) => StyleSheet.flatten(screen.getByText(text).props['style']).fontSize;
+  afterEach(() => act(() => Dimensions.set(initial)));
+
+  it.each([
+    ['a phone', 360, 800],
+    ['a phone on its side', 915, 412],
+  ])('is one reading column on %s', async (_name, width, height) => {
+    showOn(width, height);
+    open();
+    await screen.findByText('Aureliano');
+
+    expect(direction()).toBe('column');
+    expect(maxWidth()).toBe(576);
+    expect(sizeOf('Governador')).toBe(12);
+  });
+
+  it('is two columns from edge to edge on a tablet, with larger text', async () => {
+    showOn(820, 1180);
+    open();
+    await screen.findByText('Aureliano');
+
+    expect(direction()).toBe('row');
+    expect(maxWidth()).toBeUndefined();
+    expect(sizeOf('Aureliano')).toBe(24);
+    expect(sizeOf('Governador')).toBe(14);
+    expect(sizeOf('Boreal')).toBe(18);
+  });
+
+  it.each([
+    ['guest', 'Convidado'],
+    ['email', 'Protegida'],
+  ])('puts the way out right under the account card on a tablet (%s)', async (kind, badge) => {
+    showOn(820, 1180);
+    mockGetAccountKind.mockResolvedValue(kind);
+    open();
+    await screen.findByText(badge);
+
+    const columns = hostChildren(screen.getByTestId('profile-columns'));
+    expect(columns).toHaveLength(2);
+    expect(within(columns[0]!).queryByRole('button')).toBeNull();
+    const [account, wayOut, ...rest] = hostChildren(columns[1]!);
+    expect(rest).toHaveLength(0);
+    expect(within(account!).getByText(badge)).toBeTruthy();
+    // As tall as what it says, not as the other column.
+    expect(StyleSheet.flatten(account!.props['style']).flexGrow).toBeUndefined();
+    expect(wayOut).toBe(button('Sair da conta'));
+  });
+
+  it('keeps the edge-to-edge margins on a tablet without a profile', async () => {
+    showOn(820, 1180);
+    bootstrap = () => Promise.reject(NO_ANSWER);
+    open();
+    await screen.findByText('Não foi possível conectar');
+
+    expect(
+      StyleSheet.flatten(screen.UNSAFE_getAllByType(ScrollView)[0]!.props['contentContainerStyle'])
+        .maxWidth,
+    ).toBeUndefined();
   });
 });
 
@@ -189,7 +378,7 @@ describe('logging out', () => {
     open();
     await screen.findByText('Aureliano');
     fireEvent.press(button('Sair da conta'));
-    fireEvent.press(button('Sair mesmo assim'));
+    fireEvent.press(confirmLeave());
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/auth/login'));
     expect(logouts()).toHaveLength(1);
@@ -207,7 +396,7 @@ describe('logging out', () => {
     open();
     await screen.findByText('Aureliano');
     fireEvent.press(button('Sair da conta'));
-    fireEvent.press(button('Sair mesmo assim'));
+    fireEvent.press(confirmLeave());
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/auth/login'));
     screen.unmount();
     expect(useCameraStore.getState()).toMatchObject({ selectedX: null, selectedY: null });
@@ -217,7 +406,7 @@ describe('logging out', () => {
     open();
     await screen.findByText('Aureliano');
     fireEvent.press(button('Sair da conta'));
-    const leave = button('Sair mesmo assim');
+    const leave = confirmLeave();
     act(() => {
       fireEvent.press(leave);
       fireEvent.press(leave);
@@ -227,12 +416,42 @@ describe('logging out', () => {
     expect(logouts()).toHaveLength(1);
   });
 
+  it('says it is leaving, with progress and nothing left to choose or repeat', async () => {
+    open();
+    await screen.findByText('Aureliano');
+    request.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.press(button('Sair da conta'));
+    fireEvent.press(confirmLeave());
+
+    expect(await sheet().findByRole('header', { name: 'Saindo da conta...' })).toBeTruthy();
+    expect(sheet().queryByText(/não dá para voltar à sua cidade/)).toBeNull();
+    expect(sheet().getAllByRole('button')).toHaveLength(1);
+    expect(confirmLeave()).toBeBusy();
+
+    fireEvent.press(confirmLeave());
+    expect(logouts()).toHaveLength(1);
+    expect(mockSheet.mock.lastCall![0]).toMatchObject({ enablePanDownToClose: false });
+  });
+
+  it('shows a protected account leaving on the button itself, once', async () => {
+    mockGetAccountKind.mockResolvedValue('email');
+    open();
+    await screen.findByText('Protegida');
+    request.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.press(button('Sair da conta'));
+
+    await waitFor(() => expect(button('Saindo da conta...')).toBeBusy());
+    fireEvent.press(button('Saindo da conta...'));
+    expect(logouts()).toHaveLength(1);
+  });
+
   it('reopens while the sheet dragged closed is still settling', async () => {
     open();
     await screen.findByText('Aureliano');
     fireEvent.press(button('Sair da conta'));
     const { onClose: lateClose } = mockSheet.mock.lastCall![0] as { onClose: () => void };
 
+    // The profile's own, behind the sheet.
     fireEvent.press(button('Sair da conta'));
     act(() => lateClose());
     expect(screen.getByTestId('logout-confirm')).toBeTruthy();
@@ -255,17 +474,18 @@ describe('logging out', () => {
 
 describe('the confirmation sheet', () => {
   const show = (isLoggingOut = false, onCancel = jest.fn()) => {
-    const sheet = (busy: boolean) => (
+    const confirm = (busy: boolean) => (
       <LogoutConfirm
         accountKind="guest"
+        isOffline={false}
         isLoggingOut={busy}
         onLink={jest.fn()}
         onLogout={jest.fn()}
         onCancel={onCancel}
       />
     );
-    const view = render(sheet(isLoggingOut));
-    return { onCancel, setBusy: (busy: boolean) => view.rerender(sheet(busy)) };
+    const view = render(confirm(isLoggingOut));
+    return { onCancel, setBusy: (busy: boolean) => view.rerender(confirm(busy)) };
   };
   const backdrop = () => screen.getByTestId('backdrop', { includeHiddenElements: true }).props;
 

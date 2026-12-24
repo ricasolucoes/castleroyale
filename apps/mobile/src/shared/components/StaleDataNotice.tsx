@@ -68,8 +68,9 @@ export function StaleDataNotice({
       </View>
       <Button
         variant="secondary"
-        title={isRetrying ? t('common.retrying') : t('common.retry')}
-        disabled={isRetrying}
+        // The same label while it retries, so the notice keeps its size.
+        title={t('common.retry')}
+        loading={isRetrying}
         onPress={onRetry}
       />
     </View>

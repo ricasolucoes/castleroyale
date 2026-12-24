@@ -138,4 +138,23 @@ describe('how it is shown', () => {
     expect(screen.getByText('Dados antigos.')).toBeTruthy();
     expect(screen.queryByText('Sem conexão')).toBeNull();
   });
+
+  it('keeps the same words on a notice while it retries, with the button busy', () => {
+    const onRetry = jest.fn();
+    const notice = (isRetrying: boolean) => (
+      <StaleDataNotice error={null} isPaused {...common} isRetrying={isRetrying} onRetry={onRetry} />
+    );
+    const words = () => screen.getAllByText(/./).map((node) => node.props['children'] as unknown);
+
+    render(notice(false));
+    const atRest = words();
+    expect(atRest).toContain('Tentar novamente');
+
+    screen.rerender(notice(true));
+    expect(words()).toEqual(atRest);
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Tentar novamente', busy: true, disabled: true }),
+    );
+    expect(onRetry).not.toHaveBeenCalled();
+  });
 });

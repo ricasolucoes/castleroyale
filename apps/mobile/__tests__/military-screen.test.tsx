@@ -1,4 +1,5 @@
 import React from 'react';
+import { Dimensions, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MilitaryData } from '@castleroyale/contracts';
@@ -90,6 +91,19 @@ describe('military screen', () => {
     expect(screen.queryByText('6.800 de poder')).toBeNull();
     expect(screen.getByText('Ainda não é possível treinar tropas.')).toBeTruthy();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('keeps its reading column on a tablet, where the profile takes the whole width', async () => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    const tablet = { width: 820, height: 1180, scale: 1, fontScale: 1 };
+    Dimensions.set({ window: tablet, screen: tablet });
+    request.mockResolvedValue(military(unit('militia', 340)));
+    open();
+    await screen.findByText('6.800');
+
+    const content = screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle'];
+    expect(StyleSheet.flatten(content)).toMatchObject({ maxWidth: 576, alignSelf: 'center' });
+    act(() => Dimensions.set(initial));
   });
 
   it("gives each unit's own total when there is more than one", async () => {

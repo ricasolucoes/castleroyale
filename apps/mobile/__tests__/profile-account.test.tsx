@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import ProfileScreen from '../app/(tabs)/profile';
+import { Text } from '../src/shared/components/Text';
 
 const mockGetAccountKind = jest.fn();
 const mockPush = jest.fn();
@@ -78,6 +79,18 @@ describe('account block on the profile', () => {
 
     fireEvent.press(screen.getByText(LINK));
     expect(mockPush).toHaveBeenCalledWith('/auth/upgrade');
+  });
+
+  it('puts the account after the place, and names world and city once each', async () => {
+    mockGetAccountKind.mockResolvedValue('guest');
+    open();
+    await screen.findByText(GUEST_COPY);
+
+    const texts = screen.UNSAFE_getAllByType(Text).map((node) => node.props['children'] as unknown);
+    const order = ['Aureliano', 'Mundo', 'Cidade', 'Coordenadas 1, 2', 'Conta', 'Sair da conta'];
+    expect(texts.filter((text) => order.includes(text as string))).toEqual(order);
+    expect(screen.queryByText('Sessão ativa')).toBeNull();
+    expect(screen.queryByText(/Código do mundo/)).toBeNull();
   });
 
   it.each([

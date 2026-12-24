@@ -11,10 +11,13 @@ import { ActionError } from '@/shared/components/ActionError';
 import { Badge, type BadgeProps } from '@/shared/components/Badge';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
+import { LinkAccountButton } from '@/shared/components/LinkAccountButton';
 import { LogoutConfirm } from '@/shared/components/LogoutConfirm';
 import { TabQueryScreen } from '@/shared/components/TabQueryScreen';
 import { Text } from '@/shared/components/Text';
 import { errorKey } from '@/shared/utils/failure';
+import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -58,6 +61,10 @@ export default function ProfileScreen() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const profileQuery = useTabQuery(PROFILE_QUERY);
+  const isTablet = useIsTablet();
+  // What `describeFailure` calls offline. A server that fails is not.
+  const isDeviceOffline = useIsDeviceOffline();
+  const isOffline = isDeviceOffline || profileQuery.isPaused;
   const logoutButton = useRef<View>(null);
   const isLeaving = useRef(false);
   const hasLeft = useRef(false);
@@ -124,6 +131,7 @@ export default function ProfileScreen() {
   }
 
   function askToLogout() {
+    if (isLeaving.current) return;
     if (kind === 'guest' || kind === 'unknown') setConfirmation(++confirmationCount.current);
     else leave();
   }
@@ -134,17 +142,64 @@ export default function ProfileScreen() {
     if (Platform.OS === 'web') logoutButton.current?.focus();
   }, [confirmation]);
 
+  const nameVariant = isTablet ? 'title' : 'heading';
+  const textVariant = isTablet ? 'heading' : 'body';
+  // One size up, but still the weight of running text.
+  const textStyle = { fontWeight: theme.typography.body.weight } as const;
+  const smallVariant = isTablet ? 'label' : 'caption';
+
   const styles = StyleSheet.create({
-    section: { gap: theme.spacing.xs },
-    identity: { gap: theme.spacing.md },
-    identityHeader: {
+    // Side by side on a tablet; on a phone, one column in the same order.
+    columns: { flexDirection: isTablet ? 'row' : 'column', gap: theme.spacing.lg },
+    column: { gap: theme.spacing.lg, ...(isTablet && { flex: 1 }) },
+    card: { gap: theme.spacing.md },
+    playerCard: { gap: theme.spacing.xs },
+    accountHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: theme.spacing.md,
     },
-    identityCopy: { flex: 1, gap: theme.spacing.xs },
+    row: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.md },
+    rowLabel: { ...textStyle, minWidth: theme.spacing['3xl'] + theme.spacing.lg },
+    rowValue: { flex: 1, gap: theme.spacing.xs },
   });
+
+  // With the confirmation open, its button is the one that was pressed.
+  const isLeavingHere = logout.isPending && confirmation === null;
+  const openLink = () => router.push('/auth/upgrade');
+  const placeRow = (label: string, value: string, detail?: string) => (
+    <View style={styles.row}>
+      <Text variant={textVariant} color={theme.color.text.secondary} style={styles.rowLabel}>
+        {label}
+      </Text>
+      <View style={styles.rowValue}>
+        <Text variant={textVariant} style={textStyle}>
+          {value}
+        </Text>
+        {detail !== undefined && (
+          <Text variant={smallVariant} color={theme.color.text.secondary}>
+            {detail}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+
+  const wayOut = (
+    <>
+      {logout.error && <ActionError message={t(errorKey(logout.error))} />}
+      <Button
+        ref={logoutButton}
+        title={isLeavingHere ? t('profile.logging_out') : t('profile.logout')}
+        onPress={askToLogout}
+        loading={isLeavingHere}
+        variant="danger"
+        // With nothing loaded, trying again is the main action.
+        {...(!hasProfile && { style: { alignSelf: 'center' } })}
+      />
+    </>
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -153,66 +208,48 @@ export default function ProfileScreen() {
         title={t('profile.title')}
         loadingMessage={t('profile.loading')}
         staleMessage={t('profile.stale')}
-        footer={
-          <>
-            {logout.error && <ActionError message={t(errorKey(logout.error))} />}
-            <Button
-              ref={logoutButton}
-              title={logout.isPending ? t('profile.logging_out') : t('profile.logout')}
-              onPress={askToLogout}
-              disabled={logout.isPending}
-              variant="danger"
-              // With nothing loaded, trying again is the main action.
-              {...(!hasProfile && { style: { alignSelf: 'center' } })}
-            />
-          </>
-        }
+        fillsWidth={isTablet}
+        // With a profile it goes under the account, in the same column.
+        footer={!hasProfile && wayOut}
       >
         {(profile) => (
-          <>
-            <Card style={styles.identity}>
-              <View style={styles.identityHeader}>
-                <View style={styles.identityCopy}>
-                  <Text variant="heading">{profile.player.name}</Text>
-                  <Text variant="caption" color={theme.color.text.secondary}>
-                    {t('profile.player')}
-                  </Text>
-                </View>
-                <Badge label={t('profile.active')} variant="success" />
-              </View>
-            </Card>
+          <View testID="profile-columns" style={styles.columns}>
+            <View style={styles.column}>
+              <Card style={styles.playerCard}>
+                <Text variant={nameVariant}>{profile.player.name}</Text>
+                <Text variant={smallVariant} color={theme.color.text.secondary}>
+                  {t('profile.player')}
+                </Text>
+              </Card>
 
-            {account && (
-              <Card style={styles.identity}>
-                <View style={styles.identityHeader}>
-                  <Text variant="heading">{t('profile.account')}</Text>
-                  {account.badge && (
-                    <Badge label={t(account.badge.label)} variant={account.badge.variant} />
-                  )}
-                </View>
-                <Text>{t(account.copy)}</Text>
-                {account.canLink && (
-                  <Button title={t('profile.link_email')} onPress={() => router.push('/auth/upgrade')} />
+              <Card style={styles.card}>
+                {placeRow(t('profile.world'), profile.world.name)}
+                {placeRow(
+                  t('profile.city'),
+                  t(profile.city.name_key),
+                  t('world.coordinates', { x: profile.city.x, y: profile.city.y }),
                 )}
               </Card>
-            )}
+            </View>
 
-            <Card style={styles.section}>
-              <Text variant="heading">{t('profile.world')}</Text>
-              <Text>{profile.world.name}</Text>
-              <Text variant="caption" color={theme.color.text.secondary}>
-                {t('profile.world_code', { code: profile.world.code })}
-              </Text>
-            </Card>
-
-            <Card style={styles.section}>
-              <Text variant="heading">{t('profile.city')}</Text>
-              <Text>{t(profile.city.name_key)}</Text>
-              <Text variant="caption" color={theme.color.text.secondary}>
-                {t('world.coordinates', { x: profile.city.x, y: profile.city.y })}
-              </Text>
-            </Card>
-          </>
+            <View style={styles.column}>
+              {account && (
+                <Card style={styles.card}>
+                  <View style={styles.accountHeader}>
+                    <Text variant={nameVariant}>{t('profile.account')}</Text>
+                    {account.badge && (
+                      <Badge label={t(account.badge.label)} variant={account.badge.variant} />
+                    )}
+                  </View>
+                  <Text variant={textVariant} style={textStyle}>
+                    {t(account.copy)}
+                  </Text>
+                  {account.canLink && <LinkAccountButton isOffline={isOffline} onPress={openLink} />}
+                </Card>
+              )}
+              {wayOut}
+            </View>
+          </View>
         )}
       </TabQueryScreen>
 
@@ -220,8 +257,9 @@ export default function ProfileScreen() {
         <LogoutConfirm
           key={confirmation}
           accountKind={kind}
+          isOffline={isOffline}
           isLoggingOut={logout.isPending}
-          onLink={() => router.push('/auth/upgrade')}
+          onLink={openLink}
           onLogout={leave}
           onCancel={cancelLogout}
         />

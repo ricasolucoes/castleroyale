@@ -18,6 +18,8 @@ export type TabQueryScreenProps<TData> = {
   onScrollLayout?: () => void;
   /** Stays under a failed first load too, for what must not depend on the data. */
   footer?: ReactNode;
+  /** Uses the whole width, between the same margins, instead of one reading column. */
+  fillsWidth?: boolean;
   children: (data: TData) => ReactNode;
 };
 
@@ -36,6 +38,7 @@ export function TabQueryScreen<TData>({
   scrollRef,
   onScrollLayout,
   footer,
+  fillsWidth = false,
   children,
 }: TabQueryScreenProps<TData>) {
   const theme = useTheme();
@@ -62,7 +65,7 @@ export function TabQueryScreen<TData>({
           // Lets a message fill what the title leaves over.
           flexGrow: 1,
           width: '100%',
-          maxWidth: theme.spacing['3xl'] * 12,
+          ...(!fillsWidth && { maxWidth: theme.spacing['3xl'] * 12 }),
           alignSelf: 'center',
           gap: theme.spacing.lg,
           paddingTop: theme.spacing.lg,

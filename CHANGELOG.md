@@ -46,6 +46,12 @@
 - [x] **Controles do mapa** — "Centralizar cidade" só aparece com o mapa fora do lugar, e o
       Atlas do reino fica no canto oposto
 - [x] **Terrenos** — descrições curtas, com o efeito na defesa e na marcha
+- [x] **Vincular conta sem conexão** — o botão fica desativado no Perfil e na folha de
+      saída, com o motivo escrito acima dele
+- [x] **Saída da conta** — o botão tocado mostra o andamento, e a folha diz que a tela de
+      entrada vem em seguida
+- [x] **Perfil** — mundo e cidade num só cartão, sem o código do mundo nem o selo "Sessão
+      ativa", e duas colunas no tablet
 
 ### 🐛 Correções
 
@@ -68,6 +74,8 @@
 - [x] **Cidade** — nível do prédio visível, e nome inteiro na legenda do lote
 - [x] **Cidade** — a rolagem termina na última fileira de lotes, sem terreno vazio depois
 - [x] **Mapa do mundo** — arrastar o mapa não abre mais a folha de um terreno
+- [x] **Aviso de queda** — não muda de tamanho nem desloca a tela ao tocar em "Tentar
+      novamente"
 
 ---
 

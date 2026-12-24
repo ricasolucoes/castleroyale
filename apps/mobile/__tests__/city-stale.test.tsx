@@ -125,7 +125,8 @@ describe('city screen without a connection', () => {
 
     it('says there is no connection, really tries again on demand, and recovers by itself', async () => {
       request.mockResolvedValueOnce(CITY);
-      const { client, findByText, getByText, queryByText, unmount } = renderCity(offline);
+      const { client, findByRole, findByText, getByText, queryByText, unmount } =
+        renderCity(offline);
       await findByText('city.starter_name');
 
       act(() => onlineManager.setOnline(false));
@@ -140,9 +141,9 @@ describe('city screen without a connection', () => {
       fireEvent.press(getByText('common.retry'));
 
       // The attempt shows, the notice does not blink, and the button comes back.
-      expect(await findByText('common.retrying')).toBeTruthy();
+      expect(await findByRole('button', { name: 'common.retry', busy: true })).toBeTruthy();
       expect(getByText('common.offline')).toBeTruthy();
-      expect(await findByText('common.retry')).toBeTruthy();
+      expect(await findByRole('button', { name: 'common.retry', disabled: false })).toBeTruthy();
       expect(request.mock.calls.length).toBe(attempts + 1);
 
       request.mockResolvedValue(CITY);

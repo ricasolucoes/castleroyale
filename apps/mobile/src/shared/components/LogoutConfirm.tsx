@@ -1,19 +1,25 @@
 import { Button } from '@/shared/components/Button';
 import { ConfirmSheet } from '@/shared/components/ConfirmSheet';
+import { LinkAccountButton } from '@/shared/components/LinkAccountButton';
 import { useTranslation } from '@/i18n/useTranslation';
 
 export type LogoutConfirmProps = {
   /** `unknown` may already have a login, so it is only told what it could lose. */
   accountKind: 'guest' | 'unknown';
+  isOffline: boolean;
   isLoggingOut: boolean;
   onLink: () => void;
   onLogout: () => void;
   onCancel: () => void;
 };
 
-/** Stands between a player with no known login and losing the city for good. */
+/**
+ * Stands between a player with no known login and losing the city for good. Once
+ * they choose to leave, only the button they pressed stays, showing progress.
+ */
 export function LogoutConfirm({
   accountKind,
+  isOffline,
   isLoggingOut,
   onLink,
   onLogout,
@@ -24,24 +30,21 @@ export function LogoutConfirm({
   return (
     <ConfirmSheet
       testID="logout-confirm"
-      title={t('profile.logout_confirm_title')}
-      message={t(`profile.logout_confirm_${accountKind}`)}
+      title={t(isLoggingOut ? 'profile.logging_out' : 'profile.logout_confirm_title')}
+      message={t(isLoggingOut ? 'profile.logging_out_next' : `profile.logout_confirm_${accountKind}`)}
       isBusy={isLoggingOut}
       onCancel={onCancel}
     >
-      <Button title={t('profile.link_email')} disabled={isLoggingOut} onPress={onLink} />
+      {!isLoggingOut && <LinkAccountButton isOffline={isOffline} onPress={onLink} />}
       <Button
-        title={isLoggingOut ? t('profile.logging_out') : t('profile.logout_anyway')}
+        title={t('profile.logout_anyway')}
         variant="danger"
-        disabled={isLoggingOut}
+        loading={isLoggingOut}
         onPress={onLogout}
       />
-      <Button
-        title={t('common.cancel')}
-        variant="secondary"
-        disabled={isLoggingOut}
-        onPress={onCancel}
-      />
+      {!isLoggingOut && (
+        <Button title={t('common.cancel')} variant="secondary" onPress={onCancel} />
+      )}
     </ConfirmSheet>
   );
 }
