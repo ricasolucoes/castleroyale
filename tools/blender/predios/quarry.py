@@ -278,7 +278,17 @@ def guindaste(m, alt, alcance, bl, zb, esp, roda=0, pe=1.25):
     m.viga("quarry_corda", (0, 0, topo), (ca + .12, 0, Z(ca + .12) + .1), .08)
     if roda:                              # corda da roda até a cauda da lança
         roda_tracao(m, ca - .15, roda + .22, roda)
-        m.viga("quarry_corda", (ca - .04, 0, roda + .3), (ca + .1, 0, Z(ca) - .05), .09)
+        semente = m.r.getstate()          # o tambor não muda o sorteio do cascalho
+        xr, zr, yt = ca - .15, roda + .22, -.80
+        disco = lambda r: [(xr + r * math.cos(math.pi * k / 10), zr + r * math.sin(math.pi * k / 10)) for k in range(20)]
+        m.prisma(v, disco(.13), yt - .30, -.5)
+        for y in (yt - .24, yt + .24):    # abas do tambor
+            m.prisma("madeira_clara", disco(.33), y - .035, y + .035, tom=.4)
+        for k in range(5):                # voltas da corda
+            m.prisma("quarry_corda", disco(.27 if k % 2 else .285), yt - .205 + k * .082, yt - .123 + k * .082, tom=.2 + .6 * (k % 2))
+        m.viga("quarry_corda", (xr + .25, yt, zr), (ca + .1, -y0, Z(ca + .1) - .1), .09)
+        m.r.setstate(semente)
+        m.r.random()                      # o tom que a corda antiga sorteava
     else:                                 # contrapeso: caixa com pedras, pendurada na lança por hastes à vista
         x, zc = ca + .2, Z(ca + .2)
         zt = zc - .6 - .12 * alt                  # borda da caixa: folga bem abaixo da lança
@@ -387,7 +397,7 @@ def pedreira_2():
         bloco(m, x, y, z, s, r)
     treno(m, 1.75, -1.5, 90)
     escada(m, .55, 1.72, 0, D[0])
-    picareta(m, (.72, -2.6, .02), (.74, -2.05, 1.15), .1)
+    picareta(m, (.02, -2.70, .02), (.02, -2.23, 1.2), .1)    # cabo apoiado na aresta do bloco da frente
     no_chao(m, BANCADAS_2[0], lambda x, y: math.hypot(x - .3, y + .75) < .95)
     m.arbusto(1.6, 2.45, .24)
     m.arbusto(-2.5, -2.35, .2)

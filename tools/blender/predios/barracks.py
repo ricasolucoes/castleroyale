@@ -10,6 +10,7 @@ COR = {
     "barracks_grafite": (.062, .062, .068),
     "barracks_grafite_claro": (.13, .13, .14),
     "barracks_vermelho": (.40, .014, .012),
+    "barracks_vinho": (.17, .008, .010),
     "barracks_creme": (.86, .74, .52),
     "barracks_aco": (.62, .64, .66),
     "barracks_aco_escuro": (.27, .28, .30),
@@ -70,13 +71,15 @@ def meia_largura(t):
     return 1. if t < .38 else math.sqrt(max(0, 1 - ((t - .38) / .62) ** 1.9)) ** 1.15
 
 
-def brasao(m, w=2.1, h=2.45, comp=6.9):
-    """Escudo esquartelado com aro de aço e duas espadas atrás; centro na origem, face -Y."""
+def brasao(m, w=2.1, h=2.45, comp=6.9, guarda=-1.9, aro="barracks_aco_escuro", campo="barracks_vermelho"):
+    """Escudo esquartelado com aro de aço e duas espadas atrás; centro na origem, face -Y.
+
+    guarda = posição do guarda-mão ao longo da espada; comp / 2 = posição da ponta."""
     for s in (-1, 1):                                    # espadas, pontas para cima
         antes = m.M
         m.M = antes @ Matrix.Rotation(math.radians(s * 46), 4, "Y")
         y = .02 + .09 * s
-        a, b, L = -1.9, comp / 2, .27
+        a, b, L = guarda, comp / 2, .27
         for q, tom in ((-1, .95), (1, .35)):             # dois chanfros por lâmina
             x = q * L
             V = [(x, y, a), (0, y - .09, a), (0, y - .09, b - .5), (x, y, b - .5), (0, y, b)]
@@ -96,11 +99,11 @@ def brasao(m, w=2.1, h=2.45, comp=6.9):
     z0, n = h / 2, 18
     P = [(meia_largura(i / n) * w / 2, z0 - h * i / n) for i in range(n + 1)]
     yf = -.34
-    m.prisma("barracks_aco_escuro", [(-x, z) for x, z in P[:-1]] + [(x, z) for x, z in reversed(P)], -.26, -.1)
+    m.prisma(aro, [(-x, z) for x, z in P[:-1]] + [(x, z) for x, z in reversed(P)], -.26, -.1)
     corte = 8
     for lado in (-1, 1):
-        for i0, i1, mat in ((0, corte, "barracks_vermelho" if lado < 0 else "barracks_creme"),
-                            (corte, n, "barracks_creme" if lado < 0 else "barracks_vermelho")):
+        for i0, i1, mat in ((0, corte, campo if lado < 0 else "barracks_creme"),
+                            (corte, n, "barracks_creme" if lado < 0 else campo)):
             borda = [(lado * x, yf + .1 * (x / (w / 2)) ** 2, z) for x, z in P[i0:i1 + 1]]
             meio = [(0, yf, z) for _, z in P[i0:i1 + 1]]
             k = len(borda)
@@ -108,7 +111,7 @@ def brasao(m, w=2.1, h=2.45, comp=6.9):
             m.faces(mat, borda + meio, F if lado < 0 else [tuple(reversed(f)) for f in F], tom=.75)
     C = [(x, z) for x, z in P] + [(-x, z) for x, z in reversed(P[:-1])]
     for a, b in zip(C, C[1:] + C[:1]):
-        m.viga("barracks_aco_escuro", (a[0], -.3, a[1]), (b[0], -.3, b[1]), .2, .3)
+        m.viga(aro, (a[0], -.3, a[1]), (b[0], -.3, b[1]), .2, .3)
     zc = P[corte][1]
     m.bola("ouro_pano", (0, yf, zc), (.34, .2, .34), 18)
 
@@ -250,10 +253,10 @@ def quartel_3():
     return m
 
 
-def armacao(m, zc, e, pes):
+def armacao(m, zc, e, pes, **escudo):
     """Armação de madeira que ergue o brasão: dois montantes, travessas e prateleira sob a ponta do escudo.
 
-    Plano do escudo em y = 0; pes = altura onde os montantes nascem.
+    Plano do escudo em y = 0; pes = altura onde os montantes nascem; o resto vai para brasao().
     """
     x, topo, base = 1.3 * e, zc + 1.42 * e, zc - 1.24 * e
     for s in (-1, 1):
@@ -265,7 +268,7 @@ def armacao(m, zc, e, pes):
     for s in (-1, 1):
         m.viga("barracks_aco_escuro", (s * .55 * e, .14, topo), (s * .55 * e, -.16 * e, zc + 1.2 * e), .07)
     with m.em(0, 0, zc, 0, e):
-        brasao(m)
+        brasao(m, **escudo)
 
 
 def mureta(m, trechos, pilares, h=.34):
@@ -300,7 +303,7 @@ def quartel_1():
         with m.em(1.95, 0, .42, 90):
             m.janela(.26, .4)
         with m.em(0, 0, 0, 45):                          # montantes atravessam o telhado, um de cada lado da cumeeira
-            armacao(m, 2.55, .56, .9)
+            armacao(m, 2.65, .64, .9, comp=5.5, guarda=-1.6, aro="barracks_aco", campo="barracks_vinho")
     boneco(m, .3, -1.6, 40, 1.1)
     cavalete(m, -1.95, -1.35, 90)
     m.barril(2.45, .1, 0, .18, .42)
