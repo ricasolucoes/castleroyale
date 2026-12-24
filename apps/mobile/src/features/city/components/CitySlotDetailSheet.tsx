@@ -31,6 +31,8 @@ export type CitySlotDetailSheetProps = {
   /** Translation key of each building under construction. */
   constructionNameKeys?: string[];
   queueLimit: number;
+  /** When the first of the constructions under way ends, in device epoch ms. */
+  queueFreeAt?: number | null;
   open: boolean;
   onClose: () => void;
   onConstructionFinish: () => void;
@@ -52,6 +54,7 @@ export function CitySlotDetailSheet({
   activeConstructions,
   constructionNameKeys = [],
   queueLimit,
+  queueFreeAt = null,
   open,
   onClose,
   onConstructionFinish,
@@ -181,6 +184,14 @@ export function CitySlotDetailSheet({
                     activeConstructions={activeConstructions}
                     queueLimit={queueLimit}
                     nameKeys={constructionNameKeys}
+                  />
+                )}
+
+                {state === 'queue_full' && queueFreeAt !== null && (
+                  <LabelledTimer
+                    label={t('technology.queue_free_in')}
+                    targetTimestamp={queueFreeAt}
+                    onFinish={onConstructionFinish}
                   />
                 )}
               </>

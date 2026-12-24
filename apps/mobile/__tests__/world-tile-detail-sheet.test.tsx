@@ -108,6 +108,57 @@ describe('WorldTileDetailSheet', () => {
     expect(onEnterCity).toHaveBeenCalledTimes(1);
   });
 
+  describe('the terrain under a city', () => {
+    const props = {
+      open: true,
+      onClose: jest.fn(),
+      onRetry: jest.fn(),
+      onReset: jest.fn(),
+      onEnterCity: jest.fn(),
+    };
+    const city = { id: 'c', name_key: 'city.starter_name', x: 10, y: 20 };
+
+    it.each([
+      ['your own', true, 'world.your_city'],
+      ["another player's", false, 'world.other_city'],
+    ])('is named right before its description in %s', (_whose, isPlayerCity, title) => {
+      const { getAllByText, getByRole } = render(
+        <WorldTileDetailSheet
+          {...props}
+          tile={mockTile}
+          status="ready"
+          city={{ ...city, is_player_city: isPlayerCity }}
+        />,
+      );
+      expect(getByRole('header')).toHaveTextContent(title);
+      expect(getAllByText(/^world\.terrain_/).map((text) => text.props['children'])).toEqual([
+        'world.terrain_name_forest',
+        'world.terrain_desc_forest',
+      ]);
+    });
+
+    it('is named once, in the title, where there is no city', () => {
+      const { getAllByText, getByRole } = render(
+        <WorldTileDetailSheet {...props} tile={mockTile} status="ready" />,
+      );
+      expect(getAllByText('world.terrain_name_forest')).toHaveLength(1);
+      expect(getByRole('header')).toHaveTextContent('world.terrain_name_forest');
+    });
+
+    it.each(['loading', 'error', 'stale'] as const)('is not guessed while %s', (status) => {
+      const { getByText, queryByText } = render(
+        <WorldTileDetailSheet
+          {...props}
+          tile={null}
+          status={status}
+          city={{ ...city, is_player_city: true }}
+        />,
+      );
+      expect(getByText(`world.tile_${status}`)).toBeTruthy();
+      expect(queryByText(/world\.terrain_/)).toBeNull();
+    });
+  });
+
   it('closes from a labelled 44pt button', () => {
     const onClose = jest.fn();
     const { getByLabelText } = render(

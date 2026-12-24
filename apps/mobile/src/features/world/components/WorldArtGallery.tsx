@@ -1,171 +1,164 @@
-import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect } from 'react';
+import { Image, Platform, View, type ImageSourcePropType, type ImageURISource } from 'react-native';
+import {
+  BottomSheetBackdrop,
+  BottomSheetHandle,
+  useBottomSheet,
+  type BottomSheetBackdropProps,
+  type BottomSheetHandleProps,
+} from '@gorhom/bottom-sheet';
 
-import { Text } from '@/shared/components/Text';
+import { BottomSheet } from '@/shared/components/BottomSheet';
+import { SheetContent, SheetText } from '@/shared/components/SheetContent';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
-/** From this width on, two illustrations side by side are each wider than one on a phone. */
-const TWO_COLUMNS_MIN_WIDTH = 720;
-
 /**
- * The paintings fill the frame. The two reference sheets are shown whole:
- * cropping them cuts through the first and last item of every row.
+ * Two to a row on a tablet, one under the other on a phone. The two widest shapes come first:
+ * on a phone that leaves the third cut by the bottom edge, which shows that the list goes on.
  */
 const WORLD_ART = [
-  {
-    labelKey: 'world.art_world_overview',
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    source: require('../../../../assets/map/world-overview.png'),
-    resizeMode: 'cover',
-  },
-  {
-    labelKey: 'world.art_region_detail',
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    source: require('../../../../assets/map/region-detail.png'),
-    resizeMode: 'cover',
-  },
-  {
-    labelKey: 'world.art_marker_atlas',
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    source: require('../../../../assets/map/marker-atlas.png'),
-    resizeMode: 'contain',
-  },
-  {
-    labelKey: 'world.art_terrain_atlas',
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    source: require('../../../../assets/map/terrain-atlas.png'),
-    resizeMode: 'contain',
-  },
+  [
+    {
+      labelKey: 'world.art_world_overview',
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      source: require('../../../../assets/map/world-overview.png'),
+    },
+    {
+      labelKey: 'world.art_marker_atlas',
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      source: require('../../../../assets/map/marker-atlas.png'),
+    },
+  ],
+  [
+    {
+      labelKey: 'world.art_region_detail',
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      source: require('../../../../assets/map/region-detail.png'),
+    },
+    {
+      labelKey: 'world.art_terrain_atlas',
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      source: require('../../../../assets/map/terrain-atlas.png'),
+    },
+  ],
 ] as const;
 
-export type WorldArtGalleryProps = {
-  open?: boolean;
-  onClose?: () => void;
-};
+const BACKDROP_OPACITY = 0.72;
+/** Just short of closed (-1), so the map takes touches as soon as the sheet is out of sight. */
+const BACKDROP_RELEASE_INDEX = -0.95;
 
-export function WorldArtGallery({ open = true, onClose }: WorldArtGalleryProps) {
-  const theme = useTheme();
+/** Width over height. On the web a bundled image already is its own description. */
+function ratioOf(asset: ImageSourcePropType): number {
+  const { width, height } =
+    typeof asset === 'number' ? Image.resolveAssetSource(asset) : (asset as ImageURISource);
+  return width && height ? width / height : 1;
+}
+
+/** The title and the way out stay in place while the illustrations scroll under them. */
+function AtlasHandle(props: BottomSheetHandleProps) {
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
-  const twoColumns = width >= TWO_COLUMNS_MIN_WIDTH;
-
-  if (!open) {
-    return null;
-  }
-
-  const styles = StyleSheet.create({
-    backdrop: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: 'rgba(5, 7, 10, 0.82)',
-      zIndex: 50,
-      justifyContent: 'center',
-      alignItems: 'center',
-      padding: theme.spacing.lg,
-    },
-    modal: {
-      width: '100%',
-      maxWidth: twoColumns ? 720 : 480,
-      maxHeight: '85%',
-      backgroundColor: theme.color.hud.panel,
-      borderRadius: theme.radius.lg,
-      borderWidth: 1,
-      borderColor: theme.color.hud.edge,
-      padding: theme.spacing.lg,
-      gap: theme.spacing.md,
-    },
-    header: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      gap: theme.spacing.md,
-    },
-    titleGroup: {
-      flex: 1,
-      gap: theme.spacing.xs,
-    },
-    closeButton: {
-      minWidth: theme.minTouchTarget,
-      minHeight: theme.minTouchTarget,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: theme.radius.full,
-      backgroundColor: theme.color.bg.sunken,
-      borderWidth: 1,
-      borderColor: theme.color.border.subtle,
-      paddingHorizontal: theme.spacing.sm,
-    },
-    scrollContent: {
-      gap: theme.spacing.md,
-      paddingBottom: theme.spacing.sm,
-    },
-    grid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.md,
-    },
-    item: {
-      width: twoColumns ? '47%' : '100%',
-      flexGrow: 1,
-      gap: theme.spacing.xs,
-      backgroundColor: theme.color.bg.sunken,
-      padding: theme.spacing.sm,
-      borderRadius: theme.radius.md,
-      borderWidth: 1,
-      borderColor: theme.color.border.subtle,
-    },
-    image: {
-      width: '100%',
-      // A bundled image carries its file's own size as a default style, and
-      // that height beats `aspectRatio` on web and native alike.
-      height: 'auto',
-      aspectRatio: 1.35,
-      borderRadius: theme.radius.sm,
-      backgroundColor: theme.color.bg.base,
-    },
-  });
+  const { close } = useBottomSheet();
 
   return (
-    <View style={styles.backdrop}>
-      <View style={styles.modal}>
-        <View style={styles.header}>
-          <View style={styles.titleGroup}>
-            <Text variant="heading">{t('world.art_title')}</Text>
-            <Text variant="caption" color={theme.color.text.secondary}>
-              {t('world.art_copy')}
-            </Text>
-          </View>
-          {onClose && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close')}
-              onPress={onClose}
-              style={({ pressed }) => [styles.closeButton, { opacity: pressed ? 0.7 : 1 }]}
-            >
-              <Text variant="label" color={theme.color.text.secondary}>
-                ✕
-              </Text>
-            </Pressable>
-          )}
-        </View>
+    <>
+      <BottomSheetHandle {...props} />
+      <SheetContent title={t('world.art_title')} onClose={() => close()}>
+        {null}
+      </SheetContent>
+    </>
+  );
+}
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          <View style={styles.grid}>
-            {WORLD_ART.map((asset) => (
-              <View key={asset.labelKey} style={styles.item}>
-                <Image
-                  accessibilityLabel={t(asset.labelKey)}
-                  source={asset.source}
-                  resizeMode={asset.resizeMode}
-                  style={styles.image}
-                />
-                <Text variant="caption" numberOfLines={2}>
-                  {t(asset.labelKey)}
-                </Text>
-              </View>
-            ))}
+/** Unlike a tile's sheet, this one is not about the map behind it, so the map is held still. */
+function AtlasBackdrop(props: BottomSheetBackdropProps) {
+  const theme = useTheme();
+  // The darkest tone of each theme: `bg.*` is light on the light one.
+  const color = theme.name === 'light' ? theme.color.text.primary : theme.color.bg.sunken;
+
+  return (
+    <BottomSheetBackdrop
+      {...props}
+      // Hidden from screen readers: the header already has a translated way out.
+      accessible={false}
+      accessibilityRole={null}
+      accessibilityLabel={null}
+      appearsOnIndex={0}
+      disappearsOnIndex={BACKDROP_RELEASE_INDEX}
+      opacity={BACKDROP_OPACITY}
+      pressBehavior="close"
+      style={[props.style, { backgroundColor: color }]}
+    />
+  );
+}
+
+export type WorldArtGalleryProps = {
+  open: boolean;
+  onClose: () => void;
+};
+
+export function WorldArtGallery({ open, onClose }: WorldArtGalleryProps) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const isTablet = useIsTablet();
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !open) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <BottomSheet
+      accessibilityViewIsModal
+      enablePanDownToClose
+      handleComponent={AtlasHandle}
+      backdropComponent={AtlasBackdrop}
+      onClose={onClose}
+    >
+      <View
+        style={{
+          // The width and margins of `SheetContent`, which holds the title above.
+          width: '100%',
+          ...(!isTablet && { maxWidth: theme.spacing['3xl'] * 12, alignSelf: 'center' }),
+          gap: theme.spacing.lg,
+          paddingHorizontal: theme.spacing.lg,
+          paddingBottom: theme.spacing.lg,
+        }}
+      >
+        {WORLD_ART.map((row) => (
+          <View
+            key={row[0].labelKey}
+            style={{ flexDirection: isTablet ? 'row' : 'column', gap: theme.spacing.lg }}
+          >
+            {row.map(({ labelKey, source }) => {
+              const ratio = ratioOf(source);
+              return (
+                <View
+                  key={labelKey}
+                  // Widths in proportion to the ratios give the row a single height.
+                  style={{ gap: theme.spacing.xs, ...(isTablet && { flex: ratio }) }}
+                >
+                  <Image
+                    accessibilityLabel={t(labelKey)}
+                    source={source}
+                    // A bundled image carries its file's own size as a default style, and
+                    // that height beats `aspectRatio` on web and native alike.
+                    style={{ width: '100%', height: 'auto', aspectRatio: ratio }}
+                  />
+                  <SheetText variant="caption">{t(labelKey)}</SheetText>
+                </View>
+              );
+            })}
           </View>
-        </ScrollView>
+        ))}
       </View>
-    </View>
+    </BottomSheet>
   );
 }

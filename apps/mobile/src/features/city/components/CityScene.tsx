@@ -56,6 +56,12 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
     city.constructions.map((construction) => [construction.building_code, construction]),
   );
 
+  const queueFreeAt =
+    city.constructions.length > 0
+      ? Math.min(...city.constructions.map(({ finishes_at }) => Date.parse(finishes_at))) +
+        clockSkewMs
+      : null;
+
   const upgradeStates = new Map(
     city.slots.flatMap(({ slot, building }) => {
       if (building === null) return [];
@@ -203,6 +209,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
           ({ building_code: code }) => plotByBuildingCode.get(code)?.nameKey ?? `buildings.${code}`,
         )}
         queueLimit={city.queue_limit}
+        queueFreeAt={queueFreeAt}
         open={selectedSlot !== null}
         onClose={clearSelection}
         onConstructionFinish={onRefresh}

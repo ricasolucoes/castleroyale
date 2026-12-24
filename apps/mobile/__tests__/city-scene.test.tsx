@@ -952,3 +952,83 @@ describe('city tab screen architecture', () => {
     expect(root).toContain('AppState');
   });
 });
+
+describe('when the build queue is full', () => {
+  const NOW = Date.parse('2026-12-24T12:00:00Z');
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW });
+    useCitySelectionStore.setState({ selectedSlot: 'plot_02' });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    act(() => useCitySelectionStore.setState({ selectedSlot: null }));
+  });
+
+  /** One order per number of seconds left, by the server's clock. */
+  function cityBuilding(secondsLeft: number[], serverNow = NOW): CityData {
+    const codes = ['palace', 'lumber_mill', 'quarry', 'warehouse'];
+    return {
+      ...buildCity(),
+      server_time: new Date(serverNow).toISOString(),
+      constructions: secondsLeft.map((seconds, index) => ({
+        id: `order-${index}`,
+        building_code: codes[index],
+        from_level: 1,
+        target_level: 2,
+        started_at: new Date(serverNow - 60_000).toISOString(),
+        finishes_at: new Date(serverNow + seconds * 1000).toISOString(),
+      })),
+    } as unknown as CityData;
+  }
+
+  function scene(city: CityData, onRefresh = jest.fn()) {
+    return (
+      <CityScene city={city} receivedAt={NOW} isRefreshing={false} onRefresh={onRefresh} />
+    );
+  }
+
+  /** The last time on the sheet, below the one the upgrade takes. */
+  const timeLeft = (view: ReturnType<typeof render>) => {
+    const sheet = within(view.getByTestId('gorhom-bottom-sheet'));
+    expect(sheet.getByText('technology.queue_free_in')).toBeTruthy();
+    return sheet.getAllByText(/^\d\d:\d\d:\d\d$/).at(-1)?.props['children'];
+  };
+
+  it('counts down to the first order to end, whatever their sequence', () => {
+    expect(timeLeft(render(scene(cityBuilding([300, 45, 7200, 90]))))).toBe('00:00:45');
+  });
+
+  it('corrects the wait for a device clock that is ahead', () => {
+    const city = cityBuilding([300, 45, 7200, 90], NOW - 3_600_000);
+    expect(timeLeft(render(scene(city)))).toBe('00:00:45');
+  });
+
+  it('stops at zero, asks for the city once, and gives way to the upgrade', () => {
+    const onRefresh = jest.fn();
+    const view = render(scene(cityBuilding([300, 3, 7200, 90]), onRefresh));
+    act(() => jest.advanceTimersByTime(3000));
+    expect(timeLeft(view)).toBe('00:00:00');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    act(() => jest.advanceTimersByTime(60_000));
+    expect(timeLeft(view)).toBe('00:00:00');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    view.rerender(scene(cityBuilding([300, 7200, 90]), onRefresh));
+    expect(view.queryByText('technology.queue_free_in')).toBeNull();
+    expect(view.queryByText('building.queue_full')).toBeNull();
+    expect(view.getByText('building.upgrade')).toBeTruthy();
+  });
+
+  it('says nothing of the queue while a place is free, or in a building under way', () => {
+    const view = render(scene(cityBuilding([300, 45, 90])));
+    expect(view.getByText('building.upgrade')).toBeTruthy();
+    expect(view.queryByText('technology.queue_free_in')).toBeNull();
+
+    act(() => useCitySelectionStore.setState({ selectedSlot: 'plot_03' }));
+    view.rerender(scene(cityBuilding([300, 45, 90, 60])));
+    expect(view.getByText('city.construction_finish')).toBeTruthy();
+    expect(view.queryByText('technology.queue_free_in')).toBeNull();
+  });
+});

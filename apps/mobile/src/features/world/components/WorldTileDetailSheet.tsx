@@ -87,9 +87,15 @@ export function WorldTileDetailSheet({
               </SheetText>
             )}
           </View>
-          <SheetText color={theme.color.text.secondary}>
-            {t(`world.terrain_desc_${tile.terrain}`)}
-          </SheetText>
+          <View>
+            {/* Under a city's title, the description alone reads as the city's own. */}
+            {city && (
+              <SheetText variant="label">{t(`world.terrain_name_${tile.terrain}`)}</SheetText>
+            )}
+            <SheetText color={theme.color.text.secondary}>
+              {t(`world.terrain_desc_${tile.terrain}`)}
+            </SheetText>
+          </View>
         </>
       )}
     </>
