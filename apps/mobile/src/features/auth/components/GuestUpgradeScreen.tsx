@@ -91,16 +91,26 @@ export function GuestUpgradeScreen() {
   const [status, setStatus] = useState<'editing' | 'pending' | 'done' | 'linked'>('editing');
   const [errors, setErrors] = useState<FormErrors>({});
   const isPending = status === 'pending';
+  const column = {
+    width: '100%',
+    maxWidth: theme.spacing['3xl'] * 12,
+    alignSelf: 'center',
+    paddingHorizontal: theme.spacing.lg,
+  } as const;
   const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: theme.color.bg.base },
     content: {
-      width: '100%',
-      maxWidth: theme.spacing['3xl'] * 12,
-      alignSelf: 'center',
+      ...column,
       gap: theme.spacing.lg,
       paddingTop: insets.top + theme.spacing.sm,
-      paddingHorizontal: theme.spacing.lg,
-      paddingBottom: insets.bottom + theme.spacing.xl,
+      paddingBottom: theme.spacing.lg,
+    },
+    footer: { borderTopWidth: 1, borderTopColor: theme.color.border.subtle },
+    footerContent: {
+      ...column,
+      gap: theme.spacing.sm,
+      paddingTop: theme.spacing.md,
+      paddingBottom: insets.bottom + theme.spacing.lg,
     },
     iconButton: {
       width: theme.minTouchTarget,
@@ -150,13 +160,6 @@ export function GuestUpgradeScreen() {
     }
   }
 
-  const backToProfile = (
-    <Button
-      title={t('auth.back_to_profile')}
-      onPress={() => router.dismissTo('/(tabs)/profile')}
-    />
-  );
-
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -177,37 +180,31 @@ export function GuestUpgradeScreen() {
         </Pressable>
 
         {status === 'done' ? (
-          <>
-            <View accessibilityLiveRegion="polite" style={styles.heading}>
-              <View style={styles.message}>
-                <MaterialCommunityIcons
-                  name="shield-check"
-                  size={theme.spacing['2xl']}
-                  color={theme.color.success}
-                />
-                <Text variant="title" style={styles.messageText}>
-                  {t('auth.upgrade_success')}
-                </Text>
-              </View>
-              <Text color={theme.color.text.secondary}>{t('auth.upgrade_success_copy')}</Text>
-            </View>
-            {backToProfile}
-          </>
-        ) : status === 'linked' ? (
-          <>
-            <View accessibilityLiveRegion="polite" style={styles.message}>
+          <View accessibilityLiveRegion="polite" style={styles.heading}>
+            <View style={styles.message}>
               <MaterialCommunityIcons
-                aria-hidden
-                name="link-variant"
+                name="shield-check"
                 size={theme.spacing['2xl']}
-                color={theme.color.text.secondary}
+                color={theme.color.success}
               />
               <Text variant="title" style={styles.messageText}>
-                {t('auth.already_linked')}
+                {t('auth.upgrade_success')}
               </Text>
             </View>
-            {backToProfile}
-          </>
+            <Text color={theme.color.text.secondary}>{t('auth.upgrade_success_copy')}</Text>
+          </View>
+        ) : status === 'linked' ? (
+          <View accessibilityLiveRegion="polite" style={styles.message}>
+            <MaterialCommunityIcons
+              aria-hidden
+              name="link-variant"
+              size={theme.spacing['2xl']}
+              color={theme.color.text.secondary}
+            />
+            <Text variant="title" style={styles.messageText}>
+              {t('auth.already_linked')}
+            </Text>
+          </View>
         ) : (
           <>
             <View style={styles.heading}>
@@ -250,29 +247,43 @@ export function GuestUpgradeScreen() {
               textContentType="newPassword"
               value={password}
             />
-            {errors.form && (
-              <View accessibilityLiveRegion="polite" style={styles.message}>
-                <MaterialCommunityIcons
-                  aria-hidden
-                  name={errors.form.icon}
-                  size={theme.spacing.xl}
-                  color={
-                    errors.form.cause === 'offline'
-                      ? theme.color.text.secondary
-                      : theme.color.danger
-                  }
-                />
-                <Text style={styles.messageText}>{t(errors.form.message)}</Text>
-              </View>
-            )}
-            <Button
-              title={isPending ? t('auth.upgrading') : t('auth.upgrade_cta')}
-              onPress={() => void upgrade()}
-              disabled={isPending}
-            />
           </>
         )}
       </ScrollView>
+
+      <View style={styles.footer}>
+        <View style={styles.footerContent}>
+          {status === 'done' || status === 'linked' ? (
+            <Button
+              title={t('auth.back_to_profile')}
+              onPress={() => router.dismissTo('/(tabs)/profile')}
+            />
+          ) : (
+            <>
+              {errors.form && (
+                <View accessibilityLiveRegion="polite" style={styles.message}>
+                  <MaterialCommunityIcons
+                    aria-hidden
+                    name={errors.form.icon}
+                    size={theme.spacing.xl}
+                    color={
+                      errors.form.cause === 'offline'
+                        ? theme.color.text.secondary
+                        : theme.color.danger
+                    }
+                  />
+                  <Text style={styles.messageText}>{t(errors.form.message)}</Text>
+                </View>
+              )}
+              <Button
+                title={isPending ? t('auth.upgrading') : t('auth.upgrade_cta')}
+                onPress={() => void upgrade()}
+                disabled={isPending}
+              />
+            </>
+          )}
+        </View>
+      </View>
     </KeyboardAvoidingView>
   );
 }

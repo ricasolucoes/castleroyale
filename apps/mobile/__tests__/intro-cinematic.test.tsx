@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
-import { fireEvent, render, within } from '@testing-library/react-native';
+import { AccessibilityInfo, Animated, StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { MIN_TOUCH_TARGET, palette, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
 import { IntroCinematicScreen } from '../src/features/narrative/components/IntroCinematicScreen';
@@ -83,6 +83,92 @@ describe('IntroCinematicScreen', () => {
 
     fireEvent.press(getByLabelText('intro.skip'));
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Intro artwork', () => {
+  type Box = { left: number; top: number; width: number; height: number };
+  const boxOf = (node: { props: Record<string, unknown> }) =>
+    StyleSheet.flatten(node.props['style'] as object) as unknown as Box;
+
+  function openChapter(chapter: number) {
+    render(<IntroCinematicScreen />);
+    for (let step = 1; step < chapter; step += 1) fireEvent.press(screen.getByText('intro.next'));
+  }
+  const measure = (stage: { x: number; y: number; width: number; height: number }) =>
+    fireEvent(screen.getByTestId('intro-stage'), 'layout', { nativeEvent: { layout: stage } });
+  const artwork = (chapter: number) => screen.getByLabelText(`intro.chapter${chapter}_title`);
+
+  // The drawn part of each file, without its transparent margin.
+  const objects = [
+    [3, { canvas: 1024, left: 98, top: 17, width: 868, height: 1496 }],
+    [4, { canvas: 1254, left: 91, top: 37, width: 1122, height: 1175 }],
+  ] as const;
+  const stages = [
+    { x: 0, y: 70, width: 360, height: 250 },
+    { x: 0, y: 70, width: 412, height: 420 },
+    { x: 0, y: 70, width: 820, height: 780 },
+  ];
+
+  it.each(objects.flatMap(([chapter, drawn]) => stages.map((stage) => [chapter, stage, drawn] as const)))(
+    'shows the whole object of chapter %i, as large as fits, at the end of the zoom in %j',
+    (chapter, stage, drawn) => {
+      openChapter(chapter);
+      measure(stage);
+
+      const image = boxOf(artwork(chapter));
+      const object = boxOf(artwork(chapter).parent!.parent!);
+      const scale = image.width / drawn.canvas;
+      // The box that zooms holds exactly the drawn part.
+      expect(object.width).toBeCloseTo(drawn.width * scale);
+      expect(object.height).toBeCloseTo(drawn.height * scale);
+      expect(image.left).toBeCloseTo(-drawn.left * scale);
+      expect(image.top).toBeCloseTo(-drawn.top * scale);
+
+      const centre = [object.left + object.width / 2, object.top + object.height / 2] as const;
+      expect(centre[0]).toBeCloseTo(stage.x + stage.width / 2);
+      expect(centre[1]).toBeCloseTo(stage.y + stage.height / 2);
+
+      const zoomed = [(object.width * 1.08) / stage.width, (object.height * 1.08) / stage.height];
+      expect(Math.max(...zoomed)).toBeLessThanOrEqual(1);
+      expect(Math.max(...zoomed)).toBeGreaterThan(0.93);
+    },
+  );
+
+  it.each([1, 2])('keeps the scene of chapter %i covering the screen', (chapter) => {
+    openChapter(chapter);
+    measure(stages[0]!);
+
+    expect(artwork(chapter).props['resizeMode']).toBe('cover');
+    expect(boxOf(artwork(chapter))).toMatchObject({ width: '100%', height: '100%' });
+  });
+
+  it('steps through the chapters by touching either side of the art', () => {
+    openChapter(3);
+    measure(stages[0]!);
+    const stage = within(screen.getByTestId('intro-stage'));
+
+    fireEvent.press(stage.getByLabelText('intro.next'));
+    expect(screen.getByText('intro.chapter4_title')).toBeTruthy();
+    fireEvent.press(stage.getByLabelText('intro.previous'));
+    expect(screen.getByText('intro.chapter3_title')).toBeTruthy();
+  });
+
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])('with reduced motion %s, zooms %i times', async (reduceMotion, zooms) => {
+    jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValueOnce(reduceMotion);
+    const timing = jest.spyOn(Animated, 'timing');
+    try {
+      openChapter(1);
+      const zoomCall = timing.mock.calls.findIndex(([, config]) => config.toValue === 1.08);
+      const start = jest.spyOn(timing.mock.results[zoomCall]!.value, 'start');
+      await act(async () => {});
+      expect(start).toHaveBeenCalledTimes(zooms);
+    } finally {
+      timing.mockRestore();
+    }
   });
 });
 

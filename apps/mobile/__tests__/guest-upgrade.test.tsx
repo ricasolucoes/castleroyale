@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { ScrollView } from 'react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ErrorCode } from '@castleroyale/contracts';
 import { palette } from '@castleroyale/tooling/design-tokens';
 
@@ -161,6 +162,61 @@ describe('linking an email to a guest account', () => {
 
     fireEvent.press(screen.getByRole('button', { name: 'Voltar ao perfil' }));
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/(tabs)/profile');
+  });
+
+  describe('the fixed footer', () => {
+    const scrolled = () => within(screen.UNSAFE_getByType(ScrollView));
+    /** On screen, and not inside what scrolls. */
+    const isFixed = (name: string) =>
+      screen.queryByRole('button', { name }) !== null &&
+      scrolled().queryByRole('button', { name }) === null;
+
+    it('holds the main action while the fields scroll', () => {
+      expect(isFixed('Proteger meu progresso')).toBe(true);
+      expect(scrolled().getByLabelText('E-mail')).toBeTruthy();
+      expect(scrolled().getByLabelText('Senha')).toBeTruthy();
+    });
+
+    it('holds the way back once the account is protected', async () => {
+      submit();
+      await screen.findByText('Sua conta está protegida.');
+      expect(isFixed('Voltar ao perfil')).toBe(true);
+    });
+
+    it('holds the way back when the account was already linked', async () => {
+      mockApiRequest.mockRejectedValue(apiError(409, 'CONFLICT'));
+      submit();
+      await screen.findByText(LINKED);
+      expect(isFixed('Voltar ao perfil')).toBe(true);
+    });
+
+    it('announces a failed request right above the button', async () => {
+      const message = 'Erro no servidor. Tente novamente em instantes.';
+      mockApiRequest.mockRejectedValue(apiError(500, 'SERVER_ERROR'));
+      submit();
+      await screen.findByText(message);
+
+      expect(scrolled().queryByText(message)).toBeNull();
+      const tree = JSON.stringify(screen.toJSON());
+      const positions = ['"Senha"', message, '"Proteger meu progresso"'].map((text) =>
+        tree.lastIndexOf(text),
+      );
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+      expect(
+        screen.UNSAFE_getAllByProps({ accessibilityLiveRegion: 'polite' }).some(
+          (region) => within(region).queryByText(message) !== null,
+        ),
+      ).toBe(true);
+    });
+
+    it('leaves a field error next to its field', async () => {
+      mockApiRequest.mockRejectedValue(
+        invalidField('email', 'The email has already been taken.'),
+      );
+      submit();
+      await screen.findByText(TAKEN);
+      expect(scrolled().getByText(TAKEN)).toBeTruthy();
+    });
   });
 
   it('shows and hides the password', () => {

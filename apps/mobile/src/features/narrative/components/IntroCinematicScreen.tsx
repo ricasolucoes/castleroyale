@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   Image,
   Pressable,
   StyleSheet,
   View,
+  type LayoutRectangle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -16,6 +18,13 @@ import { Text } from '@/shared/components/Text';
 import { ThemeScope, useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
+/** A cutout on a transparent canvas, in the file's own pixels. */
+type Figure = {
+  canvas: { width: number; height: number };
+  /** The box around what is drawn, without the empty margin. */
+  bounds: { left: number; top: number; width: number; height: number };
+};
+
 type StoryChapter = {
   id: number;
   titleKey: string;
@@ -23,6 +32,8 @@ type StoryChapter = {
   bodyKey: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   artwork: any;
+  /** Set when the art is an object to show whole, not a scene that fills the screen. */
+  figure?: Figure;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   videoSource?: any;
 };
@@ -51,6 +62,10 @@ const CHAPTERS: StoryChapter[] = [
     bodyKey: 'intro.chapter3_body',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     artwork: require('../../../../assets/game/royal-guard.png'),
+    figure: {
+      canvas: { width: 1024, height: 1536 },
+      bounds: { left: 98, top: 17, width: 868, height: 1496 },
+    },
   },
   {
     id: 4,
@@ -59,8 +74,39 @@ const CHAPTERS: StoryChapter[] = [
     bodyKey: 'intro.chapter4_body',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     artwork: require('../../../../assets/game/legendary-sword.png'),
+    figure: {
+      canvas: { width: 1254, height: 1254 },
+      bounds: { left: 91, top: 37, width: 1122, height: 1175 },
+    },
   },
 ];
+
+const ZOOM_END = 1.08;
+
+/** Centres the object in `stage`, as large as it can be and still fit once fully zoomed. */
+function fitFigure({ canvas, bounds }: Figure, stage: LayoutRectangle, margin: number) {
+  const room = (length: number) => Math.max(0, length - margin * 2) / ZOOM_END;
+  const scale = Math.min(room(stage.width) / bounds.width, room(stage.height) / bounds.height);
+  const width = bounds.width * scale;
+  const height = bounds.height * scale;
+  return {
+    // The zoom grows from the centre of this box, so it has to be the object's own.
+    object: {
+      position: 'absolute',
+      left: stage.x + (stage.width - width) / 2,
+      top: stage.y + (stage.height - height) / 2,
+      width,
+      height,
+    },
+    image: {
+      position: 'absolute',
+      left: -bounds.left * scale,
+      top: -bounds.top * scale,
+      width: canvas.width * scale,
+      height: canvas.height * scale,
+    },
+  } as const;
+}
 
 export type IntroCinematicScreenProps = {
   onComplete?: () => void;
@@ -80,30 +126,41 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
+  // What the header and the text panel leave free, in the screen's coordinates.
+  const [stage, setStage] = useState<LayoutRectangle | null>(null);
 
   // Ken Burns subtle pan/zoom
   const zoomAnim = useRef(new Animated.Value(1)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const currentChapter = CHAPTERS[currentChapterIndex]!;
+  const { figure } = currentChapter;
+  const fitted = figure && stage && fitFigure(figure, stage, theme.spacing.sm);
   const isLastChapter = currentChapterIndex === CHAPTERS.length - 1;
 
   useEffect(() => {
     fadeAnim.setValue(0);
     zoomAnim.setValue(1);
 
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: theme.motion.base,
-        useNativeDriver: true,
-      }),
-      Animated.timing(zoomAnim, {
-        toValue: 1.08,
-        duration: 8000,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: theme.motion.base,
+      useNativeDriver: true,
+    }).start();
+
+    const zoom = Animated.timing(zoomAnim, {
+      toValue: ZOOM_END,
+      duration: 8000,
+      useNativeDriver: true,
+    });
+    let isCurrent = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
+      if (isCurrent && !reduceMotion) zoom.start();
+    });
+    return () => {
+      isCurrent = false;
+      zoom.stop();
+    };
   }, [currentChapterIndex, fadeAnim, zoomAnim, theme.motion.base]);
 
   function handleFinish() {
@@ -238,19 +295,21 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
       <View style={styles.artworkContainer}>
         <Animated.View
           style={[
-            StyleSheet.absoluteFill,
+            figure ? fitted?.object : StyleSheet.absoluteFill,
             {
               transform: [{ scale: zoomAnim }],
               opacity: fadeAnim,
             },
           ]}
         >
-          <Image
-            source={currentChapter.artwork}
-            style={styles.artwork}
-            resizeMode="cover"
-            accessibilityLabel={t(currentChapter.titleKey)}
-          />
+          {(!figure || fitted) && (
+            <Image
+              source={currentChapter.artwork}
+              style={fitted ? fitted.image : styles.artwork}
+              resizeMode={figure ? 'contain' : 'cover'}
+              accessibilityLabel={t(currentChapter.titleKey)}
+            />
+          )}
         </Animated.View>
         <View style={styles.vignetteOverlay} />
       </View>
@@ -296,7 +355,11 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
       </SafeAreaView>
 
       {/* Tap areas for navigation */}
-      <View style={styles.touchSteppingArea}>
+      <View
+        testID="intro-stage"
+        style={styles.touchSteppingArea}
+        onLayout={(event) => setStage(event.nativeEvent.layout)}
+      >
         <Pressable
           style={styles.touchStepLeft}
           onPress={handlePrevious}
