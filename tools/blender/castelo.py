@@ -6,8 +6,18 @@ e para o chão. Uso no README.md desta pasta.
 Escala: 10 unidades = largura de um lote na tela (1/4 da largura da cidade).
 Eixos locais de um prédio: frente = -Y (face esquerda na tela, iluminada),
 lateral = +X (face direita na tela), chão em z = 0.
+
+Módulos: cada predios/*.py faz `from castelo import Malha, ...` e define
+    PREDIOS = {"quarry-level-1": funcao}   a função devolve Malha; a docstring vira a descrição
+    ESCALA  = {"quarry-level-1": 1.05}     opcional
+    COR     = {"ped_rocha": (.6, .5, .4)}  opcional, com prefixo próprio
+    TIPO    = {"ped_rocha": "pedra"}       opcional: acabamento da cor nova
+Acabamentos de TIPO: pedra (alvenaria com juntas), bloco, telha, madeira, tabua,
+palha, reboco, folha, pano, metal, terra, grama, agua, vidro, luz. Sem TIPO, a cor
+sai lisa, com variação de tom por peça. Módulo com erro é ignorado com aviso, e só
+impede os prédios dele.
 """
-import argparse, json, math, os, random, sys, time
+import argparse, datetime, glob, hashlib, importlib.util, json, math, os, random, sys, time, traceback, types
 from contextlib import contextmanager
 
 import bpy
@@ -37,6 +47,7 @@ COR = {                  # paleta única (linear aproximada, fator de base)
     "tabua": (.30, .155, .07),
     "reboco": (.78, .66, .47),
     "palha": (.72, .45, .11),
+    "colmo": (.47, .325, .135),
     "azul": (.02, .075, .36),
     "ouro": (.90, .56, .13),
     "folha": (.075, .17, .03),
@@ -44,14 +55,22 @@ COR = {                  # paleta única (linear aproximada, fator de base)
     "terra": (.215, .145, .07),
     "horta": (.13, .07, .035),
     "grama": (.105, .155, .035),
+    "patio": (.25, .32, .085),
     "ferro": (.07, .07, .08),
     "luz": (1.0, .52, .14),
+    "vidro": (.54, .30, .065),
     "escuro": (.02, .015, .012),
     "calca": (.20, .185, .165),
     "flor": (.85, .80, .70),
+    "verde_tinta": (.075, .16, .085),
     "flor_azul": (.13, .20, .62),
     "legume": (.70, .22, .04),
 }
+TIPO = {"patio": "grama"}   # cor nova -> acabamento; preenchido pelos módulos de predios/
+
+
+def cume_de(telha):
+    return "bloco_ardosia" if telha == "ardosia" else telha
 
 
 # ------------------------------------------------------------------ malha
@@ -224,30 +243,109 @@ class Malha:
                      q[0] + n * (.02 + e), q[1] + n * (.02 + e), q[2] + n * .012, q[3] + n * .012]
                 self.faces(mat, V, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (3, 0, 4, 7)])
 
+    def colmo(self, p0, p1, p2, p3, esp=.2, mat="colmo", dens=150):
+        """Água de colmo: manta grossa, três camadas de feixes desencontrados e beiral desfiado."""
+        p0, p1, p2, p3 = map(Vector, (p0, p1, p2, p3))
+        R = self.r
+        n = (p1 - p0).cross(p3 - p0).normalized()
+        larg, alt = (p1 - p0).length, (p3 - p0).length
+        ex, ey = (p1 - p0) / larg, (p3 - p0) / alt
+        P = lambda x, y, z: p0 + ex * x + ey * y + n * z
+        self.faces("madeira", [P(0, 0, -.05), P(larg, 0, -.05), P(larg, alt, -.05), P(0, alt, -.05)], [(3, 2, 1, 0)])
+        ncam = max(2, round(alt / .62))
+        for c in range(ncam):                 # cada camada desce sobre a de baixo e engrossa na ponta
+            y0, y1 = alt * c / ncam - .06, alt * (c + 1) / ncam + (.04 if c < ncam - 1 else 0)
+            m = max(4, round(larg / .16))
+            ondas = [R.uniform(-.035, .035) for _ in range(m + 1)]
+            V, F = [], []
+            for i in range(m + 1):
+                x, o, h = larg * i / m, ondas[i], R.uniform(-.015, .015)
+                V += [P(x, y0 + o + .03, 0), P(x, y0 + o, esp * .55 + h), P(x, y0 + o + .07, esp + h), P(x, y1, esp * .62)]
+            for i in range(m):
+                a, b = 4 * i, 4 * i + 4
+                F += [(a + k, b + k, b + k + 1, a + k + 1) for k in range(3)]
+            F += [(3, 2, 1, 0), (4 * m, 4 * m + 1, 4 * m + 2, 4 * m + 3)]
+            self.faces(mat, V, F, tom=R.uniform(.3, .5))
+            for k in range(int(larg * (y1 - y0) * dens)):
+                ponta = k % 4 == 0             # um quarto dos fios desfia a borda da camada
+                y = y0 + (R.uniform(-.09, .06) if ponta else R.uniform(0, y1 - y0) * .85)
+                L = R.uniform(.22, .5)
+                x = R.uniform(.01, larg - .01)
+                g, e = R.gauss(0, .10), R.uniform(.010, .021)
+                f = min(1, max(0, (y - y0) / (y1 - y0)))
+                z = esp * (1 - .38 * f) + R.uniform(.0, .022)
+                z2 = esp * (1 - .38 * min(1, f + L / (y1 - y0))) + .004
+                if ponta:
+                    z = esp * R.uniform(.35, 1.02)
+                x2 = min(larg, max(0, x + g * L))
+                self.faces(mat, [P(x - e, y, z), P(x + e, y, z), P(x2 + e, y + L, max(z2, z - .05)), P(x2 - e, y + L, max(z2, z - .05)), P(x, y + L * .4, z + e)],
+                           [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], tom=min(1, max(0, R.gauss(.5, .27))))
+
+    def cume_colmo(self, a, b, r=.2, mat="colmo", queda=.46, incl=1.0):
+        """Rolo de palha dobrado sobre a cumeeira (ao longo de X), preso por varas cruzadas. incl = altura/meia largura do telhado."""
+        a, b = Vector(a), Vector(b)
+        L, R = (b - a).length, self.r
+        cs = 1 / math.sqrt(1 + incl * incl)
+        with self.em(a.x, a.y, a.z):
+            perfil = [(-queda * cs, -queda * cs * incl + r * .55), (-r * .5, r * .62), (0, r), (r * .5, r * .62), (queda * cs, -queda * cs * incl + r * .55)]
+            m = max(4, round(L / .15))
+            V, F = [], []
+            for i in range(m + 1):
+                j, w = R.uniform(-.03, .03), R.uniform(-.012, .012)
+                for k, (y, z) in enumerate(perfil):
+                    q = 1 + (j / queda if k in (0, 4) else 0)
+                    V.append((L * i / m, y * q, z * (q if k in (0, 4) else 1) + w))
+            for i in range(m):
+                F += [(5 * i + k, 5 * i + 5 + k, 5 * i + 6 + k, 5 * i + 1 + k) for k in range(4)]
+            F += [(4, 3, 2, 1, 0), tuple(5 * m + k for k in range(5))]
+            self.faces(mat, V, F, tom=.62)
+            for s in (-1, 1):
+                pt = lambda x, d, e=.02: (x, s * (r * .4 + d * cs), r * .74 - d * cs * incl + e)
+                for _ in range(int(L * 95)):
+                    x, d, l, e = R.uniform(.01, L - .01), R.uniform(-.02, queda * .55), R.uniform(.16, .3), R.uniform(.010, .019)
+                    A, B, x2 = pt(x, d), pt(x, d + l, .012), x + R.gauss(0, .025)
+                    f = [(0, 1, 2, 3)] if s < 0 else [(3, 2, 1, 0)]
+                    self.faces(mat, [(x2 - e, *B[1:]), (x2 + e, *B[1:]), (x + e, *A[1:]), (x - e, *A[1:])], f, tom=min(1, max(0, R.gauss(.62, .22))))
+                k = max(2, round(L / .5))
+                for d in (.06, queda * .72):
+                    self.viga("madeira_clara", pt(0, d, .03), pt(L, d, .03), .035)
+                for i in range(k):             # varas em X
+                    x0, x1 = L * i / k, L * (i + 1) / k
+                    self.viga("madeira_clara", pt(x0, .06, .035), pt(x1, queda * .72, .035), .028)
+                    self.viga("madeira_clara", pt(x1, .06, .035), pt(x0, queda * .72, .035), .028)
+
     def cumeeira(self, a, b, mat="bloco_ardosia", e=.13):
         a, b = Vector(a), Vector(b)
         n = max(1, round((b - a).length / .32))
         for i in range(n):
             self.viga(mat, a.lerp(b, i / n + .01), a.lerp(b, (i + 1) / n - .01), e * self.r.uniform(.93, 1.07))
 
-    def casa(self, w, d, h, rh, parede="pedra", telha="ardosia", o=.22, g=.18, oitao=None, tw=.2, th=.26, z=0, viga="madeira", esp=.045):
-        """Corpo retangular com telhado de duas águas; cumeeira ao longo de X."""
+    def casa(self, w, d, h, rh, parede="pedra", telha="ardosia", o=.22, g=.18, oitao=None, tw=.2, th=.26, z=0, viga="madeira", esp=.045, cume=None):
+        """Corpo retangular com telhado de duas águas; cumeeira ao longo de X. cume = cor da cumeeira."""
         self.caixa(parede, (0, 0, z), (w, d, h), .03)
         k = rh / (d / 2)
         ze, zc = z + h - o * k + .04, z + h + rh + .04
+        colmo = telha in ("palha", "colmo") or TIPO.get(telha) == "palha"
+        palha = "colmo" if telha == "palha" else telha
         for s in (0, 180):
             with self.em(rot=s):
+                if colmo:
+                    self.colmo((-w / 2 - g, -d / 2 - o, ze), (w / 2 + g, -d / 2 - o, ze), (w / 2 + g, 0, zc), (-w / 2 - g, 0, zc), mat=palha)
+                    continue
                 self.telhas(telha, (-w / 2 - g, -d / 2 - o, ze), (w / 2 + g, -d / 2 - o, ze),
-                            (w / 2 + g, 0, zc), (-w / 2 - g, 0, zc), tw, th, esp, solto=.05 if telha == "palha" else .012)
+                            (w / 2 + g, 0, zc), (-w / 2 - g, 0, zc), tw, th, esp)
         for s in (-90, 90):
             with self.em(rot=s):
                 self.prisma(oitao or parede, [(-d / 2, z + h - .01), (d / 2, z + h - .01), (0, z + h + rh)], -w / 2, -w / 2 + .12)
                 y = -w / 2 - g - .02
                 for q in (-1, 1):
                     self.viga(viga, (q * (d / 2 + o + .02), y, ze - .03), (0, y, zc + .03), .13)
-        self.cumeeira((-w / 2 - g - .06, 0, zc + .05), (w / 2 + g + .06, 0, zc + .05), "palha" if telha == "palha" else "bloco_ardosia", .24 if telha == "palha" else .13)
+        if colmo:
+            self.cume_colmo((-w / 2 - g - .05, 0, zc + .1), (w / 2 + g + .05, 0, zc + .1), mat=palha, incl=k)
+        else:
+            self.cumeeira((-w / 2 - g - .06, 0, zc + .05), (w / 2 + g + .06, 0, zc + .05), cume or cume_de(telha))
 
-    def agulha(self, r, h, z, n=12, telha="ardosia", bandeira=True, fase=0, tw=.17, th=.21):
+    def agulha(self, r, h, z, n=12, telha="ardosia", bandeira=True, fase=0, tw=.17, th=.21, cume=None):
         """Telhado cônico com saia e remate dourado."""
         def pt(rr, i, zz):
             a = 2 * math.pi * (i + fase) / n
@@ -257,8 +355,8 @@ class Malha:
             self.telhas(telha, pt(r, i, z), pt(r, i + 1, z), pt(r1, i + 1, z1), pt(r1, i, z1), tw, th)
             self.telhas(telha, pt(r1, i, z1), pt(r1, i + 1, z1), (0, 0, z + h), (0, 0, z + h), tw, th)
             if n <= 8:
-                self.viga("bloco_ardosia", pt(r1 * 1.02, i, z1), (0, 0, z + h), .06)
-                self.viga("bloco_ardosia", pt(r * 1.01, i, z), pt(r1 * 1.02, i, z1), .06)
+                self.viga(cume or cume_de(telha), pt(r1 * 1.02, i, z1), (0, 0, z + h), .06)
+                self.viga(cume or cume_de(telha), pt(r * 1.01, i, z), pt(r1 * 1.02, i, z1), .06)
         self.cil("ouro", (0, 0, z + h - .16), .10, .035, .2, 10)
         self.bola("ouro", (0, 0, z + h + .09), .085)
         self.cil("ouro", (0, 0, z + h + .12), .035, .006, .32, 8)
@@ -266,7 +364,7 @@ class Malha:
             with self.em(z=z + h + .3):
                 self.flamula()
 
-    def flamula(self, alt=.62, comp=.85, larg=.36):
+    def flamula(self, alt=.62, comp=.85, larg=.36, pano="azul"):
         self.cil("ouro", (0, 0, 0), .025, .02, alt, 6)
         self.bola("ouro", (0, 0, alt + .03), .05, 8)
         V, F, n = [], [], 9
@@ -280,7 +378,7 @@ class Malha:
                 V.append((x * .707 - y * .707, x * .707 + y * .707, alt - larg / 2 - .05 * u + s * m))
         for i in range(n):
             F.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
-        self.faces("azul", V, F, tom=.6)
+        self.faces(pano, V, F, tom=.6)
 
     # -------------------------------------------------------------- alvenaria
     def ameias(self, a, b, z, t=.34, alt=.3, larg=.32, mat="bloco"):
@@ -384,11 +482,14 @@ class Malha:
         for s in segs:
             self.prisma(mat, s, -prof * self.r.uniform(.85, 1.15), .02)
 
-    def janela(self, w=.26, h=.55, acesa=True, ponta=.08):
-        self.prisma("luz" if acesa else "escuro", self.arco(w, h, 7, ponta), -.012, .02)
+    def janela(self, w=.26, h=.55, acesa=False, ponta=.08):
+        """Vidro âmbar moderado; acesa=True, bem mais forte, só como sinal de atividade."""
+        self.prisma("luz" if acesa else "vidro", self.arco(w, h, 7, ponta), -.012, .02)
         self.moldura(w, h, .075, .08, "bloco", ponta)
-        self.caixa("ferro", (0, -.025, 0), (.025, .03, h), .005)
-        for z in (.33, .62):
+        grande = w > .6                  # vitral: malha de chumbo mais fechada
+        for x in ((-.25, 0, .25) if grande else (0,)):
+            self.caixa("ferro", (x * w, -.025, 0), (.025, .03, h - (w * .07 if x else 0)), .005)
+        for z in ((.16, .33, .48, .62, .77) if grande else (.33, .62)):
             self.caixa("ferro", (0, -.025, h * z), (w, .03, .02), .005)
         self.caixa("bloco", (0, -.06, -.09), (w + .26, .2, .09), .025)
 
@@ -397,15 +498,15 @@ class Malha:
         for s in (-1, 1):
             self.caixa("bloco", (s * .085, -.02, -.03), (.09, .06, h + .06), .02)
 
-    def janela_q(self, w=.34, h=.38, floreira=False):
+    def janela_q(self, w=.34, h=.38, floreira=False, veneziana="azul_tinta", acesa=False):
         """Janela de madeira com veneziana."""
-        self.prisma("luz", [(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], -.012, .02)
+        self.prisma("luz" if acesa else "vidro", [(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], -.012, .02)
         for x in (-w / 2, 0, w / 2):
             self.caixa("madeira", (x, -.03, -.02), (.055 if x else .03, .07, h + .04), .01)
         for z in (-.05, h * .5, h):
             self.caixa("madeira", (0, -.035, z), (w + .12, .08, .055 if z != h * .5 else .025), .01)
         for s in (-1, 1):
-            self.caixa("azul_tinta", (s * (w / 2 + .13), -.035, 0), (.17, .04, h), .012)
+            self.caixa(veneziana, (s * (w / 2 + .13), -.035, 0), (.17, .04, h), .012)
         if floreira:
             self.caixa("madeira_clara", (0, -.12, -.17), (w + .1, .17, .12), .02)
             self.folhas((0, -.12, -.03), (w / 2, .09, .08), 26, .07, "folha")
@@ -431,8 +532,8 @@ class Malha:
         self.moldura(w, h, .2, .2)
         self.caixa("ouro", (0, -.24, h + .02), (.16, .06, .2), .03)
 
-    def estandarte(self, w=.42, h=1.15, z=0):
-        """Pano azul com borda e flor-de-lis douradas, preso a uma vara."""
+    def estandarte(self, w=.42, h=1.15, z=0, cor="azul", borda="ouro_pano"):
+        """Pano com borda e losango dourados, preso a uma vara."""
         w *= 1.5
         self.viga("madeira", (-w / 2 - .09, -.13, z), (w / 2 + .09, -.13, z), .05)
         for s in (-1, 1):
@@ -447,15 +548,15 @@ class Malha:
             V = [p(u0 + (u1 - u0) * i / kx, v0 + (v1 - v0) * j / kz, ex) for j in range(kz + 1) for i in range(kx + 1)]
             F = [(j * (kx + 1) + i, (j + 1) * (kx + 1) + i, (j + 1) * (kx + 1) + i + 1, j * (kx + 1) + i + 1) for j in range(kz) for i in range(kx)]
             self.faces(mat, V, F, tom=.5)
-        pano(0, 1, 0, 1, "azul", 0, nx, nz)
+        pano(0, 1, 0, 1, cor, 0, nx, nz)
         b = .055 / w
-        pano(0, b * 1.6, 0, 1, "ouro_pano", .012, 1, nz)
-        pano(1 - b * 1.6, 1, 0, 1, "ouro_pano", .012, 1, nz)
-        pano(0, 1, 0, .05, "ouro_pano", .012, nx, 1)
-        pano(0, 1, .93, 1, "ouro_pano", .012, nx, 1)
+        pano(0, b * 1.6, 0, 1, borda, .012, 1, nz)
+        pano(1 - b * 1.6, 1, 0, 1, borda, .012, 1, nz)
+        pano(0, 1, 0, .05, borda, .012, nx, 1)
+        pano(0, 1, .93, 1, borda, .012, nx, 1)
         # losango cheio: a flor-de-lis fina sumia abaixo de 206 px
         e, cz, y = w * .30, z - h * .46, -.21
-        self.prisma("ouro_pano", [(0, cz - 1.5 * e), (e, cz), (0, cz + 1.5 * e), (-e, cz)], y, y + .05)
+        self.prisma(borda, [(0, cz - 1.5 * e), (e, cz), (0, cz + 1.5 * e), (-e, cz)], y, y + .05)
 
     # -------------------------------------------------------------- vegetação e objetos
     def folhas(self, c, r, n, tam=.13, mat="folha", perfil=None):
@@ -603,7 +704,7 @@ def lajes(m, x0, x1, y0, y1, passo=.34):
 def palacio_1():
     """Casa-forte modesta: térreo de pedra, sobrado de enxaimel, mirante de madeira."""
     m = Malha(11)
-    m.caixa("grama_chao", (0, 0, -.02), (4.9, 4.9, .06), .02)
+    m.caixa("patio", (0, 0, -.02), (4.9, 4.9, .06), .02)
     lajes(m, -.95, -.05, -2.4, -1.0)
     # corpo: oitão (+X local) virado para a frente iluminada, beiral (+Y local) para a direita
     with m.em(-.35, -.05, 0, -90):
@@ -699,14 +800,14 @@ def palacio_1():
         m.caixa("bloco", (x, -lado / 2, .7), (.42, .48, .09), .03)
         m.bola("bloco", (x, -lado / 2, .87), .13, 10)
     m.cipreste(1.75, -1.75, 1.35, .24)
-    m.cipreste(2.0, -.1, 1.15, .2)
+    m.cipreste(2.0, -.1, 1.0, .18)
     m.arbusto(1.05, -1.75, .27, flores=9)
     m.arbusto(-1.75, -1.75, .3, flores=8)
     m.arbusto(-2.0, -.9, .26, "folha_escura")
     m.arbusto(1.9, -.95, .22, flores=6)
     m.barril(.75, -1.12)
     m.barril(1.02, -1.0)
-    capim(m, 4.4, 150)
+    capim(m, 4.4, 170, mat="patio")
     return m
 
 
@@ -735,89 +836,79 @@ def casa_portao(m, y, w=1.7, h=2.2, alt_portao=1.3):
 
 
 def palacio_2():
-    """Fortaleza: baixa e larga: quatro torres ameadas, salão e menagem quadrada."""
+    """Castelo com torre de menagem ameada saindo de um grande telhado azul de quatro águas, muro e torres de canto de topo plano."""
     m = Malha(22)
-    s = 2.35
-    m.caixa("terra", (0, 0, -.02), (6.0, 6.0, .05), .02)
-    m.meio_fio(5.9, vao=(-.8, .8))
-    muralha(m, s, 1.0)
-    for x, y in ((-s, -s), (s, -s), (s, s), (-s, s)):
+    s = 2.25
+    m.caixa("terra", (0, 0, -.02), (5.95, 5.95, .05), .02)
+    m.meio_fio(5.88, vao=(-.8, .8))
+    muralha(m, s, .72)
+    q = s - .06                              # torres um pouco para dentro: a sombra não passa do meio-fio
+    for x, y, h in ((-q, -q, 1.62), (q - .13, .13 - q, 1.32), (q, q, 1.7), (-q, q, 1.7)):
         with m.em(x, y):
-            m.torre_q(1.2, 1.5)
-            with m.em(0, -.6, .75):
-                m.seteira()
-            with m.em(.6, 0, .75, 90):
-                m.seteira()
-    casa_portao(m, -s - .1, 1.5, 1.4, 1.08)
-    for y in (-.8, .8):
-        with m.em(s + .25, y * .95, 0, 90):
-            pass
-    with m.em(s, 0, 0, 90):
-        with m.em(0, -.25, 0):
-            m.estandarte(.4, .85, .98)
-    with m.em(s, -s, 0, 90):
-        with m.em(0, -.6):
-            m.estandarte(.42, 1.0, 1.4)
-    # salão
-    with m.em(-.1, .55, 0):
-        W, D, H = 3.1, 1.8, 1.85
-        m.casa(W, D, H, 1.1, "pedra", "ardosia", .22, .16)
-        m.caixa("bloco", (0, 0, H - .16), (W + .1, D + .1, .12), .03)
-        for x in (-.95, -.32, .32, .95):
-            with m.em(x, -D / 2, 1.0):
-                m.janela(.27, .66)
-        with m.em(W / 2, 0, 0, 90):
-            for x in (-.42, .42):
-                with m.em(x, 0, 1.0):
-                    m.janela(.25, .6)
-            with m.em(0, 0, 2.0):
-                m.janela(.24, .5)
-        for x in (-1.32, -.63, 0, .63, 1.32):
-            m.caixa("bloco", (x, -D / 2 - .08, 0), (.17, .24, 1.5), .03)
-            m.prisma_lado(x, .17, -D / 2 - .2, -D / 2, 1.5, 1.7)
-        for q in (-1, 1):                    # trapeiras
-            with m.em(q * .7, -.62, H + .28):
-                with m.em(rot=90):
-                    m.casa(.55, .44, .3, .28, "pedra", "ardosia", .07, .07, tw=.13, th=.14, viga="madeira")
-                with m.em(0, -.275, .04):
-                    m.janela(.14, .26, ponta=.03)
-    # torre de menagem quadrada, ameada: a silhueta plana separa o nível 2 do 3
-    with m.em(-1.1, 1.25):
-        T = 2.0
-        m.torre_q(T, 3.2)
+            m.torre_q(.94, h, base=.45)
+            for rot in (0, 90):
+                with m.em(rot=rot):
+                    with m.em(0, -.47, h * .52):
+                        m.seteira(.36)
+    casa_portao(m, -s - .1, 1.5, 1.25, .98)
+    with m.em(-.36, .36, 0):
+        L, H, T, HT = 3.5, 1.5, 2.2, 4.5     # corpo, parede, torre de menagem
+        zt, o = 2.95, .2                     # encontro do telhado com a torre e beiral
+        k = (zt - H) / ((L - T) / 2)
+        m.caixa("pedra", (0, 0, 0), (L, L, H), .03)
+        m.caixa("pedra_escura", (0, 0, 0), (L + .16, L + .16, .32), .05)
+        m.caixa("bloco", (0, 0, H - .16), (L + .1, L + .1, .12), .03)
+        a, b, ze = L / 2 + o, T / 2 - .03, H - o * k + .08
+        for rot in (0, 90, 180, 270):
+            with m.em(rot=rot):
+                m.telhas("ardosia", (-a, -a, ze), (a, -a, ze), (b, -b, zt + .08), (-b, -b, zt + .08), .2, .25)
+                m.cumeeira((a, -a, ze + .04), (b, -b, zt + .12), e=.12)
         for rot in (0, 90):
             with m.em(rot=rot):
-                for x in (-.45, .45):
-                    with m.em(x, -T / 2, 2.3):
-                        m.janela(.23, .62)
-                m.caixa("bloco", (0, -T / 2 - .03, 2.1), (T + .1, .13, .11), .03)
-        with m.em(.42, -.42, 0):
-            m.caixa("madeira", (0, 0, 3.45), (.3, .3, .2), .03)
-        with m.em(0, 0, 3.45):
-            m.cil("madeira", (0, 0, 0), .05, .04, .8, 8)
-            with m.em(z=.75):
+                for x in (-1.2, -.4, .4, 1.2):
+                    with m.em(x, -L / 2, .55):
+                        m.janela(.27, .54)
+                for x in (-1.66, -.8, 0, .8, 1.66):
+                    m.caixa("bloco", (x, -L / 2 - .08, 0), (.17, .24, .95), .03)
+                    m.prisma_lado(x, .17, -L / 2 - .2, -L / 2, .95, 1.13)
+                for x in (-.72, .72):        # lucarnas: o fundo entra na água do telhado
+                    prof = .62
+                    with m.em(x, -L / 2 + .02 + prof / 2, H + .24):
+                        with m.em(rot=90):
+                            m.casa(prof, .5, .4, .3, "pedra", "ardosia", .09, .08, tw=.13, th=.14, viga="bloco_ardosia")
+                        with m.em(0, -prof / 2, .1):
+                            m.janela(.17, .3, ponta=.03)
+        m.torre_q(T, HT)
+        for rot in (0, 90):
+            with m.em(rot=rot):
+                for x in (-.6, 0, .6):
+                    with m.em(x, -T / 2, 3.6):
+                        m.janela(.24, .5)
+                m.caixa("bloco", (0, -T / 2 - .03, 3.4), (T + .1, .13, .11), .03)
+        m.caixa("madeira", (.45, -.45, HT + .25), (.3, .3, .2), .03)
+        with m.em(0, 0, HT + .25):
+            m.cil("madeira", (0, 0, 0), .05, .04, .95, 8)
+            with m.em(z=.9):
                 m.flamula(.7, 1.15, .5)
-    for x, y in ((-.95, -2.75), (.95, -2.75)):
-        m.arbusto(x + (.35 if x > 0 else -.35), y, .2, flores=6)
-    m.cipreste(2.82, -.85, 1.05, .19)
-    m.cipreste(2.82, .95, 1.05, .19)
-    m.arbusto(2.82, .1, .2, flores=5)
-    m.barril(-.9, -1.25)
-    m.caixote(1.0, -1.1)
+    for x, y in ((-.95, -2.62), (.95, -2.62)):
+        m.arbusto(x + (.35 if x > 0 else -.35), y, .18, flores=6)
+    m.cipreste(2.68, -.85, 1.0, .17)
+    m.cipreste(2.68, .95, 1.0, .17)
+    m.arbusto(2.68, .1, .18, flores=5)
     return m
 
 
 def palacio_3():
     """Palácio: torre central alta, naves cruzadas, torres de agulha e pináculos."""
     m = Malha(33)
-    s = 2.3
+    s = 2.2
     m.caixa("terra", (0, 0, -.02), (6.1, 6.1, .05), .02)
     m.meio_fio(5.95, vao=(-.9, .9), mat="bloco")
     lajes(m, -.55, .55, -3.0, -1.0)
     muralha(m, s, .95, contra=2)
-    for x, y, r, h, a in ((-s, -s, .5, 1.55, 1.15), (s, -s, .58, 1.35, 0), (s, s, .5, 1.7, 1.2), (-s, s, .5, 1.7, 1.2)):
+    for x, y, r, h, a in ((-s, -s, .5, 1.55, 1.15), (s - .1, .1 - s, .56, 1.2, 0), (s, s, .5, 1.7, 1.2), (-s, s, .5, 1.7, 1.2)):
         with m.em(x, y):
-            m.torre_r(r, h)
+            m.torre_r(r, h, topo_r=None if a else r + .05)   # a da frente é estreita: a sombra fica dentro do meio-fio
             if a:
                 m.cil("pedra", (0, 0, h), r - .04, r - .04, .5, 24)
                 m.agulha(r + .2, a, h + .48, 12, bandeira=False)
@@ -834,58 +925,59 @@ def palacio_3():
             with m.em(x, -.25):
                 m.estandarte(.38, .8, .93)
     # corpo do palácio: nave longa e transepto
+    D = 2.35                                 # corpo largo: é o que separa o nível 3 do 2
     with m.em(-.2, .4, 0):
-        for rot, W, D, H, RH in ((0, 3.7, 1.8, 2.75, 1.3), (90, 3.4, 1.8, 2.75, 1.3)):
+        for rot, W, D, H, RH in ((0, 4.0, D, 2.75, 1.45), (90, 3.7, D, 2.75, 1.45)):
             with m.em(rot=rot):
                 m.casa(W, D, H, RH, "pedra", "ardosia", .18, .12, tw=.18, th=.23, viga="bloco")
                 m.caixa("bloco", (0, 0, H - .14), (W + .1, D + .1, .11), .03)
         # oitões nobres: frente (-Y) e lado (+X)
-        for rot, L in ((0, 1.7), (90, 1.85)):
+        for rot, L in ((0, 1.85), (90, 2.0)):
             with m.em(rot=rot):
                 with m.em(0, -L):
                     with m.em(0, 0, 1.3):
-                        m.janela(.7, 1.5, ponta=.12)
+                        m.janela(.95, 1.5, ponta=.14)
                     with m.em(0, 0, 3.2):
-                        m.janela(.2, .3, ponta=.03)
+                        m.janela(.26, .42, ponta=.04)
                     for q in (-1, 1):
-                        m.caixa("bloco", (q * .92, -.06, 0), (.28, .3, 3.0), .035)
-                        m.caixa("bloco", (q * .92, -.06, 3.0), (.34, .36, .1), .03)
-                        with m.em(q * .92, -.06, 0):
+                        m.caixa("bloco", (q * D / 2, -.06, 0), (.28, .3, 3.0), .035)
+                        m.caixa("bloco", (q * D / 2, -.06, 3.0), (.34, .36, .1), .03)
+                        with m.em(q * D / 2, -.06, 0):
                             m.agulha(.21, .8, 3.1, 4, bandeira=False, fase=.5, tw=.13, th=.17)
                     if rot == 0:
                         with m.em(0, 0, 0):
                             m.porta(.6, 1.05)
-        for x in (-1.35, 1.35):
-            with m.em(x, -.9, 1.6):
-                m.janela(.25, .62)
+        for x in (-1.66, 1.66):
+            with m.em(x, -D / 2, 1.6):
+                m.janela(.22, .62)
         with m.em(rot=90):
-            for x in (-1.25, 1.2):
-                with m.em(x, -.9, 1.6):
-                    m.janela(.25, .62)
+            for x in (-1.56, 1.56):
+                with m.em(x, -D / 2, 1.6):
+                    m.janela(.18, .62)
         # torre central
-        T = 1.95
+        T = 2.55
         with m.em(z=0):
-            m.torre_q(T, 4.75)
+            m.torre_q(T, 4.6)
             for rot in (0, 90):
                 with m.em(rot=rot):
-                    for x in (-.5, 0, .5):
-                        with m.em(x, -T / 2, 3.72):
-                            m.janela(.22, .72)
+                    for x in (-.72, 0, .72):
+                        with m.em(x, -T / 2, 3.68):
+                            m.janela(.3, .66)
                     m.caixa("bloco", (0, -T / 2 - .03, 3.5), (T + .08, .12, .1), .03)
             for sx in (-1, 1):
                 for sy in (-1, 1):
                     with m.em(sx * (T / 2 + .06), sy * (T / 2 + .06), 0):
-                        m.cil("pedra", (0, 0, 4.4), .13, .2, .3, 12)
-                        m.cil("pedra", (0, 0, 4.7), .2, .2, .62, 12)
-                        m.agulha(.28, .72, 5.3, 8, bandeira=False, tw=.12, th=.15)
-            m.cil("pedra", (0, 0, 4.75), .88, .88, .65, 8, fase=.5)
-            m.agulha(1.2, 2.05, 5.35, 8, fase=.5, bandeira=False)
-            with m.em(z=7.65):
+                        m.cil("pedra", (0, 0, 4.25), .13, .2, .3, 12)
+                        m.cil("pedra", (0, 0, 4.55), .2, .2, .62, 12)
+                        m.agulha(.3, .78, 5.15, 8, bandeira=False, tw=.12, th=.15)
+            m.cil("pedra", (0, 0, 4.6), 1.2, 1.2, .62, 8, fase=.5)
+            m.agulha(1.6, 2.15, 5.17, 8, fase=.5, bandeira=False)
+            with m.em(z=7.57):
                 m.flamula(.42, 1.0, .4)
-            m.cil("ouro", (0, 0, 5.28), .95, .95, .09, 8, fase=.5)
+            m.cil("ouro", (0, 0, 5.1), 1.27, 1.27, .09, 8, fase=.5)
             for g in (0, 45, 90, -45):
                 with m.em(rot=g):
-                    with m.em(0, -.82, 5.0):
+                    with m.em(0, -1.11, 4.84):
                         m.janela(.2, .24, ponta=.03)
     for x, y in ((-1.35, -1.45), (1.3, -1.45)):
         m.cipreste(x, y, 1.45, .22)
@@ -924,7 +1016,7 @@ def fazenda_1():
         with m.em(rot=180):
             for x in (-.55, .55):
                 with m.em(x, -D / 2, .85):
-                    m.janela_q(.3, .42, True)
+                    m.janela_q(.3, .42, True, "verde_tinta")
         with m.em(0, 0, 0, 90):
             with m.em(0, -W / 2, 0):
                 with m.em(0, 0, .3):
@@ -933,14 +1025,14 @@ def fazenda_1():
                     m.degraus(.8, 3, .16, .1)
                 for x in (-.8, .8):
                     with m.em(x, 0, .85):
-                        m.janela_q(.2, .4)
+                        m.janela_q(.2, .4, veneziana="verde_tinta")
                 z = .2 + H
                 for q in (-1, 1):
                     m.viga("madeira", (q * .6, -.02, z), (0, -.02, z + .9), .09)
                 m.viga("madeira", (0, -.02, z), (0, -.02, z + 1.35), .1)
                 m.caixa("madeira", (0, -.02, z - .02), (D, .1, .12), .02)
                 with m.em(0, -.03, z + .24):
-                    m.janela_q(.24, .3, True)
+                    m.janela_q(.24, .3, True, "verde_tinta")
         m.caixa("pedra", (-.6, -.5, 0), (.55, .55, 3.6), .03)
         m.caixa("bloco", (-.6, -.5, 3.6), (.7, .7, .13), .03)
         m.cil("bloco_escuro", (-.6, -.5, 3.73), .15, .12, .2, 10)
@@ -999,7 +1091,7 @@ def fazenda_1():
 
 PREDIOS = {"palace-level-1": palacio_1, "palace-level-2": palacio_2, "palace-level-3": palacio_3, "farm-level-1": fazenda_1}
 
-ESCALA = {"palace-level-1": 1.07, "palace-level-2": 1.0, "palace-level-3": .93, "farm-level-1": 1.07}
+ESCALA = {"palace-level-1": 1.07, "palace-level-2": .98, "palace-level-3": .93, "farm-level-1": 1.07}
 
 
 # ------------------------------------------------------------------ chão
@@ -1230,7 +1322,15 @@ def material(nome, simples=False):
     N = Nos(mat)
     apelido = {"bloco_ardosia": "ardosia", "azul_tinta": "azul", "ouro_pano": "ouro", "calcada": "calca", "terra_lote": "terra",
                "grama_chao": "grama", "folha_miolo": "folha", "folha_escura_miolo": "folha_escura", "folha_clara": "folha", "palha_miolo": "palha"}
-    cor = COR[apelido.get(nome, nome)]
+    base = nome[:-6] if nome.endswith("_miolo") else nome
+    novo = base in TIPO
+    if apelido.get(nome, base) not in COR:
+        raise KeyError(f"cor '{nome}' não existe em COR (nem nos módulos de predios/)")
+    cor = COR[apelido.get(nome, base)]
+    if novo:                 # daqui em diante só o acabamento importa; a cor já foi lida
+        nome = {"telha": "ardosia", "pano": "azul", "metal": "ouro", "grama": "grama_chao"}.get(TIPO[base], TIPO[base]) + ("_miolo" if nome.endswith("_miolo") else "")
+        if nome == "pedra" and not isinstance(cor[0], tuple):
+            cor = (cor, esc(cor, .74), esc(cor, .33))
     if simples:
         c = cor[0] if isinstance(cor[0], tuple) else cor
         b = N.n("BsdfPrincipled", Base_Color=c, Roughness=.8, Metallic=.8 if nome == "ouro" else 0.)
@@ -1263,10 +1363,10 @@ def material(nome, simples=False):
         c = N.n("ValToRGB", i0=tom)
         r = c.color_ramp
         r.elements[0].color = (*esc(cor, .55), 1)
-        r.elements[1].color = (.065, .165, .38, 1)
+        r.elements[1].color = (*(esc(cor, 1.6) if novo else (.065, .165, .38)), 1)
         e = r.elements.new(.6)
         e.color = (*cor, 1)
-        c = N.mistura(N.faixa(ruido(5.), .52, .75, 0, .5), c.outputs[0], (.10, .14, .17))
+        c = N.mistura(N.faixa(ruido(5.), .52, .75, 0, .5), c.outputs[0], esc(cor, .8) if novo else (.10, .14, .17))
         rug, bump, forca = .55, ruido(18.), .25
     elif nome in ("madeira", "madeira_clara", "tabua"):
         if nome == "tabua":
@@ -1280,10 +1380,13 @@ def material(nome, simples=False):
             c = N.mistura(N.faixa(veio, .45, .65, 0, .55), c, esc(cor, .45))
             bump = veio
         rug = .75
-    elif nome in ("palha",):
+    elif nome in ("palha", "colmo"):
         fio = N.n("TexNoise", Vector=N.n("Mapping", i0=uv, Scale=(26., 2.5, 1.)).outputs[0], Scale=1.6, Detail=3.).outputs[0]
         c = N.mistura(tom, esc(cor, .6), esc(cor, 1.25))
         c = N.mistura(N.faixa(fio, .45, .65, 0, .6), c, esc(cor, .42))
+        if nome == "colmo":          # manchas de palha velha, acinzentada, e de palha nova
+            c = N.mistura(N.faixa(ruido(1.5, 4.), .48, .72, 0, .55), c, (.27, .215, .135))
+            c = N.mistura(N.faixa(ruido(2.3, 3.), .55, .75, 0, .4), c, (.66, .47, .20))
         bump, forca = fio, .5
     elif nome == "reboco":
         c = N.mistura(N.faixa(ruido(2.5, 5.), .35, .7), esc(cor, .78), esc(cor, 1.1))
@@ -1337,6 +1440,14 @@ def material(nome, simples=False):
         c = N.mistura(gasto, c, g)
         bump = N.conta("ADD", N.conta("MULTIPLY", N.faixa(borda, .02, .2), N.conta("SUBTRACT", 1., gasto)), N.conta("MULTIPLY", ruido(12.), .25))
         forca = .35
+    elif nome == "vidro":            # âmbar de dia: luz interna fraca, com manchas; cor de módulo não emite
+        c = N.mistura(N.faixa(ruido(2.2), .35, .65), esc(cor, .5), esc(cor, 1.25))
+        rug = .3
+        if not novo:
+            extra = {"Emission_Color": c, "Emission_Strength": .5}
+    elif nome == "agua":
+        c = N.mistura(N.faixa(ruido(1.6, 4.), .4, .65), esc(cor, .7), esc(cor, 1.5))
+        rug, bump, forca = .12, ruido(5., 3.), .3
     elif nome == "luz":
         e = N.n("Emission", Color=cor, Strength=1.7)
         N.n("OutputMaterial", i0=e.outputs[0])
@@ -1352,7 +1463,7 @@ def material(nome, simples=False):
     norm = {}
     if bump is not None:
         norm = {"Normal": N.n("Bump", Strength=forca, Distance=.05, Height=bump).outputs[0]}
-    b = N.n("BsdfPrincipled", Base_Color=c, Roughness=rug, Metallic=metal, **norm)
+    b = N.n("BsdfPrincipled", Base_Color=c, Roughness=rug, Metallic=metal, **norm, **extra)
     N.n("OutputMaterial", i0=b.outputs[0])
     return mat
 
@@ -1480,6 +1591,9 @@ def render_predio(nome, a):
     s = np.zeros((*alfa.shape, 4), np.float32)
     s[..., :3] = np.clip(P / np.maximum(alfa, 1e-4)[..., None], 0, 1) * (alfa > 0)[..., None]
     s[..., 3] = alfa
+    borda = max(ao[:k].max(), ao[-k:].max(), ao[:, :k].max(), ao[:, -k:].max())
+    if borda > .02:
+        print(f"AVISO {nome} encosta na borda da imagem: reduza a ESCALA ou o modelo", file=sys.stderr, flush=True)
     gravar(s, os.path.join(a.saida, nome + ".png"))
     if a.glb:
         bpy.data.objects.remove(pl)
@@ -1518,9 +1632,76 @@ def render_chao(a):
     return sum(len(o.data.polygons) for o in objs)
 
 
+TIPOS = {"pedra", "bloco", "telha", "madeira", "tabua", "palha", "reboco", "folha", "pano", "metal", "terra", "grama", "agua", "vidro", "luz"}
+FALHAS = {}              # módulo -> erro resumido
+ORIGEM = {}              # prédio -> arquivo do módulo
+
+
+def carregar_modulos():
+    """Lê predios/*.py. O erro de um módulo não afeta os outros nem os prédios deste arquivo."""
+    sys.dont_write_bytecode = True
+    aqui = os.path.dirname(os.path.abspath(__file__))
+    if aqui not in sys.path:
+        sys.path.insert(0, aqui)          # um módulo pode importar outro como predios.nome
+    if "castelo" not in sys.modules:      # o Blender executa este arquivo como __main__
+        eu = types.ModuleType("castelo")
+        eu.__dict__.update({k: v for k, v in globals().items() if k != "__name__"})   # mesmas classes e dicionários
+        sys.modules["castelo"] = eu
+    for f in sorted(glob.glob(os.path.join(aqui, "predios", "*.py"))):
+        nome = os.path.basename(f)[:-3]
+        if nome.startswith("_"):
+            continue
+        try:
+            esp = importlib.util.spec_from_file_location("predios." + nome, f)
+            mod = importlib.util.module_from_spec(esp)
+            esp.loader.exec_module(mod)
+            pr, co, ti = dict(mod.PREDIOS), dict(getattr(mod, "COR", {})), dict(getattr(mod, "TIPO", {}))
+            if mod.__dict__.get("COR") is COR:
+                co = {}                   # o módulo só importou a paleta
+            if mod.__dict__.get("TIPO") is TIPO:
+                ti = {}
+            if mod.PREDIOS is PREDIOS:
+                raise ValueError("o módulo não define o próprio PREDIOS")
+            rep = [k for k in pr if k in PREDIOS] + [k for k in co if k in COR and COR[k] != co[k]]
+            if rep:
+                raise ValueError(f"nome já usado: {', '.join(rep)}")
+            ruim = [f"{k}={v}" for k, v in ti.items() if v not in TIPOS or (k not in co and k not in COR)]
+            if ruim:
+                raise ValueError(f"TIPO inválido ou sem cor: {', '.join(ruim)}")
+        except (Exception, SystemExit) as e:
+            FALHAS[nome] = f"{type(e).__name__}: {e}"
+            print(f"AVISO módulo predios/{nome}.py ignorado: {FALHAS[nome]}", file=sys.stderr, flush=True)
+            continue
+        PREDIOS.update(pr)
+        COR.update(co)
+        TIPO.update(ti)
+        if getattr(mod, "ESCALA", None) is not ESCALA:
+            ESCALA.update(getattr(mod, "ESCALA", {}))
+        ORIGEM.update({k: f for k in pr})
+
+
+def proveniencia(nome, a, seg):
+    """nome.prompt.md ao lado do PNG."""
+    sha = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()[:16]
+    aqui = os.path.abspath(__file__)
+    fontes = [aqui] + ([ORIGEM[nome]] if nome in ORIGEM else [])
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(aqui)))
+    desc = (PREDIOS[nome].__doc__ or "Prédio do Castle Royale.").strip().splitlines()[0]
+    linhas = [f"# {nome}.png", "", desc, "",
+              "- **Origem:** modelo e materiais procedurais, sem imagem gerada por IA, sem malha nem textura de terceiros",
+              "- **Script:** " + ", ".join(f"`CastleRoyale/{os.path.relpath(f, raiz)}` (SHA-256 começa em `{sha(f)}`)" for f in fontes),
+              f"- **Blender:** {bpy.app.version_string}, Cycles na {'CPU, 4 threads' if a.cpu else 'GPU'}, denoise OpenImageDenoise",
+              f"- **Data:** {datetime.date.today().isoformat()}",
+              f"- **Parâmetros:** `{nome} --res {a.res} --super {a.super} --amostras {a.amostras}{' --cpu' if a.cpu else ''} --saida PASTA`",
+              f"- **Saída:** {a.res}x{a.res} RGBA, renderizado em {a.res * a.super} e reduzido; sombra no alfa",
+              f"- **Tempo do render:** {seg:.1f} s",
+              "- **Pós-processamento:** `tools/blender/montagem.py` regrava o PNG otimizado; acima de 240 KB arredonda a cor para 6 bits por canal, sem mexer no alfa", ""]
+    open(os.path.join(a.saida, nome + ".prompt.md"), "w").write("\n".join(linhas))
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("alvos", nargs="+", help="palace-level-1..3, farm-level-1, chao ou tudo")
+    p.add_argument("alvos", nargs="+", help="nomes dos prédios (deste arquivo ou de predios/), chao ou tudo")
     p.add_argument("--saida", required=True)
     p.add_argument("--res", type=int, default=512)
     p.add_argument("--super", type=int, default=2, help="superamostragem por eixo")
@@ -1532,11 +1713,27 @@ def main():
     os.makedirs(a.saida, exist_ok=True)
     if a.glb:
         os.makedirs(a.glb, exist_ok=True)
+    carregar_modulos()
     alvos = [*PREDIOS, "chao"] if a.alvos == ["tudo"] else a.alvos
+    faltam = [x for x in alvos if x != "chao" and x not in PREDIOS]
+    if faltam:
+        quebrados = "".join(f"\n  predios/{k}.py não carregou: {v}" for k, v in FALHAS.items())
+        sys.exit(f"ERRO prédio não encontrado: {', '.join(faltam)}\n  disponíveis: {', '.join(PREDIOS)}, chao{quebrados}")
+    erros = []
     for alvo in alvos:
         t = time.time()
-        n = render_chao(a) if alvo == "chao" else render_predio(alvo, a)
+        try:
+            n = render_chao(a) if alvo == "chao" else render_predio(alvo, a)
+        except Exception:
+            traceback.print_exc()
+            erros.append(alvo)
+            continue
+        if alvo != "chao":
+            proveniencia(alvo, a, time.time() - t)
         print(f"PRONTO {alvo} faces={n} tempo={time.time() - t:.1f}s", flush=True)
+    if erros or (a.alvos == ["tudo"] and FALHAS):
+        sys.exit(f"ERRO sem render: {', '.join(erros) or 'módulos ' + ', '.join(FALHAS)}")
 
 
-main()
+if __name__ == "__main__":
+    main()
