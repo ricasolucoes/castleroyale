@@ -1424,3 +1424,18 @@ Plans:
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 67 to break down)
+
+### Phase 68: Versão Web no Site da Rica Games
+
+**Goal:** Quem quiser joga o CastleRoyale no navegador, no site da Rica Games, com a mesma conta do celular. O celular nativo continua sendo o principal.
+**Requirements**: TBD
+**Depends on:** Phase 67
+**Success Criteria**:
+  1. O app Expo compila para a web (`react-native-web` e Skia) e os fluxos principais funcionam em Chrome, Safari e Firefox.
+  2. A API aceita só a origem do site da Rica Games, e o token de sessão não fica exposto a outra origem, provado por teste.
+  3. Recurso que só existe no celular tem substituto ou aviso claro no navegador.
+  4. Tamanho do download e tempo até a primeira tela medidos, com meta definida antes de publicar.
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 68 to break down)
