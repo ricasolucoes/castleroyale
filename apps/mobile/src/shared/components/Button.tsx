@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type ComponentProps } from 'react';
 import { Pressable, type PressableProps, type ViewStyle } from 'react-native';
 import { useTheme } from '@/theme';
 import { Box } from './Box';
@@ -10,9 +10,13 @@ export interface ButtonProps extends Omit<PressableProps, 'style'> {
   title: string;
   variant?: ButtonVariant;
   style?: ViewStyle;
+  ref?: ComponentProps<typeof Pressable>['ref'];
 }
 
 /**
+ * `secondary` has a surface close to the screen's own, so its outline is what
+ * makes it a button: `border.*` stays under 3:1 there, `text.secondary` does not.
+ *
  * `danger` is an outline on a neutral surface, like `Badge`: no text token
  * reaches 4.5:1 on the dark `danger` fill. Disabled drops the variant's colour
  * for a sunken surface with secondary text, so it never reads as pressable.
@@ -47,7 +51,7 @@ export function Button({
       case 'secondary':
         return {
           background: theme.color.surface.raised,
-          border: theme.color.border.subtle,
+          border: theme.color.text.secondary,
           text: theme.color.text.primary,
         };
       case 'primary':

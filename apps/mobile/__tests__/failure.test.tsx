@@ -1,0 +1,130 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react-native';
+import { palette } from '@castleroyale/tooling/design-tokens';
+import type { ErrorCode } from '@castleroyale/contracts';
+
+import {
+  ApiError,
+  apiRequest,
+  NetworkError,
+  UnexpectedResponseError,
+} from '../src/api/client';
+import { FailureMessage } from '../src/shared/components/FailureMessage';
+import { StaleDataNotice } from '../src/shared/components/StaleDataNotice';
+import { describeFailure, errorKey } from '../src/shared/utils/failure';
+
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+  __esModule: true,
+  default: () => 'dark',
+}));
+jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return { MaterialCommunityIcons: (props: object) => <View testID="icon" {...props} /> };
+});
+
+const apiError = (status: number, code: ErrorCode) =>
+  new ApiError(status, { error: { code, message: 'x', retryable: true } });
+const icon = () => screen.getByTestId('icon', { includeHiddenElements: true }).props;
+
+describe('what the client throws', () => {
+  const realFetch = global.fetch;
+  const answer = (body: string, status: number) => {
+    global.fetch = jest.fn(async () => ({
+      ok: status < 400,
+      status,
+      json: async () => JSON.parse(body) as unknown,
+    })) as unknown as typeof fetch;
+  };
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+
+  it('reads a gateway page as an answer from the server, not as a missing connection', async () => {
+    answer('<html><h1>502 Bad Gateway</h1></html>', 502);
+    const error: unknown = await apiRequest('/game/city').catch((cause: unknown) => cause);
+
+    expect(error).toBeInstanceOf(UnexpectedResponseError);
+    expect(error).toMatchObject({ status: 502 });
+    expect(describeFailure(error).cause).toBe('server');
+  });
+
+  it("keeps the server's own code when it sends one", async () => {
+    answer('{"error":{"code":"SERVICE_UNAVAILABLE","message":"x","retryable":true}}', 503);
+    const error: unknown = await apiRequest('/game/city').catch((cause: unknown) => cause);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(errorKey(error)).toBe('errors.SERVICE_UNAVAILABLE');
+  });
+
+  it('reads a request without an answer as unreachable', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
+    const error: unknown = await apiRequest('/game/city').catch((cause: unknown) => cause);
+
+    expect(error).toBeInstanceOf(NetworkError);
+    expect(describeFailure(error).cause).toBe('unreachable');
+  });
+});
+
+describe('the cause of a failure', () => {
+  const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const reportOnLine = (onLine: boolean | undefined) =>
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine } });
+  afterEach(() => {
+    if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator);
+  });
+
+  it('is the device only when the query is paused or the browser says so', () => {
+    const error = new NetworkError('x');
+
+    reportOnLine(undefined);
+    expect(describeFailure(error).cause).toBe('unreachable');
+    expect(describeFailure(null, true).cause).toBe('offline');
+    reportOnLine(true);
+    expect(describeFailure(error).cause).toBe('unreachable');
+    reportOnLine(false);
+    expect(describeFailure(error).cause).toBe('offline');
+    expect(errorKey(error)).toBe('errors.offline');
+  });
+
+  it('stays with the server when it answered, whatever the browser says', () => {
+    reportOnLine(false);
+    expect(describeFailure(new UnexpectedResponseError(502)).cause).toBe('server');
+    expect(describeFailure(apiError(500, 'SERVER_ERROR')).cause).toBe('server');
+  });
+});
+
+describe('how it is shown', () => {
+  const common = { isRetrying: false, onRetry: jest.fn(), staleMessage: 'Dados antigos.' };
+
+  it('never tells the player to check the connection when the server answered', () => {
+    render(<FailureMessage error={new UnexpectedResponseError(502)} onRetry={jest.fn()} />);
+
+    expect(screen.getByText('Não foi possível carregar')).toBeTruthy();
+    expect(screen.getByText('Erro no servidor. Tente novamente em instantes.')).toBeTruthy();
+    expect(screen.queryByText(/conexão/)).toBeNull();
+    expect(icon()).toMatchObject({ name: 'alert-circle-outline', color: palette.dark.danger });
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('uses the same neutral icon for no connection on a scene and on a notice', () => {
+    const scene = render(<FailureMessage error={null} isPaused onRetry={jest.fn()} />);
+    const neutral = { name: 'cloud-off-outline', color: palette.dark.text.secondary };
+    expect(screen.getByText('Sem conexão')).toBeTruthy();
+    expect(icon()).toMatchObject(neutral);
+    scene.unmount();
+
+    render(<StaleDataNotice error={null} isPaused {...common} />);
+    expect(screen.getByText('Sem conexão')).toBeTruthy();
+    expect(icon()).toMatchObject(neutral);
+  });
+
+  it('does not show a cut cloud on a notice about a server error', () => {
+    render(<StaleDataNotice error={new UnexpectedResponseError(502)} isPaused={false} {...common} />);
+
+    expect(icon()['name']).toBe('alert-circle-outline');
+    expect(screen.getByText('Dados antigos.')).toBeTruthy();
+    expect(screen.queryByText('Sem conexão')).toBeNull();
+  });
+});

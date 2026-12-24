@@ -39,7 +39,6 @@
     "world_full": "Full",
     "world_closed": "Closed",
     "loading": "Preparing your dominion...",
-    "network_error": "The realm could not be reached.",
     "generic_error": "Something went wrong. Try again.",
     "show_password": "Show password",
     "hide_password": "Hide password",
@@ -85,8 +84,7 @@
     "village_image_accessibility": "Village house illustration",
     "building_image_accessibility": "{building} illustration",
     "loading": "Opening the gates...",
-    "stale": "The city may be out of date.",
-    "offline": "No connection"
+    "stale": "The city may be out of date."
   },
   "world": {
     "title": "World",
@@ -135,7 +133,6 @@
   },
   "profile": {
     "title": "Profile",
-    "subtitle": "Your identity in this world",
     "player": "Governor",
     "active": "Session active",
     "world": "Current world",
@@ -150,7 +147,13 @@
     "account_unknown_copy": "With an email and password you can reach your city on any device.",
     "account_email_copy": "You sign in with your email and password.",
     "account_social_copy": "You sign in with your Google or Apple account.",
-    "link_email": "Link email and password"
+    "link_email": "Link email and password",
+    "loading": "Loading profile...",
+    "stale": "The profile may be out of date.",
+    "logout_confirm_title": "Log out?",
+    "logout_confirm_guest": "You are playing as a guest. Without a linked email and password, you cannot return to your city after logging out.",
+    "logout_confirm_unknown": "We cannot tell whether this account has a linked login. If it does not, you may lose access to your city when you log out.",
+    "logout_anyway": "Log out anyway"
   },
   "military": {
     "title": "Military",
@@ -312,7 +315,9 @@
     "queue_free_in": "Queue free in",
     "researching_to": "Researching level {level}",
     "finishes_in": "Finishes in",
-    "requirement_level": "Needs level {required}, now {current}"
+    "requirement_level": "Needs level {required}, now {current}",
+    "loading": "Loading research...",
+    "stale": "Research may be out of date."
   },
   "progression": {
     "level_of": "Level {level} of {max}",
@@ -326,7 +331,8 @@
   },
   "errors": {
     "generic": "The action could not be completed.",
-    "network": "The server is unavailable. Check your connection.",
+    "network": "Could not connect to the server. Check your connection and try again.",
+    "offline": "No internet connection. Connect and try again.",
     "INSUFFICIENT_RESOURCES": "Not enough resources.",
     "BUILD_QUEUE_FULL": "The construction queue is full.",
     "CITY_BUSY": "This building is already being upgraded.",
@@ -390,13 +396,20 @@
     "REWARD_ALREADY_CLAIMED": "You have already claimed this reward.",
     "PURCHASE_VERIFICATION_FAILED": "The purchase could not be verified. Try again."
   },
+  "failure": {
+    "offline_detail": "Connect to the internet and try again.",
+    "unreachable_title": "Could not connect",
+    "unreachable_detail": "There was no answer from the server. Check your connection and try again.",
+    "server_title": "Could not load"
+  },
   "common": {
     "retry": "Try again",
     "refresh": "Refresh",
     "close": "Close",
     "back": "Back",
     "retrying": "Trying...",
-    "offline": "No connection"
+    "offline": "No connection",
+    "cancel": "Cancel"
   },
   "intro": {
     "skip": "Skip intro",

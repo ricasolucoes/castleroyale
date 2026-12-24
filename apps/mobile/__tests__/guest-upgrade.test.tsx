@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ErrorCode } from '@castleroyale/contracts';
+import { palette } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, NetworkError } from '../src/api/client';
 import { GuestUpgradeScreen } from '../src/features/auth/components/GuestUpgradeScreen';
@@ -32,7 +33,15 @@ jest.mock('../src/api/client', () => ({
   ...jest.requireActual('../src/api/client'),
   apiRequest: (...args: unknown[]) => mockApiRequest(...args),
 }));
-jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
+jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    MaterialCommunityIcons: (props: { name: string }) => (
+      <View {...props} testID={`icon-${props.name}`} />
+    ),
+  };
+});
 
 const apiError = (status: number, code: ErrorCode, details?: Record<string, unknown>) =>
   new ApiError(status, {
@@ -49,6 +58,9 @@ function submit(email = 'gov@exemplo.com', password = 'senha-ficticia') {
 
 const TAKEN = 'Este e-mail já está em uso. Digite outro.';
 const LINKED = 'Esta conta já tem um login vinculado.';
+
+const setOnLine = (onLine: boolean | undefined) =>
+  Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
 
 describe('linking an email to a guest account', () => {
   const log = (['log', 'info', 'warn', 'error'] as const).map((level) =>
@@ -112,7 +124,7 @@ describe('linking an email to a guest account', () => {
       'A senha precisa ter pelo menos 8 caracteres.',
     ],
     ['validation without fields', apiError(422, 'VALIDATION_FAILED'), 'Confira os dados e tente novamente.'],
-    ['no network', new NetworkError('offline'), 'Não foi possível conectar ao reino.'],
+    ['no network', new NetworkError('offline'), 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.'],
     [
       'rate limit',
       apiError(429, 'RATE_LIMITED'),
@@ -173,8 +185,27 @@ describe('linking an email to a guest account', () => {
     mockApiRequest.mockRejectedValue(new NetworkError('offline'));
     submit();
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
-    await screen.findByText('Não foi possível conectar ao reino.');
+    await screen.findByText('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.');
 
     expect(JSON.stringify(log.map((spy) => spy.mock.calls))).not.toContain('senha-ficticia');
+  });
+
+  it('marks no connection with the neutral cloud, and any other failure with the alert', async () => {
+    const icon = (name: string) => screen.queryByTestId(`icon-${name}`, { includeHiddenElements: true });
+    mockApiRequest.mockRejectedValue(new NetworkError('x'));
+    setOnLine(false);
+    try {
+      submit();
+      await screen.findByText('Sem conexão com a internet. Conecte-se e tente novamente.');
+      const neutral = [palette.light, palette.dark].map((theme) => theme.text.secondary);
+      expect(neutral).toContain(icon('cloud-off-outline')?.props['color']);
+      expect(icon('alert-circle-outline')).toBeNull();
+    } finally {
+      setOnLine(undefined);
+    }
+
+    submit();
+    await waitFor(() => expect(icon('alert-circle-outline')).toBeTruthy());
+    expect(icon('cloud-off-outline')).toBeNull();
   });
 });

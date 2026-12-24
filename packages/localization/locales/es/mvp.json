@@ -39,7 +39,6 @@
     "world_full": "Lleno",
     "world_closed": "Cerrado",
     "loading": "Preparando tu dominio...",
-    "network_error": "No se pudo alcanzar el reino.",
     "generic_error": "Algo salió mal. Inténtalo de nuevo.",
     "show_password": "Mostrar contraseña",
     "hide_password": "Ocultar contraseña",
@@ -85,8 +84,7 @@
     "village_image_accessibility": "Ilustración de una casa de la aldea",
     "building_image_accessibility": "Ilustración de {building}",
     "loading": "Abriendo las puertas...",
-    "stale": "La ciudad puede estar desactualizada.",
-    "offline": "Sin conexión"
+    "stale": "La ciudad puede estar desactualizada."
   },
   "world": {
     "title": "Mundo",
@@ -135,7 +133,6 @@
   },
   "profile": {
     "title": "Perfil",
-    "subtitle": "Tu identidad en este mundo",
     "player": "Gobernador",
     "active": "Sesión activa",
     "world": "Mundo actual",
@@ -150,7 +147,13 @@
     "account_unknown_copy": "Con correo y contraseña puedes entrar a tu ciudad en cualquier dispositivo.",
     "account_email_copy": "Entras con tu correo y contraseña.",
     "account_social_copy": "Entras con tu cuenta de Google o Apple.",
-    "link_email": "Vincular correo y contraseña"
+    "link_email": "Vincular correo y contraseña",
+    "loading": "Cargando perfil...",
+    "stale": "El perfil puede estar desactualizado.",
+    "logout_confirm_title": "¿Cerrar sesión?",
+    "logout_confirm_guest": "Juegas como invitado. Sin un correo y una contraseña vinculados, no podrás volver a tu ciudad después de cerrar sesión.",
+    "logout_confirm_unknown": "No sabemos si esta cuenta tiene un acceso vinculado. Si no lo tiene, puedes perder el acceso a tu ciudad al cerrar sesión.",
+    "logout_anyway": "Cerrar sesión igualmente"
   },
   "military": {
     "title": "Militar",
@@ -312,7 +315,9 @@
     "queue_free_in": "Cola libre en",
     "researching_to": "Investigando el nivel {level}",
     "finishes_in": "Termina en",
-    "requirement_level": "Exige nivel {required}, actual {current}"
+    "requirement_level": "Exige nivel {required}, actual {current}",
+    "loading": "Cargando investigaciones...",
+    "stale": "Las investigaciones pueden estar desactualizadas."
   },
   "progression": {
     "level_of": "Nivel {level} de {max}",
@@ -326,7 +331,8 @@
   },
   "errors": {
     "generic": "No se pudo completar la acción.",
-    "network": "El servidor no está disponible. Comprueba tu conexión.",
+    "network": "No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.",
+    "offline": "Sin conexión a internet. Conéctate e inténtalo de nuevo.",
     "INSUFFICIENT_RESOURCES": "Recursos insuficientes.",
     "BUILD_QUEUE_FULL": "La cola de construcción está llena.",
     "CITY_BUSY": "Este edificio ya está mejorando.",
@@ -390,13 +396,20 @@
     "REWARD_ALREADY_CLAIMED": "Ya reclamaste esta recompensa.",
     "PURCHASE_VERIFICATION_FAILED": "No se pudo verificar la compra. Inténtalo de nuevo."
   },
+  "failure": {
+    "offline_detail": "Conéctate a internet e inténtalo de nuevo.",
+    "unreachable_title": "No se pudo conectar",
+    "unreachable_detail": "No hubo respuesta del servidor. Comprueba tu conexión e inténtalo de nuevo.",
+    "server_title": "No se pudo cargar"
+  },
   "common": {
     "retry": "Reintentar",
     "refresh": "Actualizar",
     "close": "Cerrar",
     "back": "Atrás",
     "retrying": "Reintentando...",
-    "offline": "Sin conexión"
+    "offline": "Sin conexión",
+    "cancel": "Cancelar"
   },
   "intro": {
     "skip": "Saltar introducción",

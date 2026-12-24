@@ -39,7 +39,6 @@
     "world_full": "Lotado",
     "world_closed": "Fechado",
     "loading": "Preparando seu domínio...",
-    "network_error": "Não foi possível conectar ao reino.",
     "generic_error": "Algo saiu errado. Tente novamente.",
     "show_password": "Mostrar senha",
     "hide_password": "Ocultar senha",
@@ -85,8 +84,7 @@
     "village_image_accessibility": "Ilustração de uma casa da vila",
     "building_image_accessibility": "Ilustração de {building}",
     "loading": "Abrindo os portões...",
-    "stale": "A cidade pode estar desatualizada.",
-    "offline": "Sem conexão"
+    "stale": "A cidade pode estar desatualizada."
   },
   "world": {
     "title": "Mundo",
@@ -135,7 +133,6 @@
   },
   "profile": {
     "title": "Perfil",
-    "subtitle": "Sua identidade neste mundo",
     "player": "Governador",
     "active": "Sessão ativa",
     "world": "Mundo atual",
@@ -150,7 +147,13 @@
     "account_unknown_copy": "Com e-mail e senha você entra na sua cidade em qualquer aparelho.",
     "account_email_copy": "Você entra com seu e-mail e senha.",
     "account_social_copy": "Você entra com sua conta Google ou Apple.",
-    "link_email": "Vincular e-mail e senha"
+    "link_email": "Vincular e-mail e senha",
+    "loading": "Carregando perfil...",
+    "stale": "O perfil pode estar desatualizado.",
+    "logout_confirm_title": "Sair da conta?",
+    "logout_confirm_guest": "Você joga como convidado. Sem e-mail e senha vinculados, não dá para voltar à sua cidade depois de sair.",
+    "logout_confirm_unknown": "Não sabemos se esta conta tem um login vinculado. Se não tiver, você pode perder o acesso à sua cidade ao sair.",
+    "logout_anyway": "Sair mesmo assim"
   },
   "military": {
     "title": "Militar",
@@ -312,7 +315,9 @@
     "queue_free_in": "Fila livre em",
     "researching_to": "Pesquisando o nível {level}",
     "finishes_in": "Termina em",
-    "requirement_level": "Exige nível {required}, atual {current}"
+    "requirement_level": "Exige nível {required}, atual {current}",
+    "loading": "Carregando pesquisas...",
+    "stale": "As pesquisas podem estar desatualizadas."
   },
   "progression": {
     "level_of": "Nível {level} de {max}",
@@ -326,7 +331,8 @@
   },
   "errors": {
     "generic": "Não foi possível concluir a ação.",
-    "network": "Servidor indisponível. Verifique sua conexão.",
+    "network": "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+    "offline": "Sem conexão com a internet. Conecte-se e tente novamente.",
     "INSUFFICIENT_RESOURCES": "Recursos insuficientes.",
     "BUILD_QUEUE_FULL": "A fila de construção está cheia.",
     "CITY_BUSY": "Este edifício já está em melhoria.",
@@ -390,13 +396,20 @@
     "REWARD_ALREADY_CLAIMED": "Você já resgatou esta recompensa.",
     "PURCHASE_VERIFICATION_FAILED": "Não foi possível confirmar a compra. Tente novamente."
   },
+  "failure": {
+    "offline_detail": "Conecte-se à internet e tente novamente.",
+    "unreachable_title": "Não foi possível conectar",
+    "unreachable_detail": "Não houve resposta do servidor. Verifique sua conexão e tente novamente.",
+    "server_title": "Não foi possível carregar"
+  },
   "common": {
     "retry": "Tentar novamente",
     "refresh": "Atualizar",
     "close": "Fechar",
     "back": "Voltar",
     "retrying": "Tentando...",
-    "offline": "Sem conexão"
+    "offline": "Sem conexão",
+    "cancel": "Cancelar"
   },
   "intro": {
     "skip": "Pular introdução",

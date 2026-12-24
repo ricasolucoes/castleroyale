@@ -106,7 +106,7 @@ describe('alliance roster', () => {
     request.mockRejectedValueOnce(new TypeError('Network request failed'));
     await act(() => client.refetchQueries({ queryKey: ['game', 'alliance'] }));
 
-    expect(await screen.findByText('Sem conexão')).toBeTruthy();
+    expect(await screen.findByText('Não foi possível conectar')).toBeTruthy();
     expect(screen.getByText('A aliança pode estar desatualizada.')).toBeTruthy();
     expect(screen.getByText('[AUR] Guardiões')).toBeTruthy();
   });
@@ -178,7 +178,7 @@ describe('founding an alliance', () => {
   it.each([
     ['a taken name', apiError('ALLIANCE_NAME_TAKEN'), 'Esse nome ou sigla já está em uso.'],
     ['a conflict', apiError('CONFLICT'), 'Essa escolha não está mais disponível.'],
-    ['no connection', new TypeError('x'), 'Servidor indisponível. Verifique sua conexão.'],
+    ['no connection', new TypeError('x'), 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.'],
   ])('keeps what was typed after %s, and drops the message on edit', async (_case, error, message) => {
     await openFilled();
     request.mockRejectedValueOnce(error);

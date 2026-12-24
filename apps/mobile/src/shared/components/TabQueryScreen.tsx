@@ -1,18 +1,12 @@
 import type { ReactNode, Ref } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
-import { ApiError } from '@/api/client';
-import { Button } from '@/shared/components/Button';
+import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
 import type { TabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
-import { useTranslation } from '@/i18n/useTranslation';
-
-function errorKey(error: unknown): string {
-  return error instanceof ApiError ? `errors.${error.code}` : 'errors.network';
-}
 
 export type TabQueryScreenProps<TData> = {
   query: TabQuery<TData>;
@@ -22,12 +16,15 @@ export type TabQueryScreenProps<TData> = {
   staleMessage: string;
   scrollRef?: Ref<ScrollView>;
   onScrollLayout?: () => void;
+  /** Stays under a failed first load too, for what must not depend on the data. */
+  footer?: ReactNode;
   children: (data: TData) => ReactNode;
 };
 
 /**
  * A tab that lists server data in one scrolling column: loading, failure, old
- * data and pull-to-refresh, in the same order and words as the city.
+ * data and pull-to-refresh, in the same order and words as the city. The title
+ * is there from the start, so nothing jumps when the data arrives.
  *
  * `ResourceBar` sits above every tab and owns the top inset, so none is added here.
  */
@@ -38,39 +35,21 @@ export function TabQueryScreen<TData>({
   staleMessage,
   scrollRef,
   onScrollLayout,
+  footer,
   children,
 }: TabQueryScreenProps<TData>) {
   const theme = useTheme();
-  const { t } = useTranslation();
-
-  if (query.data === undefined) {
-    if (!query.error && !query.isPaused) {
-      return <SceneMessage tone="working" title={loadingMessage} />;
-    }
-    return (
-      <SceneMessage
-        tone="problem"
-        title={t(errorKey(query.error))}
-        action={
-          <Button
-            variant="secondary"
-            title={t('common.retry')}
-            onPress={() => void query.retry()}
-          />
-        }
-      />
-    );
-  }
-
-  // A failed or paused refresh keeps the last data the server confirmed on screen.
-  const refusal = !query.isPaused && query.error instanceof ApiError ? query.error : null;
+  const hasData = query.data !== undefined;
+  const isLoading = !hasData && !query.error && !query.isPaused;
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
-      {query.isOutdated && (
+      {/* A failed or paused refresh keeps the last data the server confirmed on screen. */}
+      {hasData && query.isOutdated && (
         <StaleDataNotice
-          message={refusal ? staleMessage : t('common.offline')}
-          detail={refusal ? t(errorKey(refusal)) : staleMessage}
+          error={query.error}
+          isPaused={query.isPaused}
+          staleMessage={staleMessage}
           isRetrying={query.isFetching}
           onRetry={() => void query.retry()}
         />
@@ -80,7 +59,7 @@ export function TabQueryScreen<TData>({
         onLayout={onScrollLayout}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
-          // Lets an empty state fill what the title leaves over.
+          // Lets a message fill what the title leaves over.
           flexGrow: 1,
           width: '100%',
           maxWidth: theme.spacing['3xl'] * 12,
@@ -101,7 +80,16 @@ export function TabQueryScreen<TData>({
         <Text accessibilityRole="header" variant="display">
           {title}
         </Text>
-        {children(query.data)}
+        {isLoading && <SceneMessage tone="working" title={loadingMessage} />}
+        {!hasData && !isLoading && (
+          <FailureMessage
+            error={query.error}
+            isPaused={query.isPaused}
+            onRetry={() => void query.retry()}
+          />
+        )}
+        {query.data !== undefined && children(query.data)}
+        {!isLoading && footer}
       </ScrollView>
     </View>
   );

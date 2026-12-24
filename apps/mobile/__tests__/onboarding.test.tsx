@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ErrorCode, WorldOption } from '@castleroyale/contracts';
+import { palette } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, NetworkError } from '../src/api/client';
 import { OnboardingScreen } from '../src/features/player/components/OnboardingScreen';
@@ -22,7 +23,9 @@ jest.mock('@expo/vector-icons', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require('react-native');
   return {
-    MaterialCommunityIcons: ({ name }: { name: string }) => <View testID={`icon-${name}`} />,
+    MaterialCommunityIcons: (props: { name: string }) => (
+      <View {...props} testID={`icon-${props.name}`} />
+    ),
   };
 });
 
@@ -54,6 +57,9 @@ const radio = (name: string) => screen.getByRole('radio', { name: new RegExp(`^$
 const enter = () => screen.getByRole('button', { name: 'Entrar no mundo' });
 const typeName = (value: string) =>
   fireEvent.changeText(screen.getByLabelText('Nome do governador'), value);
+
+const setOnLine = (onLine: boolean | undefined) =>
+  Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
 
 describe('onboarding', () => {
   beforeEach(() => {
@@ -140,7 +146,7 @@ describe('onboarding', () => {
     mockApiRequest.mockRejectedValueOnce(new NetworkError('offline'));
     open();
     expect(screen.getByText('Buscando mundos...')).toBeTruthy();
-    expect(await screen.findByText('Não foi possível conectar ao reino.')).toBeTruthy();
+    expect(await screen.findByText('Não foi possível conectar')).toBeTruthy();
 
     mockApiRequest.mockRejectedValueOnce(apiError(500, 'SERVER_ERROR'));
     fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }));
@@ -166,5 +172,28 @@ describe('onboarding', () => {
     await waitFor(() => expect(radio('Aurora')).toBeDisabled());
     expect(enter()).toBeDisabled();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('marks no connection with the neutral cloud, and any other failure with the alert', async () => {
+    const icon = (name: string) => screen.queryByTestId(`icon-${name}`, { includeHiddenElements: true });
+    mockApiRequest.mockResolvedValueOnce({ worlds: [world('Aurora')] });
+    open();
+    await screen.findByText('Aurora');
+    typeName('Aureliano');
+    mockApiRequest.mockRejectedValue(new NetworkError('x'));
+    setOnLine(false);
+    try {
+      fireEvent.press(enter());
+      await screen.findByText('Sem conexão com a internet. Conecte-se e tente novamente.');
+      const neutral = [palette.light, palette.dark].map((theme) => theme.text.secondary);
+      expect(neutral).toContain(icon('cloud-off-outline')?.props['color']);
+      expect(icon('alert-circle-outline')).toBeNull();
+    } finally {
+      setOnLine(undefined);
+    }
+
+    fireEvent.press(enter());
+    await waitFor(() => expect(icon('alert-circle-outline')).toBeTruthy());
+    expect(icon('cloud-off-outline')).toBeNull();
   });
 });

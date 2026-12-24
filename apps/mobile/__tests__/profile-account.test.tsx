@@ -23,6 +23,15 @@ jest.mock('expo-router', () => {
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+jest.mock('@gorhom/bottom-sheet', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    BottomSheetScrollView: View,
+  };
+});
 jest.mock('../src/features/auth/SecureStorage', () => ({
   getAccountKind: () => mockGetAccountKind(),
   clearTokens: jest.fn(),

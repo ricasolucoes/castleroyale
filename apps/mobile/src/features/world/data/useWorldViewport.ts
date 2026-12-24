@@ -1,8 +1,10 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { WorldViewport } from '@castleroyale/contracts';
 
 import { apiRequest } from '@/api/client';
 import { readWorldRegion, writeWorldRegion } from '@/features/world/data/WorldRegionCache';
+import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 
 export type ViewportBounds = { minX: number; maxX: number; minY: number; maxY: number };
 export type ViewportData = { viewport: WorldViewport; cacheStatus: 'fresh' | 'stale' };
@@ -48,12 +50,20 @@ function normalizeBounds(bounds: ViewportBounds): ViewportBounds {
   };
 }
 
+/** `bounds` must keep the same identity between renders. */
 export function useWorldViewport(bounds: ViewportBounds, worldId?: string) {
-  const normalizedBounds = normalizeBounds(bounds);
-
-  return useQuery({
-    queryKey: viewportQueryKey(normalizedBounds, worldId),
+  const normalizedBounds = useMemo(() => normalizeBounds(bounds), [bounds]);
+  const queryKey = useMemo(
+    () => viewportQueryKey(normalizedBounds, worldId),
+    [normalizedBounds, worldId],
+  );
+  const query = useQuery({
+    queryKey,
     queryFn: () => fetchWorldViewport(normalizedBounds, worldId),
     enabled: Boolean(worldId),
+    networkMode: 'offlineFirst',
   });
+  const retry = useQueryRetry(queryKey, query);
+
+  return { ...query, retry };
 }

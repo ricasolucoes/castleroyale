@@ -8,11 +8,14 @@ const mockWorldQuery = jest.fn();
 const mockViewportQuery = jest.fn();
 const mockWorldMap = jest.fn();
 
-jest.mock('@tanstack/react-query', () => ({ useQuery: () => mockWorldQuery() }));
+jest.mock('../src/shared/utils/useTabQuery', () => ({ useTabQuery: () => mockWorldQuery() }));
 jest.mock('../src/features/world/data/useWorldViewport', () => ({
   useWorldViewport: () => mockViewportQuery(),
 }));
-jest.mock('../src/api/client', () => ({ ApiError: class ApiError extends Error {}, apiRequest: jest.fn() }));
+jest.mock('../src/api/client', () => ({
+  ...jest.requireActual('../src/api/client'),
+  apiRequest: jest.fn(),
+}));
 jest.mock('../src/features/world/components/WorldMap', () => ({
   WorldMap: (props: Record<string, unknown>) => {
     mockWorldMap(props);
@@ -41,7 +44,7 @@ const world = {
   cities: [city],
 };
 const tile = { id: 't', region_id: 'r', x: 22, y: 17, terrain: 'hills' };
-const refetch = jest.fn();
+const retry = jest.fn();
 
 function viewport(state: Record<string, unknown>) {
   mockViewportQuery.mockReturnValue({
@@ -51,7 +54,7 @@ function viewport(state: Record<string, unknown>) {
     isError: false,
     isFetching: false,
     isRefetching: false,
-    refetch,
+    retry,
     ...state,
   });
 }
@@ -61,7 +64,7 @@ describe('world screen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     act(() => useCameraStore.getState().clearSelection());
-    mockWorldQuery.mockReturnValue({ data: world, isPending: false, error: null });
+    mockWorldQuery.mockReturnValue({ data: world, error: null, isPaused: false, isOutdated: false });
   });
 
   it('says it is loading while the terrain has not arrived', () => {
@@ -77,7 +80,35 @@ describe('world screen', () => {
     expect(getByText('world.map_error')).toBeTruthy();
     expect(getByText('errors.network')).toBeTruthy();
     fireEvent.press(getByText('common.retry'));
-    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait forever for terrain when the device is offline', () => {
+    viewport({ isPending: true, fetchStatus: 'paused' });
+    const { getByText, queryByText } = render(<WorldScreen />);
+    expect(getByText('common.offline')).toBeTruthy();
+    expect(queryByText('world.loading')).toBeNull();
+  });
+
+  it('keeps the map, with a notice, when the world cannot be refreshed', () => {
+    const retryWorld = jest.fn();
+    mockWorldQuery.mockReturnValue({
+      data: world,
+      error: new Error('offline'),
+      isPaused: false,
+      isOutdated: true,
+      isFetching: false,
+      retry: retryWorld,
+    });
+    viewport(loaded([tile], 'stale'));
+    const { getByText } = render(<WorldScreen />);
+    expect(mockWorldMap).toHaveBeenCalled();
+    expect(getByText('failure.unreachable_title')).toBeTruthy();
+    // Said once: `getByText` fails on a second one.
+    expect(getByText('world.sync_stale')).toBeTruthy();
+    fireEvent.press(getByText('common.retry'));
+    expect(retryWorld).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it('explains an answer without terrain, and opens no sheet over it', () => {
@@ -87,7 +118,7 @@ describe('world screen', () => {
     expect(getByText('world.map_empty')).toBeTruthy();
     expect(queryByText(/^sheet/)).toBeNull();
     fireEvent.press(getByText('world.refresh'));
-    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a saved map on screen, marked as possibly out of date', () => {

@@ -74,11 +74,22 @@ export class ApiError extends Error {
   }
 }
 
-/** A failure that never reached the server, or that it could not describe. */
+/** A request that got no answer. Why is not known. */
 export class NetworkError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'NetworkError';
+  }
+}
+
+/** An answer outside the API's vocabulary, such as a gateway's HTML page. */
+export class UnexpectedResponseError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Unexpected ${status} response`);
+    this.name = 'UnexpectedResponseError';
+    this.status = status;
   }
 }
 
@@ -194,7 +205,7 @@ async function send<TData>(path: string, init: RequestInit, options: ApiRequestO
 
   if (!response.ok) {
     if (isApiError(body)) throw new ApiError(response.status, body);
-    throw new NetworkError(`Unexpected ${response.status} response`);
+    throw new UnexpectedResponseError(response.status);
   }
 
   return (body as { data: TData }).data;

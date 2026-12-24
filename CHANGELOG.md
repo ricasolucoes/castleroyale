@@ -16,6 +16,11 @@
 - [x] **Aliança** — membros numa lista só, com o líder no topo e o jogador marcado; o
       formulário de fundação mostra as regras e o que falta preencher
 - [x] **Militar e Aliança sem conexão** — os dados continuam na tela, com aviso
+- [x] **Perfil e Pesquisa sem conexão** — os dados continuam na tela, com aviso
+- [x] **Sair da conta** — quem joga como convidado confirma antes de sair e pode vincular
+      e-mail e senha na mesma folha
+- [x] **Mensagens de falha** — sem conexão, servidor sem resposta e erro do servidor têm
+      textos próprios, iguais em todas as telas
 - [x] **Folhas de pesquisa e de lote** — custo, tempo, requisito e recurso que falta com
       rótulo, nome da pesquisa que ocupa a fila e botão de fechar
 - [x] **Barra de recursos** — números legíveis nos dois temas e sinal de armazém cheio sem
@@ -27,6 +32,10 @@
 
 ### 🐛 Correções
 
+- [x] **Tentar novamente** — volta a consultar o servidor mesmo com a primeira carga
+      parada por falta de conexão, inclusive no mapa do Mundo
+- [x] **Troca de conta** — dados e terreno selecionado de uma conta não aparecem na
+      seguinte
 - [x] **Cidade sem conexão** — a cidade já carregada continua na tela, com aviso e nova
       tentativa, em vez de dar lugar à mensagem de erro
 - [x] **Contagens** — pesquisa e fila de construção andam entre as buscas e não voltam ao

@@ -120,14 +120,16 @@ describe('military screen', () => {
 
     request.mockRejectedValueOnce(new TypeError('Network request failed'));
     await refetch();
-    expect(await screen.findByText('Sem conexão')).toBeTruthy();
+    expect(await screen.findByText('Não foi possível conectar')).toBeTruthy();
     expect(screen.getByText('As tropas podem estar desatualizadas.')).toBeTruthy();
     expect(screen.getByText('6.800')).toBeTruthy();
 
     request.mockResolvedValueOnce(military(unit('militia', 341)));
     fireEvent.press(screen.getByText('Tentar novamente'));
     expect(await screen.findByText('6.820')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText('Sem conexão') === null).toBe(true));
+    await waitFor(() =>
+      expect(screen.queryByText('Não foi possível conectar') === null).toBe(true),
+    );
   });
 
   it("gives the server's reason when it answered with a failure", async () => {
@@ -143,6 +145,33 @@ describe('military screen', () => {
       await screen.findByText('Erro no servidor. Tente novamente em instantes.'),
     ).toBeTruthy();
     expect(screen.queryByText('Sem conexão')).toBeNull();
+    expect(screen.queryByText('Não foi possível conectar')).toBeNull();
+  });
+
+  it('keeps the title in place while loading, failing, retrying and loaded', async () => {
+    const title = () => screen.getByRole('header', { name: 'Militar' });
+    let fail: (error: Error) => void = () => undefined;
+    request.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+    open();
+    expect(screen.getByText('Carregando tropas...')).toBeTruthy();
+    expect(title()).toBeTruthy();
+
+    await act(async () => fail(new TypeError('Network request failed')));
+    const retry = await screen.findByRole('button', { name: 'Tentar novamente' });
+    expect(title()).toBeTruthy();
+
+    let answer: (data: MilitaryData) => void = () => undefined;
+    request.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    fireEvent.press(retry);
+    fireEvent.press(retry);
+    expect(await screen.findByText('Carregando tropas...')).toBeTruthy();
+    expect(title()).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(request).toHaveBeenCalledTimes(2);
+
+    await act(async () => answer(military(unit('militia', 340))));
+    expect(await screen.findByText('6.800')).toBeTruthy();
+    expect(title()).toBeTruthy();
   });
 
   it('retries a first load paused by the lack of connection', async () => {

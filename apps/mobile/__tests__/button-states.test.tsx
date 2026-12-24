@@ -55,6 +55,18 @@ describe.each(['light', 'dark'] as const)('Button in the %s theme', (theme) => {
     expect(contrast(disabled.color, disabled.backgroundColor)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each([
+    ['the screen', 'bg.base'],
+    ['a notice', 'hud.panel'],
+    ['a sheet', 'surface.raised'],
+  ])('outlines secondary at 3:1 or more against %s', (_name, token) => {
+    const { borderColor, color, backgroundColor } = look({ variant: 'secondary' });
+    const [group, name] = token.split('.') as ['bg', 'base'];
+
+    expect(contrast(borderColor, palette[theme][group][name])).toBeGreaterThanOrEqual(3);
+    expect(contrast(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('renders danger text at AA and keeps the danger outline', () => {
     const danger = look({ variant: 'danger' });
 

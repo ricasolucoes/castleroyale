@@ -2,12 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { LoadSkiaWeb } from '@shopify/react-native-skia/lib/module/web';
 
 import type { MapCanvasProps } from './MapCanvas';
-import { Button } from '@/shared/components/Button';
+import { UnexpectedResponseError } from '@/api/client';
+import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
+import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 import { useTranslation } from '@/i18n/useTranslation';
 
 /** Copied out of node_modules by `setup-skia-web`, which the `web` script runs. */
 const CANVASKIT_URL = '/canvaskit.wasm';
+
+const MAP_CANVAS_KEY = ['client', 'map-canvas'];
 
 /**
  * Skia reads `global.CanvasKit` once, when its module is first evaluated, so
@@ -22,7 +26,7 @@ async function loadMapCanvas() {
   const binary = await response.arrayBuffer();
   // A dev server answers a missing file with its HTML page and a 200.
   if (!response.ok || !WebAssembly.validate(binary)) {
-    throw new Error(`${CANVASKIT_URL} is not available (${response.status})`);
+    throw new UnexpectedResponseError(response.status);
   }
 
   const url = URL.createObjectURL(new Blob([binary], { type: 'application/wasm' }));
@@ -38,28 +42,26 @@ async function loadMapCanvas() {
 export function WorldMap(props: MapCanvasProps) {
   const { t } = useTranslation();
   const map = useQuery({
-    queryKey: ['client', 'map-canvas'],
+    queryKey: MAP_CANVAS_KEY,
     queryFn: loadMapCanvas,
     staleTime: Infinity,
     gcTime: Infinity,
+    networkMode: 'offlineFirst',
   });
+  const isPaused = map.fetchStatus === 'paused';
+  const retry = useQueryRetry(MAP_CANVAS_KEY, map);
 
-  if (map.isPending) {
+  if (map.isPending && !isPaused) {
     return <SceneMessage tone="working" title={t('world.loading')} />;
   }
 
-  if (map.isError) {
+  if (!map.data) {
     return (
-      <SceneMessage
-        tone="problem"
-        title={t('errors.network')}
-        action={
-          <Button
-            title={t('common.retry')}
-            variant="secondary"
-            onPress={() => void map.refetch()}
-          />
-        }
+      <FailureMessage
+        error={map.error}
+        isPaused={isPaused}
+        title={t('world.map_error')}
+        onRetry={() => void retry()}
       />
     );
   }

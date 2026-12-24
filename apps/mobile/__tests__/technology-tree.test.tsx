@@ -204,7 +204,7 @@ describe('TechnologyTreeScreen', () => {
     }
   });
 
-  it('keeps the jump strip at its own height, with or without technologies', () => {
+  it('keeps the jump strip at its own height', () => {
     const stripStyle = () => {
       const { getAllByText, unmount } = render(<TechnologyTreeScreen />);
       let node = getAllByText('technology.category_economy')[0] ?? null;
@@ -215,9 +215,16 @@ describe('TechnologyTreeScreen', () => {
     };
 
     expect(stripStyle()).toMatchObject({ flexGrow: 0, flexShrink: 0 });
+  });
 
+  it('says there is nothing to research, without a strip that leads nowhere', () => {
     mockTechnologyQueryState.data = { ...buildTreeData(), technologies: [], research: null };
-    expect(stripStyle()).toMatchObject({ flexGrow: 0, flexShrink: 0 });
+    const { getByText, getByTestId, queryByText } = render(<TechnologyTreeScreen />);
+
+    expect(getByText('technology.tree_empty')).toBeTruthy();
+    expect(getByText('technology.tree_empty_hint')).toBeTruthy();
+    expect(getByTestId('icon-information-outline')).toBeTruthy();
+    expect(queryByText('technology.category_economy')).toBeNull();
   });
 
   it.each([

@@ -7,14 +7,20 @@ import { useTheme } from '@/theme';
 
 export type SceneMessageProps = {
   /**
-   * `working` waits on something real; `problem` reports a failure; `empty` is a
-   * valid answer with nothing in it.
+   * `working` waits on something real; `problem` reports a failure; `offline` is
+   * a device without a connection; `empty` is a valid answer with nothing in it.
    */
-  tone: 'working' | 'problem' | 'empty';
+  tone: 'working' | 'problem' | 'offline' | 'empty';
   title: string;
   detail?: string;
   action?: ReactNode;
 };
+
+const ICONS = {
+  problem: 'alert-circle-outline',
+  offline: 'cloud-off-outline',
+  empty: 'information-outline',
+} as const;
 
 /**
  * What a scene shows instead of itself: loading, nothing to list, or a failure
@@ -50,7 +56,7 @@ export function SceneMessage({ tone, title, detail, action }: SceneMessageProps)
       {tone !== 'working' && (
         <MaterialCommunityIcons
           aria-hidden
-          name={tone === 'problem' ? 'alert-circle-outline' : 'information-outline'}
+          name={ICONS[tone]}
           size={theme.spacing['2xl']}
           color={tone === 'problem' ? theme.color.danger : theme.color.text.secondary}
         />

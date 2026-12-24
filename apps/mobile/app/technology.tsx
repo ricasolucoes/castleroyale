@@ -5,7 +5,6 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { ResourceBundle } from '@castleroyale/contracts';
 
-import { ApiError } from '@/api/client';
 import { useCityQuery } from '@/features/city/api/useCityQuery';
 import { useTechnologyQuery } from '@/features/technology/api/useTechnologyQuery';
 import { CategoryJumpStrip, CATEGORY_ORDER } from '@/features/technology/components/CategoryJumpStrip';
@@ -15,16 +14,19 @@ import {
 } from '@/features/technology/components/TechnologyCategorySection';
 import { TechnologyDetailSheet } from '@/features/technology/components/TechnologyDetailSheet';
 import { useTechnologySelectionStore } from '@/features/technology/state/technologySelectionStore';
-import { Button } from '@/shared/components/Button';
-import { Skeleton } from '@/shared/components/Skeleton';
+import { FailureMessage } from '@/shared/components/FailureMessage';
+import { SceneMessage } from '@/shared/components/SceneMessage';
+import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
 const EMPTY_RESOURCES: ResourceBundle = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
 
-function errorKey(error: unknown): string {
-  return error instanceof ApiError ? `errors.${error.code}` : 'errors.network';
+/** Opened by its address on the web, the route has nothing behind it to go back to. */
+function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/(tabs)/city');
 }
 
 /**
@@ -63,7 +65,7 @@ export default function TechnologyTreeScreen() {
         accessibilityRole="button"
         accessibilityLabel={t('technology.back_accessible')}
         hitSlop={theme.spacing.md}
-        onPress={() => router.back()}
+        onPress={goBack}
         style={{
           minWidth: theme.minTouchTarget,
           minHeight: theme.minTouchTarget,
@@ -75,31 +77,26 @@ export default function TechnologyTreeScreen() {
       </Pressable>
       {/* heading, not display — see 10-UI-SPEC.md's Typography section: matching
           military.tsx's display title would put five font sizes on this screen. */}
-      <Text variant="heading">{t('technology.tree_title')}</Text>
+      <Text accessibilityRole="header" variant="heading">
+        {t('technology.tree_title')}
+      </Text>
     </View>
   );
 
-  if (technologyQuery.isPending) {
+  if (!technologyQuery.data) {
+    const isLoading = !technologyQuery.error && !technologyQuery.isPaused;
     return (
       <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
         {headerRow}
-        <View style={{ gap: theme.spacing.md, padding: theme.spacing.lg }}>
-          <Skeleton height={theme.spacing['2xl']} />
-          <Skeleton height={theme.spacing['3xl'] * 2} />
-          <Skeleton height={theme.spacing['3xl'] * 2} />
-        </View>
-      </View>
-    );
-  }
-
-  if (technologyQuery.error || !technologyQuery.data) {
-    return (
-      <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
-        {headerRow}
-        <View style={{ gap: theme.spacing.md, padding: theme.spacing.lg }}>
-          <Text color={theme.color.text.secondary}>{t(errorKey(technologyQuery.error))}</Text>
-          <Button title={t('common.retry')} variant="secondary" onPress={() => void technologyQuery.refetch()} />
-        </View>
+        {isLoading ? (
+          <SceneMessage tone="working" title={t('technology.loading')} />
+        ) : (
+          <FailureMessage
+            error={technologyQuery.error}
+            isPaused={technologyQuery.isPaused}
+            onRetry={() => void technologyQuery.retry()}
+          />
+        )}
       </View>
     );
   }
@@ -122,54 +119,66 @@ export default function TechnologyTreeScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
       {headerRow}
-      <CategoryJumpStrip
-        onSelect={(category) => {
-          const y = sectionOffsets.current[category];
-          if (y !== undefined) scrollViewRef.current?.scrollTo({ y, animated: true });
-        }}
-      />
+      {technologyQuery.isOutdated && (
+        <StaleDataNotice
+          error={technologyQuery.error}
+          isPaused={technologyQuery.isPaused}
+          staleMessage={t('technology.stale')}
+          isRetrying={technologyQuery.isFetching}
+          onRetry={() => void technologyQuery.retry()}
+        />
+      )}
 
       {data.technologies.length === 0 ? (
-        <View style={{ gap: theme.spacing.xs, padding: theme.spacing.lg }}>
-          <Text>{t('technology.tree_empty')}</Text>
-          <Text color={theme.color.text.secondary}>{t('technology.tree_empty_hint')}</Text>
-        </View>
+        <SceneMessage
+          tone="empty"
+          title={t('technology.tree_empty')}
+          detail={t('technology.tree_empty_hint')}
+        />
       ) : (
-        <ScrollView
-          ref={scrollViewRef}
-          contentContainerStyle={{
-            padding: theme.spacing.lg,
-            paddingBottom: insets.bottom + theme.spacing['2xl'],
-          }}
-        >
-          <View
-            testID="technology-tree"
-            onLayout={(event) => setTreeWidth(event.nativeEvent.layout.width)}
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              // A short category keeps its own height beside a taller one.
-              alignItems: 'flex-start',
-              gap: theme.spacing.lg,
+        <>
+          <CategoryJumpStrip
+            onSelect={(category) => {
+              const y = sectionOffsets.current[category];
+              if (y !== undefined) scrollViewRef.current?.scrollTo({ y, animated: true });
+            }}
+          />
+          <ScrollView
+            ref={scrollViewRef}
+            contentContainerStyle={{
+              padding: theme.spacing.lg,
+              paddingBottom: insets.bottom + theme.spacing['2xl'],
             }}
           >
-            {CATEGORY_ORDER.map((category) => (
-              <TechnologyCategorySection
-                key={category}
-                category={category}
-                width={sectionWidth}
-                technologies={data.technologies.filter((tech) => tech.category === category)}
-                technologyByCode={technologyByCode}
-                activeResearch={data.research}
-                clockSkewMs={clockSkewMs}
-                onSelectTechnology={selectTechnology}
-                onLayout={(event) => {
-                  sectionOffsets.current[category] = event.nativeEvent.layout.y;
-                }}
-              />
-            ))}
-          </View>
-        </ScrollView>
+            <View
+              testID="technology-tree"
+              onLayout={(event) => setTreeWidth(event.nativeEvent.layout.width)}
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                // A short category keeps its own height beside a taller one.
+                alignItems: 'flex-start',
+                gap: theme.spacing.lg,
+              }}
+            >
+              {CATEGORY_ORDER.map((category) => (
+                <TechnologyCategorySection
+                  key={category}
+                  category={category}
+                  width={sectionWidth}
+                  technologies={data.technologies.filter((tech) => tech.category === category)}
+                  technologyByCode={technologyByCode}
+                  activeResearch={data.research}
+                  clockSkewMs={clockSkewMs}
+                  onSelectTechnology={selectTechnology}
+                  onLayout={(event) => {
+                    sectionOffsets.current[category] = event.nativeEvent.layout.y;
+                  }}
+                />
+              ))}
+            </View>
+          </ScrollView>
+        </>
       )}
 
       <TechnologyDetailSheet

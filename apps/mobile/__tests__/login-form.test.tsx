@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { palette } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, NetworkError } from '../src/api/client';
 import { LoginScreen } from '../src/features/auth/components/LoginScreen';
@@ -11,7 +12,15 @@ jest.mock('expo-router', () => ({ router: { replace: jest.fn(), push: jest.fn() 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
+jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    MaterialCommunityIcons: (props: { name: string }) => (
+      <View {...props} testID={`icon-${props.name}`} />
+    ),
+  };
+});
 jest.mock('../src/features/auth/firebaseAuth', () => ({
   getGoogleFirebaseIdentityToken: jest.fn(),
 }));
@@ -30,6 +39,9 @@ const NO_PASSWORD = 'Digite sua senha.';
 const signIn = () => screen.getByRole('button', { name: 'Entrar com e-mail' });
 const type = (label: string, value: string) =>
   fireEvent.changeText(screen.getByLabelText(label), value);
+
+const setOnLine = (onLine: boolean | undefined) =>
+  Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
 
 describe('signing in with email', () => {
   beforeEach(() => {
@@ -80,8 +92,27 @@ describe('signing in with email', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Jogar como convidado' }));
 
     await waitFor(() =>
-      expect(screen.getByText('Não foi possível conectar ao reino.')).toBeTruthy(),
+      expect(screen.getByText('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.')).toBeTruthy(),
     );
     expect(screen.queryByText(BAD_EMAIL)).toBeNull();
+  });
+
+  it('marks no connection with the neutral cloud, and any other failure with the alert', async () => {
+    const icon = (name: string) => screen.queryByTestId(`icon-${name}`, { includeHiddenElements: true });
+    mockApiRequest.mockRejectedValue(new NetworkError('x'));
+    setOnLine(false);
+    try {
+      fireEvent.press(screen.getByRole('button', { name: 'Jogar como convidado' }));
+      await screen.findByText('Sem conexão com a internet. Conecte-se e tente novamente.');
+      const neutral = [palette.light, palette.dark].map((theme) => theme.text.secondary);
+      expect(neutral).toContain(icon('cloud-off-outline')?.props['color']);
+      expect(icon('alert-circle-outline')).toBeNull();
+    } finally {
+      setOnLine(undefined);
+    }
+
+    fireEvent.press(screen.getByRole('button', { name: 'Jogar como convidado' }));
+    await waitFor(() => expect(icon('alert-circle-outline')).toBeTruthy());
+    expect(icon('cloud-off-outline')).toBeNull();
   });
 });

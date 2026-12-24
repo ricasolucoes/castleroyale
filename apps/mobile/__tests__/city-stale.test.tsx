@@ -66,7 +66,7 @@ describe('city screen without a connection', () => {
     request.mockRejectedValueOnce(new TypeError('Network request failed'));
     await act(() => client.refetchQueries({ queryKey: ['game', 'city'] }));
 
-    expect(await findByText('city.offline')).toBeTruthy();
+    expect(await findByText('failure.unreachable_title')).toBeTruthy();
     expect(getByText('city.stale')).toBeTruthy();
     expect(getByText('city.starter_name')).toBeTruthy();
     expect(queryByText('errors.network')).toBeNull();
@@ -85,7 +85,7 @@ describe('city screen without a connection', () => {
     request.mockRejectedValueOnce(new TypeError('Network request failed'));
     const { client, findByText, queryByText, unmount } = renderCity();
 
-    expect(await findByText('errors.network')).toBeTruthy();
+    expect(await findByText('failure.unreachable_title')).toBeTruthy();
     expect(queryByText('city.stale')).toBeNull();
     unmount();
     client.clear();
@@ -106,16 +106,18 @@ describe('city screen without a connection', () => {
 
     expect(await findByText('errors.SERVER_ERROR')).toBeTruthy();
     expect(getByText('city.stale')).toBeTruthy();
-    expect(queryByText('city.offline')).toBeNull();
+    expect(queryByText('common.offline')).toBeNull();
+    expect(queryByText('failure.unreachable_title')).toBeNull();
     unmount();
     client.clear();
   });
 
   it.each(SUPPORTED_LOCALES)('has the notice written in %s', (locale) => {
-    const city: Record<string, string> = CATALOGUES[locale].city;
+    const { city, common, failure } = CATALOGUES[locale];
 
-    expect(city['offline']?.trim()).toBeTruthy();
-    expect(city['stale']?.trim()).toBeTruthy();
+    expect(common.offline.trim()).toBeTruthy();
+    expect(failure.unreachable_title.trim()).toBeTruthy();
+    expect(city.stale.trim()).toBeTruthy();
   });
 
   describe('when the device reports itself offline', () => {
@@ -130,7 +132,7 @@ describe('city screen without a connection', () => {
       request.mockRejectedValue(new TypeError('Network request failed'));
       act(() => void client.refetchQueries({ queryKey: ['game', 'city'] }));
 
-      expect(await findByText('city.offline')).toBeTruthy();
+      expect(await findByText('common.offline')).toBeTruthy();
       expect(client.getQueryState(['game', 'city'])?.fetchStatus).toBe('paused');
       expect(getByText('city.starter_name')).toBeTruthy();
 
@@ -139,14 +141,14 @@ describe('city screen without a connection', () => {
 
       // The attempt shows, the notice does not blink, and the button comes back.
       expect(await findByText('common.retrying')).toBeTruthy();
-      expect(getByText('city.offline')).toBeTruthy();
+      expect(getByText('common.offline')).toBeTruthy();
       expect(await findByText('common.retry')).toBeTruthy();
       expect(request.mock.calls.length).toBe(attempts + 1);
 
       request.mockResolvedValue(CITY);
       act(() => onlineManager.setOnline(true));
 
-      await waitFor(() => expect(queryByText('city.offline') === null).toBe(true));
+      await waitFor(() => expect(queryByText('common.offline') === null).toBe(true));
       expect(queryByText('city.stale')).toBeNull();
       expect(getByText('city.starter_name')).toBeTruthy();
       unmount();
@@ -158,12 +160,12 @@ describe('city screen without a connection', () => {
       request.mockRejectedValue(new TypeError('Network request failed'));
       const { client, findByText, getByText, unmount } = renderCity(offline);
 
-      expect(await findByText('errors.network')).toBeTruthy();
+      expect(await findByText('common.offline')).toBeTruthy();
 
       const attempts = request.mock.calls.length;
       fireEvent.press(getByText('common.retry'));
       expect(await findByText('city.loading')).toBeTruthy();
-      expect(await findByText('errors.network')).toBeTruthy();
+      expect(await findByText('common.offline')).toBeTruthy();
       expect(request.mock.calls.length).toBe(attempts + 1);
 
       request.mockResolvedValue(CITY);

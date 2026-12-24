@@ -3,27 +3,40 @@ import { useFocusEffect } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useIsOutdated } from './useIsOutdated';
+import { useQueryRetry } from './useQueryRetry';
 
 type TabQueryOptions<TData> = {
   /** Must keep the same identity between renders: declare both outside the component. */
   queryKey: readonly string[];
   queryFn: () => Promise<TData>;
+  /** For data that changes on its own, with no event to announce it. */
+  refetchInterval?: number;
 };
 
 /**
- * Server state behind one tab, with the same connection rules as `useCityQuery`.
+ * Server state behind one screen, with the same connection rules as `useCityQuery`.
  *
  * A tab stays mounted once visited, so coming back to it is not a mount and
  * TanStack Query sees no reason to look at the data again. On focus,
  * `prefetchQuery` does: it asks the server only when the data is older than the
  * app's global `staleTime`, and joins a request already running.
  */
-export function useTabQuery<TData>({ queryKey, queryFn }: TabQueryOptions<TData>) {
+export function useTabQuery<TData>({
+  queryKey,
+  queryFn,
+  refetchInterval,
+}: TabQueryOptions<TData>) {
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey, queryFn, networkMode: 'offlineFirst' });
+  const query = useQuery({
+    queryKey,
+    queryFn,
+    networkMode: 'offlineFirst',
+    ...(refetchInterval !== undefined && { refetchInterval }),
+  });
   const isOutdated = useIsOutdated(query);
   const [isPulled, setIsPulled] = useState(false);
   const { refetch } = query;
+  const retry = useQueryRetry(queryKey, query);
 
   useFocusEffect(
     useCallback(() => {
@@ -33,6 +46,7 @@ export function useTabQuery<TData>({ queryKey, queryFn }: TabQueryOptions<TData>
 
   return {
     data: query.data,
+    dataUpdatedAt: query.dataUpdatedAt,
     error: query.error,
     isOutdated,
     isPaused: query.fetchStatus === 'paused',
@@ -43,11 +57,7 @@ export function useTabQuery<TData>({ queryKey, queryFn }: TabQueryOptions<TData>
       setIsPulled(true);
       void refetch().finally(() => setIsPulled(false));
     },
-    /** With no data yet, `refetch` joins a paused first load instead of replacing it. */
-    retry: async () => {
-      if (query.data === undefined) await queryClient.cancelQueries({ queryKey });
-      await refetch();
-    },
+    retry,
   };
 }
 

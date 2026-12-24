@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { AuthTokens, WorldList } from '@castleroyale/contracts';
 
-import { ApiError, apiRequest } from '@/api/client';
+import { apiRequest } from '@/api/client';
 import {
   clearTokens,
   saveAccountKind,
@@ -25,17 +25,18 @@ import {
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
 import { Text } from '@/shared/components/Text';
+import { describeFailure, type Failure } from '@/shared/utils/failure';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 import { getGoogleFirebaseIdentityToken } from '@/features/auth/firebaseAuth';
 
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Translation keys, each shown next to what it is about. */
+/** Translation keys, each shown next to what it is about; `form` is a failed request. */
 type FormErrors = {
   email?: string | undefined;
   password?: string | undefined;
-  form?: string | undefined;
+  form?: Failure | undefined;
 };
 
 /** Only what makes the request pointless; whether the password is right is the server's call. */
@@ -46,8 +47,17 @@ function validate(email: string, password: string): FormErrors {
   return errors;
 }
 
-/** `danger` marks the icon only: as text it stays under 4.5:1 on the dark theme. */
-function ErrorMessage({ message, variant }: { message: string; variant: 'body' | 'label' }) {
+type ErrorMessageProps = {
+  message: string;
+  variant: 'body' | 'label';
+  failure?: Failure;
+};
+
+/**
+ * `danger` marks the icon only: as text it stays under 4.5:1 on the dark theme.
+ * No connection is neutral, as in `SceneMessage`.
+ */
+function ErrorMessage({ message, variant, failure }: ErrorMessageProps) {
   const theme = useTheme();
   return (
     <View
@@ -56,9 +66,9 @@ function ErrorMessage({ message, variant }: { message: string; variant: 'body' |
     >
       <MaterialCommunityIcons
         aria-hidden
-        name="alert-circle-outline"
+        name={failure?.icon ?? 'alert-circle-outline'}
         size={variant === 'body' ? theme.spacing.xl : theme.spacing.lg}
-        color={theme.color.danger}
+        color={failure?.cause === 'offline' ? theme.color.text.secondary : theme.color.danger}
       />
       <Text variant={variant} style={{ flex: 1 }}>
         {message}
@@ -142,7 +152,7 @@ export function LoginScreen() {
     } catch (error) {
       await clearTokens();
       setErrors({
-        form: error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error',
+        form: describeFailure(error),
       });
     } finally {
       setIsPending(false);
@@ -166,7 +176,7 @@ export function LoginScreen() {
     } catch (error) {
       await clearTokens();
       setErrors({
-        form: error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error',
+        form: describeFailure(error),
       });
     } finally {
       setIsPending(false);
@@ -196,7 +206,7 @@ export function LoginScreen() {
     } catch (error) {
       await clearTokens();
       setErrors({
-        form: error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error',
+        form: describeFailure(error),
       });
     } finally {
       setIsPending(false);
@@ -238,7 +248,9 @@ export function LoginScreen() {
             variant="secondary"
             onPress={() => router.push('/intro')}
           />
-          {errors.form && <ErrorMessage variant="body" message={t(errors.form)} />}
+          {errors.form && (
+            <ErrorMessage variant="body" failure={errors.form} message={t(errors.form.message)} />
+          )}
           <View style={styles.field}>
             <TextInput
               accessibilityLabel={t('auth.email_label')}

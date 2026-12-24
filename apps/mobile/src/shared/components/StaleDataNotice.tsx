@@ -1,14 +1,19 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Button } from '@/shared/components/Button';
 import { Text } from '@/shared/components/Text';
+import { describeFailure } from '@/shared/utils/failure';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
 export type StaleDataNoticeProps = {
-  message: string;
-  detail: string;
+  error: unknown;
+  /** The refresh is waiting for the device to be back online. */
+  isPaused: boolean;
+  /** Says that this screen's data may be old. */
+  staleMessage: string;
   isRetrying: boolean;
   onRetry: () => void;
 };
@@ -17,9 +22,23 @@ export type StaleDataNoticeProps = {
  * Says that what is on screen comes from an earlier read. A band in the screen's
  * flow, so it takes height from the scene instead of covering it.
  */
-export function StaleDataNotice({ message, detail, isRetrying, onRetry }: StaleDataNoticeProps) {
+export function StaleDataNotice({
+  error,
+  isPaused,
+  staleMessage,
+  isRetrying,
+  onRetry,
+}: StaleDataNoticeProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+
+  // A new attempt clears the pause before it has an answer, so the reason on
+  // screen is held until then.
+  const current = describeFailure(error, isPaused);
+  const [failure, setFailure] = useState(current);
+  if (!isRetrying && current.message !== failure.message) setFailure(current);
+
+  const isAnswer = failure.cause === 'server';
 
   return (
     <View
@@ -37,14 +56,14 @@ export function StaleDataNotice({ message, detail, isRetrying, onRetry }: StaleD
     >
       <MaterialCommunityIcons
         aria-hidden
-        name="cloud-off-outline"
+        name={failure.icon}
         size={theme.spacing.xl}
         color={theme.color.text.secondary}
       />
       <View accessibilityRole="alert" style={{ flex: 1 }}>
-        <Text variant="label">{message}</Text>
+        <Text variant="label">{isAnswer ? staleMessage : t(failure.title)}</Text>
         <Text variant="caption" color={theme.color.text.secondary}>
-          {detail}
+          {isAnswer ? t(failure.message) : staleMessage}
         </Text>
       </View>
       <Button

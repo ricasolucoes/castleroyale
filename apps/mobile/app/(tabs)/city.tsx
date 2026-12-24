@@ -1,23 +1,19 @@
 import { useCallback } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 
-import { ApiError } from '@/api/client';
-import { Button } from '@/shared/components/Button';
+import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { CityScene } from '@/features/city/components/CityScene';
 import { useCityQuery } from '@/features/city/api/useCityQuery';
 import { useCityRealtime } from '@/features/city/realtime/useCityRealtime';
 import { useIsOutdated } from '@/shared/utils/useIsOutdated';
+import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 import { useTranslation } from '@/i18n/useTranslation';
 
-function errorKey(error: unknown): string {
-  return error instanceof ApiError ? `errors.${error.code}` : 'errors.network';
-}
+const CITY_KEY = ['game', 'city'];
 
 export default function CityScreen() {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
   const cityQuery = useCityQuery();
   const isOutdated = useIsOutdated(cityQuery);
 
@@ -25,11 +21,7 @@ export default function CityScreen() {
   const { refetch } = cityQuery;
   const refresh = useCallback(() => void refetch(), [refetch]);
 
-  // With no data yet, `refetch` joins the paused first load instead of replacing it.
-  const retryFirstLoad = useCallback(async () => {
-    await queryClient.cancelQueries({ queryKey: ['game', 'city'] });
-    await refetch();
-  }, [queryClient, refetch]);
+  const retryFirstLoad = useQueryRetry(CITY_KEY, cityQuery);
 
   // Hook order must stay stable across renders, so this is called
   // unconditionally above the pending/error early returns below.
@@ -43,23 +35,15 @@ export default function CityScreen() {
 
   if (!cityQuery.data) {
     return (
-      <SceneMessage
-        tone="problem"
-        title={t(errorKey(cityQuery.error))}
-        action={
-          <Button
-            variant="secondary"
-            title={t('common.retry')}
-            onPress={() => void retryFirstLoad()}
-          />
-        }
+      <FailureMessage
+        error={cityQuery.error}
+        isPaused={isPaused}
+        onRetry={() => void retryFirstLoad()}
       />
     );
   }
 
   // A failed or paused refresh keeps the last city the server confirmed on screen.
-  const refusal = !isPaused && cityQuery.error instanceof ApiError ? cityQuery.error : null;
-
   return (
     <CityScene
       city={cityQuery.data}
@@ -67,8 +51,9 @@ export default function CityScreen() {
       notice={
         isOutdated && (
           <StaleDataNotice
-            message={t(refusal ? 'city.stale' : 'city.offline')}
-            detail={t(refusal ? errorKey(refusal) : 'city.stale')}
+            error={cityQuery.error}
+            isPaused={isPaused}
+            staleMessage={t('city.stale')}
             isRetrying={cityQuery.isRefetching}
             onRetry={refresh}
           />

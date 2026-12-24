@@ -17,6 +17,7 @@ import { getAccountKind, saveAccountKind } from '@/features/auth/SecureStorage';
 import { Button } from '@/shared/components/Button';
 import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
+import { describeFailure, type Failure } from '@/shared/utils/failure';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -25,11 +26,11 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_EMAIL_LENGTH = 254;
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Translation keys, each shown next to what it is about. */
+/** Translation keys, each shown next to what it is about; `form` is a failed request. */
 type FormErrors = {
   email?: string | undefined;
   password?: string | undefined;
-  form?: string | undefined;
+  form?: Failure | undefined;
 };
 
 function validate(email: string, password: string): FormErrors {
@@ -40,9 +41,10 @@ function validate(email: string, password: string): FormErrors {
   return errors;
 }
 
-function describeFailure(error: unknown): FormErrors {
-  if (!(error instanceof ApiError)) return { form: 'auth.network_error' };
-  if (error.code !== 'VALIDATION_FAILED') return { form: `errors.${error.code}` };
+function readErrors(error: unknown): FormErrors {
+  if (!(error instanceof ApiError) || error.code !== 'VALIDATION_FAILED') {
+    return { form: describeFailure(error) };
+  }
 
   const fields = (error.details?.['fields'] ?? {}) as Record<string, string[] | undefined>;
   const errors: FormErrors = {};
@@ -55,7 +57,7 @@ function describeFailure(error: unknown): FormErrors {
       : 'auth.email_taken';
   }
   if (fields['password']) errors.password = 'auth.password_short';
-  return errors.email || errors.password ? errors : { form: 'errors.VALIDATION_FAILED' };
+  return errors.email || errors.password ? errors : { form: describeFailure(error) };
 }
 
 /** The server already holds the truth; failing to note it here must not undo that. */
@@ -143,7 +145,7 @@ export function GuestUpgradeScreen() {
         setStatus('linked');
         return;
       }
-      setErrors(describeFailure(error));
+      setErrors(readErrors(error));
       setStatus('editing');
     }
   }
@@ -271,11 +273,15 @@ export function GuestUpgradeScreen() {
               <View accessibilityLiveRegion="polite" style={styles.message}>
                 <MaterialCommunityIcons
                   aria-hidden
-                  name="alert-circle-outline"
+                  name={errors.form.icon}
                   size={theme.spacing.xl}
-                  color={theme.color.danger}
+                  color={
+                    errors.form.cause === 'offline'
+                      ? theme.color.text.secondary
+                      : theme.color.danger
+                  }
                 />
-                <Text style={styles.messageText}>{t(errors.form)}</Text>
+                <Text style={styles.messageText}>{t(errors.form.message)}</Text>
               </View>
             )}
             <Button

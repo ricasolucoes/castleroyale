@@ -17,9 +17,12 @@ import { ApiError, apiRequest } from '@/api/client';
 import { Badge, type BadgeProps } from '@/shared/components/Badge';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
+import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
+import { describeFailure, type Failure } from '@/shared/utils/failure';
+import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -29,9 +32,7 @@ const STATUS_BADGE: Record<WorldOption['status'], NonNullable<BadgeProps['varian
   closed: 'danger',
 };
 
-function errorKey(error: unknown): string {
-  return error instanceof ApiError ? `errors.${error.code}` : 'auth.network_error';
-}
+const WORLDS_KEY = ['game', 'worlds'];
 
 /** What still keeps the player from entering, as a translation key. */
 function missingKey(hasName: boolean, hasWorld: boolean): string | null {
@@ -47,11 +48,14 @@ export function OnboardingScreen() {
   const [chosenWorldId, setChosenWorldId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [isEntering, setIsEntering] = useState(false);
-  const [enterError, setEnterError] = useState<string | null>(null);
+  const [enterError, setEnterError] = useState<Failure | null>(null);
   const worldsQuery = useQuery({
-    queryKey: ['game', 'worlds'],
+    queryKey: WORLDS_KEY,
     queryFn: () => apiRequest<WorldList>('/game/worlds', {}, { authenticated: true }),
+    networkMode: 'offlineFirst',
   });
+  const isPaused = worldsQuery.fetchStatus === 'paused';
+  const retryFirstLoad = useQueryRetry(WORLDS_KEY, worldsQuery);
 
   const column = {
     width: '100%',
@@ -84,7 +88,7 @@ export function OnboardingScreen() {
     errorText: { flex: 1 },
   });
 
-  if (worldsQuery.isPending) {
+  if (worldsQuery.isPending && !isPaused) {
     return <SceneMessage tone="working" title={t('auth.worlds_loading')} />;
   }
 
@@ -99,7 +103,13 @@ export function OnboardingScreen() {
 
   // A failed refresh keeps the list already on screen; the server re-checks the choice anyway.
   if (!worldsQuery.data) {
-    return <SceneMessage tone="problem" title={t(errorKey(worldsQuery.error))} action={retry} />;
+    return (
+      <FailureMessage
+        error={worldsQuery.error}
+        isPaused={isPaused}
+        onRetry={() => void retryFirstLoad()}
+      />
+    );
   }
 
   const { worlds } = worldsQuery.data;
@@ -133,7 +143,7 @@ export function OnboardingScreen() {
       );
       router.replace('/(tabs)/city');
     } catch (error) {
-      setEnterError(errorKey(error));
+      setEnterError(describeFailure(error));
       if (error instanceof ApiError && ['WORLD_FULL', 'WORLD_CLOSED'].includes(error.code)) {
         void worldsQuery.refetch();
       }
@@ -238,11 +248,13 @@ export function OnboardingScreen() {
             <View accessibilityLiveRegion="polite" style={styles.error}>
               <MaterialCommunityIcons
                 aria-hidden
-                name="alert-circle-outline"
+                name={enterError.icon}
                 size={theme.spacing.xl}
-                color={theme.color.danger}
+                color={
+                  enterError.cause === 'offline' ? theme.color.text.secondary : theme.color.danger
+                }
               />
-              <Text style={styles.errorText}>{t(enterError)}</Text>
+              <Text style={styles.errorText}>{t(enterError.message)}</Text>
             </View>
           )}
           {openWorlds.length === 0 ? (
