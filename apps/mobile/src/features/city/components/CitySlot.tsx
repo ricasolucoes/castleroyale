@@ -1,15 +1,24 @@
 import { useState } from 'react';
-import { Image, Pressable, useWindowDimensions, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  useWindowDimensions,
+  View,
+  type ImageSourcePropType,
+  type ImageURISource,
+} from 'react-native';
 import type { CitySlot as CitySlotData } from '@castleroyale/contracts';
 
+import { getBuildingArtBounds } from '@/features/city/buildingArtBounds';
 import { getBuildingAsset } from '@/features/city/buildingAssets';
+import { computePictureLift } from '@/features/city/rendering/grid';
 import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Badge } from '@/shared/components/Badge';
 import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
-import { useTheme } from '@/theme';
+import { useTheme, type AppTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 import { UpgradeArrow } from './UpgradeArrow';
 
@@ -37,9 +46,32 @@ function captionEms(name: string): number {
   return ems;
 }
 
+/** Room around the card, and the width of each stroke of a selected plot. */
+export function plotEdge(theme: AppTheme): number {
+  return theme.spacing.xs / 2;
+}
+
+/** Height of the name's plate on a plot this wide, 0 when it has none. */
+export function useCaptionHeight(size: number): number {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const { lineHeight } = theme.typography[useIsTablet() ? 'body' : 'caption'];
+  return size >= CAPTION_MIN_TILE ? lineHeight * fontScale + plotEdge(theme) * 2 : 0;
+}
+
+/** Width over height. On the web a bundled image already is its own description. */
+function ratioOf(asset: ImageSourcePropType): number {
+  const { width, height } =
+    typeof asset === 'number' ? Image.resolveAssetSource(asset) : (asset as ImageURISource);
+  return width && height ? width / height : 1;
+}
+
 export type CitySlotTileProps = {
   slot: CitySlotData;
+  /** Width of the plot. */
   size: number;
+  /** As tall as wide when not given. */
+  height?: number;
   isBuilding: boolean;
   /**
    * The city allows the upgrade, by the same rule as the building's sheet. Without
@@ -60,6 +92,7 @@ export type CitySlotTileProps = {
 export function CitySlot({
   slot,
   size,
+  height = size,
   isBuilding,
   canUpgrade = false,
   constructionFinishTimestamp,
@@ -90,14 +123,14 @@ export function CitySlot({
   // rendered level fall back to the category glyph rather than to nothing —
   // the catalogue grows faster than the art does.
   const artwork = building === null ? null : getBuildingAsset(building.code, building.level);
-  const showsCaption = size >= CAPTION_MIN_TILE;
+  const captionHeight = useCaptionHeight(size);
 
   // The ground is the same mid-brown art in both themes, and no accent stands
   // off all of it. A selected plot gets two strokes: the outer one against the
   // ground, the accent against the outer one and the card. The outer one takes
   // the place of the padding, so the plot keeps its size.
   const isLight = theme.name === 'light';
-  const edge = theme.spacing.xs / 2;
+  const edge = plotEdge(theme);
   const selectedColor = isLight ? theme.color.accent.bronze : theme.color.accent.gold;
 
   // The full name whenever the plot is wide enough for it. `building_captions.*`
@@ -117,13 +150,35 @@ export function CitySlot({
   // over the art gives that border back, or it jumps when the plot is selected.
   const borderInset = isSelected ? edge : 0;
 
+  // `cover` over the room above the name, but held to the top: `resizeMode` can
+  // only centre, and would cut the towers and flags of a plot lower than wide.
+  // What does not fit is taken from the air above the building, and only then
+  // from its base, under the name. The size is the plot's own, so the art does
+  // not shrink inside the strokes of a selected plot.
+  const artRatio = artwork === null ? 1 : ratioOf(artwork);
+  const cardWidth = size - edge * 2;
+  const artRoom = height - edge * 2 - captionHeight;
+  const artHeight = Math.max(artRoom, cardWidth / artRatio);
+  const artWidth = artHeight * artRatio;
+  const [artTop, artBase] =
+    building === null ? [0, 1] : getBuildingArtBounds(building.code, building.level);
+  const artLift = computePictureLift({
+    artHeight,
+    room: artRoom,
+    top: artTop,
+    base: artBase,
+    margin: theme.spacing.xs,
+  });
+
+  const spareTouch = (side: number) => Math.max(0, (theme.minTouchTarget - side) / 2);
+
   // Selection also fills the caption, so it reads by lightness and not by hue.
   // One line of fixed height, so the arrow or the timer above it never moves.
-  const caption = building !== null && showsCaption && (
+  const caption = building !== null && captionHeight > 0 && (
     <View
       style={{
         justifyContent: 'center',
-        height: captionType.lineHeight * fontScale + edge * 2,
+        height: captionHeight,
         paddingHorizontal: edge,
         backgroundColor: isSelected ? selectedColor : theme.color.hud.panel,
       }}
@@ -200,14 +255,19 @@ export function CitySlot({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: isSelected }}
-      hitSlop={Math.max(0, (theme.minTouchTarget - size) / 2)}
+      hitSlop={{
+        left: spareTouch(size),
+        right: spareTouch(size),
+        top: spareTouch(height),
+        bottom: spareTouch(height),
+      }}
       onPress={() => {
         selectionFeedback();
         onPress(slot.slot);
       }}
       style={{
         width: size,
-        height: size,
+        height,
         alignItems: 'center',
         justifyContent: 'center',
         padding: isSelected ? 0 : edge,
@@ -266,7 +326,13 @@ export function CitySlot({
                     building: t(building.name_key),
                   })}
                   source={artwork}
-                  style={{ width: '100%', height: '100%' }}
+                  style={{
+                    position: 'absolute',
+                    top: -artLift - borderInset,
+                    left: (cardWidth - artWidth) / 2 - borderInset,
+                    width: artWidth,
+                    height: artHeight,
+                  }}
                   resizeMode="cover"
                 />
               )}

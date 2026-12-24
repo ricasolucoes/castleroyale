@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { CityData } from '@castleroyale/contracts';
 
-import { computeSlotLayout } from '@/features/city/rendering/grid';
+import { computePlotHeight, computeSlotLayout } from '@/features/city/rendering/grid';
 import { useCitySelectionStore } from '@/features/city/state/citySelectionStore';
 import { idleHintFor, upgradeState } from '@/features/city/upgradeState';
-import { CitySlot } from './CitySlot';
+import { CitySlot, plotEdge, useCaptionHeight } from './CitySlot';
 import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
 import { Text } from '@/shared/components/Text';
@@ -37,17 +37,26 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
-  const [frameWidth, setFrameWidth] = useState(0);
+  const [frame, setFrame] = useState({ width: 0, height: 0 });
   const selectedSlot = useCitySelectionStore((state) => state.selectedSlot);
   const selectSlot = useCitySelectionStore((state) => state.selectSlot);
   const clearSelection = useCitySelectionStore((state) => state.clearSelection);
 
   const layout = computeSlotLayout(
-    frameWidth,
+    frame.width,
     city.slots.length,
-    Math.max(theme.spacing['3xl'], frameWidth / PLOTS_ACROSS),
+    Math.max(theme.spacing['3xl'], frame.width / PLOTS_ACROSS),
     theme.minTouchTarget,
   );
+  const plotHeight = computePlotHeight({
+    visibleHeight: frame.height,
+    rows: layout.rows,
+    width: layout.tileSize,
+    inset: plotEdge(theme) * 2,
+    captionHeight: useCaptionHeight(layout.tileSize),
+    slack: theme.spacing.xs,
+    minTouchTarget: theme.minTouchTarget,
+  });
 
   // The device clock is never trusted as the source of the deadline. The skew is
   // taken when the snapshot arrived, not now: measured on each render, a city
@@ -141,7 +150,13 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
 
       {notice}
 
+      {/* Measured here and not on the ground, which is as tall as the plots
+          make it. Both sides come in one event, so no plot is drawn before. */}
       <ScrollView
+        testID="city-scroll"
+        onLayout={({ nativeEvent: { layout: area } }) =>
+          setFrame({ width: area.width, height: area.height })
+        }
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
@@ -154,7 +169,6 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
       >
         <View
           accessibilityLabel={t('city.scene_accessibility')}
-          onLayout={(event) => setFrameWidth(event.nativeEvent.layout.width)}
           style={styles.ground}
         >
           {/* Full-bleed: the ground is the scene, not a texture behind a grid
@@ -166,7 +180,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
             resizeMode="cover"
             style={styles.groundArt}
           />
-          {layout.tileSize > 0 &&
+          {plotHeight > 0 &&
             city.slots.map((slot) => {
               const construction = slot.building
                 ? (constructionByCode.get(slot.building.code) ?? null)
@@ -177,6 +191,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
                   key={slot.slot}
                   slot={slot}
                   size={layout.tileSize}
+                  height={plotHeight}
                   isBuilding={construction !== null}
                   canUpgrade={upgradeStates.get(slot.slot) === 'ready'}
                   isSelected={selectedSlot === slot.slot}

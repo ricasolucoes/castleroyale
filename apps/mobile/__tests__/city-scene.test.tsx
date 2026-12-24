@@ -217,9 +217,72 @@ describe('CityScene', () => {
       const style = Array.isArray(button.props['style'])
         ? Object.assign({}, ...button.props['style'].flat(Infinity))
         : button.props['style'];
-      const hitSlop = typeof button.props['hitSlop'] === 'number' ? button.props['hitSlop'] : 0;
-      expect((style.width ?? 0) + hitSlop * 2).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+      const { left, right, top, bottom } = button.props['hitSlop'];
+      expect(style.width + left + right).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+      expect(style.height + top + bottom).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
     }
+  });
+
+  describe('plot height', () => {
+    afterEach(() => {
+      mockWindow = PHONE;
+    });
+
+    function plotsIn(width: number, height: number, city = buildCity()) {
+      const view = render(
+        <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
+      );
+      fireEvent(view.getByTestId('city-scroll'), 'layout', {
+        nativeEvent: { layout: { width, height, x: 0, y: 0 } },
+      });
+      const scene = within(view.getByTestId('city-scroll'));
+      const plots = scene
+        .queryAllByRole('button')
+        .map((plot) => StyleSheet.flatten(plot.props['style']) as { width: number; height: number });
+      view.unmount();
+      return plots;
+    }
+
+    it('draws no plot until the scrolling area is measured', () => {
+      const view = render(
+        <CityScene
+          city={buildCity()}
+          receivedAt={Date.now()}
+          isRefreshing={false}
+          onRefresh={jest.fn()}
+        />,
+      );
+      expect(within(view.getByTestId('city-scroll')).queryAllByRole('button')).toHaveLength(0);
+      expect(plotsIn(360, 0)).toHaveLength(0);
+      expect(plotsIn(0, 580)).toHaveLength(0);
+    });
+
+    // The scrolling area of each screen, with and without the notice.
+    it.each([
+      [320, 421.5, PHONE],
+      [360, 581, PHONE],
+      [360, 526, PHONE],
+      [412, 695, PHONE],
+      [820, 966, TABLET],
+      [820, 911, TABLET],
+    ])('shows all five rows at once in %d x %d', (width, height, window) => {
+      mockWindow = window;
+      const plots = plotsIn(width, height);
+      expect(plots).toHaveLength(18);
+      expect(new Set(plots.map((plot) => plot.height)).size).toBe(1);
+      expect(plots[0]!.width).toBe(width / 4);
+      expect(plots[0]!.height * 5).toBeLessThanOrEqual(height);
+    });
+
+    it('scrolls square plots when the city outgrows the screen', () => {
+      const city = buildCity();
+      const empty = city.slots.at(-1)!;
+      city.slots = [
+        ...city.slots,
+        ...Array.from({ length: 22 }, (_, index) => ({ ...empty, slot: `plot_${index + 19}` })),
+      ];
+      expect(plotsIn(360, 581, city)[0]).toMatchObject({ width: 90, height: 90 });
+    });
   });
 
   it('opens the sheet with the empty-plot copy when an empty plot is pressed', () => {
@@ -739,6 +802,104 @@ describe('CitySlot selection', () => {
 
     expect(place(true)).toEqual(place(false));
   });
+
+  // Plot sizes on a 360pt phone and on an 820pt tablet, and a square one.
+  it.each([
+    [90, 114, PHONE],
+    [205, 193, TABLET],
+    [90, 90, PHONE],
+  ])('fills a %i x %i plot from its top, and holds still when selected', (size, height, window) => {
+    mockWindow = window;
+    try {
+      const place = (isSelected: boolean) => {
+        const view = render(
+          <CitySlot
+            slot={occupied}
+            size={size}
+            height={height}
+            isBuilding={false}
+            constructionFinishTimestamp={null}
+            isSelected={isSelected}
+            onPress={jest.fn()}
+          />,
+        );
+        const card = view.getByRole('button').children[0] as unknown as {
+          props: { style: object };
+        };
+        const { borderWidth } = StyleSheet.flatten(card.props.style) as { borderWidth: number };
+        const art = StyleSheet.flatten(
+          view.getByLabelText(/^city\.building_image_accessibility/).props['style'],
+        ) as { top: number; left: number; width: number; height: number };
+        view.unmount();
+        return { ...art, top: art.top + borderWidth, left: art.left + borderWidth };
+      };
+
+      const art = place(false);
+      const name = window === TABLET ? 28 : 20;
+      expect(art.top).toBe(0);
+      expect(art.height).toBeGreaterThanOrEqual(height - 4 - name);
+      // Centred, with no gap at either side.
+      expect(art.left).toBeLessThanOrEqual(0);
+      expect(art.left * 2 + art.width).toBeCloseTo(size - 4);
+      expect(place(true)).toEqual(art);
+    } finally {
+      mockWindow = PHONE;
+    }
+  });
+
+  // On an 820pt tablet the room above the name is 161pt, for a picture 201pt wide.
+  it.each([
+    ['barracks', 205, 193, TABLET, 0.173, 0.831],
+    ['marketplace', 205, 193, TABLET, 0.301, 0.833],
+    ['tavern', 205, 182, TABLET, 0.237, 0.811],
+    ['palace', 205, 193, TABLET, 0, 1],
+    ['barracks', 90, 114, PHONE, 0.173, 0.831],
+    ['marketplace', 90, 114, PHONE, 0.301, 0.833],
+  ] as const)(
+    'spends the air above %s before its base on a %i x %i plot',
+    (code, size, height, window, top, base) => {
+      mockWindow = window;
+      try {
+        const place = (isSelected: boolean) => {
+          const view = render(
+            <CitySlot
+              slot={{ ...occupied, building: { ...occupied.building!, code } }}
+              size={size}
+              height={height}
+              isBuilding={false}
+              constructionFinishTimestamp={null}
+              isSelected={isSelected}
+              onPress={jest.fn()}
+            />,
+          );
+          const art = StyleSheet.flatten(
+            view.getByLabelText(/^city\.building_image_accessibility/).props['style'],
+          ) as { top: number; height: number };
+          view.unmount();
+          return { top: art.top + (isSelected ? 2 : 0), height: art.height };
+        };
+
+        const art = place(false);
+        const room = height - 4 - (window === TABLET ? 28 : 20);
+        const firstRow = art.top + art.height * top;
+        const lastRow = art.top + art.height * base;
+        if (window === PHONE || code === 'palace') expect(art.top).toBeCloseTo(0);
+        else {
+          expect(art.top).toBeLessThan(0);
+          // Either the whole building shows, or there is no air left to give.
+          expect(Math.min(Math.abs(lastRow - room), Math.abs(firstRow - 4))).toBeLessThan(0.01);
+          expect(firstRow).toBeGreaterThanOrEqual(3.99);
+        }
+        // No gap between the art and the name.
+        expect(art.top + art.height).toBeGreaterThanOrEqual(room - 0.01);
+        const selected = place(true);
+        expect(selected.top).toBeCloseTo(art.top);
+        expect(selected.height).toBe(art.height);
+      } finally {
+        mockWindow = PHONE;
+      }
+    },
+  );
 
   /** The plot with a timer or an arrow, and where its parts are, from the card's edge. */
   function drawAction(
