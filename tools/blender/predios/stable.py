@@ -1,4 +1,4 @@
-"""Estábulo: baias abertas, picadeiro com cavalos e cabeça de cavalo no alto do frontão."""
+"""Estábulo: baias abertas, picadeiro com cavalos e cabeça de cavalo talhada em madeira no alto do frontão."""
 import math
 
 from castelo import Malha, capim, lajes
@@ -15,9 +15,10 @@ COR = {
     "stable_casco": (.05, .035, .025),
     "stable_couro": (.36, .03, .02),
     "stable_dourado": (.86, .50, .10),
-    "stable_marfim": (.88, .74, .50),
+    "stable_talha": (.95, .55, .21),
+    "stable_talha_escura": (.30, .135, .05),
 }
-TIPO = {"stable_tabuinha": "telha", "stable_cumeeira": "telha", "stable_areia": "terra"}
+TIPO = {"stable_tabuinha": "telha", "stable_cumeeira": "telha", "stable_areia": "terra", "stable_talha": "madeira", "stable_talha_escura": "madeira"}
 
 
 def suave(P, k=8):
@@ -54,37 +55,53 @@ def tubo(m, mat, P, n=16, k=8, tom=.6):
     m.faces(mat, V, F, tom=tom)
 
 
-def cabeca(m, pelo, crina, y=0, olho="stable_preto", busto=False):
-    """Pescoço, cabeça, orelhas e crina; encaixa no corpo de cavalo(). busto = pescoço largo, para o emblema."""
-    if busto:
-        tubo(m, pelo, [(.46, y, .72, .29, .44), (.47, y, .94, .285, .45), (.50, y, 1.16, .27, .44), (.58, y, 1.36, .23, .35), (.76, y, 1.76, .175, .28), (.97, y, 2.08, .14, .23), (1.05, y, 2.2, .09, .14)], 22)
-        for x, z, t in ((1.43, 1.84, .13), (1.14, 2.10, .19)):       # cabresto
-            tubo(m, "stable_couro", [(x - .025, y, z + .02, .155 if t > .15 else .112, t + .012), (x + .035, y, z - .035, .155 if t > .15 else .112, t + .012)], 16, 1)
-    else:
-        tubo(m, pelo, [(.42, y, 1.22, .20, .36), (.66, y, 1.48, .19, .31), (.86, y, 1.80, .145, .235), (1.0, y, 2.08, .12, .19), (1.05, y, 2.2, .09, .13)])
+def cabeca(m, pelo, crina, y=0):
+    """Pescoço, cabeça, orelhas e crina do cavalo vivo; encaixa no corpo de cavalo()."""
+    tubo(m, pelo, [(.42, y, 1.22, .20, .36), (.66, y, 1.48, .19, .31), (.86, y, 1.80, .145, .235), (1.0, y, 2.08, .12, .19), (1.05, y, 2.2, .09, .13)])
     tubo(m, pelo, [(.93, y, 2.22, .07, .10), (1.03, y, 2.18, .135, .18), (1.2, y, 2.06, .145, .185), (1.4, y, 1.87, .10, .125), (1.56, y, 1.70, .10, .115), (1.64, y, 1.62, .06, .07)])
     for s in (-1, 1):
         tubo(m, pelo, [(.99, y + s * .075, 2.28, .05, .055), (1.0, y + s * .09, 2.40, .05, .055), (1.03, y + s * .09, 2.55, .008, .01)], 8)
-        m.bola(olho, (1.19, y + s * .135, 2.12), .035, 8)
-    if busto:
-        for s in (-1, 1):                                # narina, boca e tira da cabeçada
-            m.bola("stable_cumeeira", (1.585, y + s * .085, 1.72), .028, 8)
-            m.viga("stable_cumeeira", (1.60, y + s * .068, 1.605), (1.45, y + s * .098, 1.70), .022)
-            m.viga("stable_couro", (1.16, y + s * .158, 2.02), (1.42, y + s * .118, 1.80), .045)
-            m.cil("stable_dourado", (1.40, y + s * .125, 1.79), .05, .05, .05, 10)
-        # crina em mechas: crista curta e pontas caindo para os dois lados, em dois tons
-        tubo(m, crina, [(.24, y, 1.52, .05, .06), (.42, y, 1.80, .07, .10), (.62, y, 2.08, .07, .11), (.84, y, 2.34, .065, .10), (1.0, y, 2.44, .05, .07)], 12)
-        C = [(.96, 2.42), (.84, 2.32), (.73, 2.20), (.62, 2.06), (.51, 1.92), (.41, 1.77), (.32, 1.62)]
-        for i, (x, z) in enumerate(C):
-            c = .27 + .04 * (i % 3)
-            for s in (-1, 1):
-                a = .13 + .018 * i
-                tubo(m, crina if i % 2 else "stable_crina_escura",
-                     [(x, y, z + .06, .04, .05), (x + .02, y + s * a, z - .02, .04, .085), (x + .09, y + s * (a + .07), z - c * .5, .035, .085), (x + .07, y + s * (a + .10), z - c * .85, .028, .06), (x + .13, y + s * (a + .10), z - c * 1.1, .006, .008)], 8, 4)
-        for q in (-.04, .04):                            # topete
-            tubo(m, crina, [(.98, y + q, 2.44, .04, .05), (1.13, y + q * 1.6, 2.30, .04, .05), (1.26, y + q * 2, 2.10, .008, .01)], 8, 4)
-        return
+        m.bola("stable_preto", (1.19, y + s * .135, 2.12), .035, 8)
     tubo(m, crina, [(.42, y, 1.60, .05, .07), (.55, y, 1.76, .075, .13), (.74, y, 2.02, .075, .14), (.90, y, 2.28, .07, .12), (1.02, y, 2.39, .06, .09), (1.15, y, 2.24, .03, .04)], 10)
+
+
+def talho(m, mat, P, n=8, tom=.6):
+    """Volume de seções (x, y, z, meia largura, meia altura) em facetas largas, como madeira desbastada."""
+    V, F = [], []
+    for i, s in enumerate(P):
+        a, b = P[max(0, i - 1)], P[min(len(P) - 1, i + 1)]
+        tx, tz = b[0] - a[0], b[2] - a[2]
+        q = math.hypot(tx, tz) or 1
+        for j in range(n):
+            t = 2 * math.pi * (j + .5) / n
+            c, d = s[3] * math.cos(t) * 1.06, s[4] * math.sin(t) * 1.06
+            V.append((s[0] - tz / q * d, s[1] + c, s[2] + tx / q * d))
+    for i in range(len(P) - 1):
+        for j in range(n):
+            u = (j + 1) % n
+            F.append((i * n + j, i * n + u, (i + 1) * n + u, (i + 1) * n + j))
+    F += [tuple(range(n - 1, -1, -1)), tuple(range((len(P) - 1) * n, len(P) * n))]
+    m.faces(mat, V, F, tom=tom)
+
+
+def cabeca_talhada(m):
+    """Busto de carvalho em facetas, com crina em degraus e sulcos: escultura, não cavalo vivo."""
+    c, e = "stable_talha", "stable_talha_escura"
+    talho(m, c, [(.46, 0, .72, .30, .46), (.48, 0, 1.0, .29, .46), (.56, 0, 1.34, .24, .37), (.76, 0, 1.76, .18, .29), (.97, 0, 2.08, .145, .23), (1.05, 0, 2.2, .09, .14)])
+    talho(m, c, [(.93, 0, 2.24, .08, .11), (1.05, 0, 2.17, .15, .19), (1.2, 0, 2.06, .155, .195), (1.4, 0, 1.87, .11, .135), (1.56, 0, 1.70, .11, .125), (1.65, 0, 1.61, .07, .08)])
+    talho(m, "ferro", [(.462, 0, .84, .325, .49), (.47, 0, .94, .325, .49)])       # cinta que prende o busto à mísula
+    for s in (-1, 1):
+        talho(m, c, [(.98, s * .08, 2.26, .055, .07), (1.0, s * .10, 2.42, .055, .065), (1.04, s * .10, 2.60, .008, .01)], 4)
+        m.bola("stable_crina_escura", (1.21, s * .155, 2.06), .06, 6)
+        m.viga(e, (1.12, s * .15, 2.16), (1.30, s * .15, 2.07), .035)          # sobrancelha
+        m.bola("stable_crina_escura", (1.59, s * .10, 1.72), .036, 6)
+        m.viga(e, (1.62, s * .075, 1.60), (1.44, s * .11, 1.70), .026)          # boca
+    # crina: blocos sobrepostos, um degrau por mecha
+    C = [(.95, 2.41), (.85, 2.29), (.74, 2.14), (.63, 1.97), (.53, 1.79), (.43, 1.60), (.34, 1.40)]
+    for i, (x, z) in enumerate(C):
+        a = .07 + .032 * i
+        talho(m, e, [(x - .10, 0, z + .06, a * .7, .06), (x + .0, 0, z - .02, a + .05, .10), (x + .10, 0, z - .15, a + .075, .085), (x + .15, 0, z - .25, a + .05, .03)], 6, .45 + .3 * (i % 2))
+    talho(m, e, [(1.0, 0, 2.42, .05, .06), (1.13, 0, 2.32, .05, .05), (1.24, 0, 2.21, .015, .015)], 6)
 
 
 def perna(m, pelo, P, canela=None):
@@ -128,40 +145,61 @@ def telhado(m, L, D, z, RH, o=.22, g=.18, tw=.17, th=.24):
     m.cumeeira((-L / 2 - g - .05, 0, zc + .05), (L / 2 + g + .05, 0, zc + .05), "stable_cumeeira", .15)
 
 
+def baias(m, L, D, H, RH, n, cavalos=()):
+    """Galpão de n baias abertas para -Y, cumeeira em X; cavalos = (pelo, crina) ou None por baia."""
+    m.caixa("pedra_escura", (0, 0, 0), (L + .1, D + .1, .16), .04)
+    m.caixa("tabua", (0, D / 2 - .06, .1), (L, .12, H - .1), .02)
+    for s in (-1, 1):
+        m.caixa("tabua", (s * (L / 2 - .06), 0, .1), (.12, D, H - .1), .02)
+    with m.em(rot=90):
+        m.prisma("tabua", [(-D / 2, H - .01), (D / 2, H - .01), (0, H + RH)], -L / 2, -L / 2 + .12)
+    for i in range(n + 1):
+        x = -L / 2 + .08 + i * (L - .16) / n
+        m.caixa("madeira_clara", (x, -D / 2, .1), (.17, .17, H - .1), .03)
+        if 0 < i < n:
+            m.caixa("tabua", (x, 0, .1), (.08, D - .1, 1.0), .02)
+    m.caixa("madeira_clara", (0, -D / 2, H - .16), (L + .1, .16, .18), .03)
+    for i in range(n):
+        x = -L / 2 + .08 + (i + .5) * (L - .16) / n
+        v = (L - .16) / n - .2
+        m.caixa("madeira_clara", (x, -D / 2, .14), (v, .07, .62), .015)
+        m.viga("madeira", (x - v / 2 + .05, -D / 2 - .05, .2), (x + v / 2 - .05, -D / 2 - .05, .7), .07)
+        for zz in (.16, .7):
+            m.caixa("madeira", (x, -D / 2 - .03, zz), (v, .08, .07), .015)
+        if i >= len(cavalos) or not cavalos[i]:
+            continue
+        with m.em(x, -D / 2 + .5, -.78, -90, .92):   # cabeças para fora das baias
+            cabeca(m, *cavalos[i])
+    telhado(m, L, D, H, RH)
+
+
+def emblema(m, H):
+    """Painel de tábuas no alto do oitão; a cabeça talhada sai dele, apoiada numa mísula presa à parede."""
+    w, z0, z1, zp = 1.5, H + .42, H + 1.75, H + 2.3
+    m.prisma("tabua", [(-w / 2, z0), (w / 2, z0), (w / 2, z1), (0, zp), (-w / 2, z1)], 0, .16)
+    for i in range(1, 7):
+        x = -w / 2 + i * w / 7
+        m.caixa("madeira", (x, 0, z0), (.025, .03, z1 - z0 + (zp - z1) * (1 - abs(x) / (w / 2)) - .05), .004)
+    B = [(-w / 2, z0), (w / 2, z0), (w / 2, z1), (0, zp), (-w / 2, z1)]
+    for a, b in zip(B, B[1:] + B[:1]):
+        m.viga("madeira_clara", (a[0], .05, a[1]), (b[0], .05, b[1]), .17)
+    for l, f, z, h, cor in ((1.12, .98, z0 + .02, .13, "madeira_clara"), (1.0, .88, z0 + .15, .07, "stable_cumeeira"), (.84, .72, z0 - .16, .18, "madeira"), (.58, .5, z0 - .36, .2, "madeira"), (.34, .32, z0 - .56, .2, "madeira_clara")):
+        m.caixa(cor, (0, .12 - f / 2, z), (l, f, h), .035)
+    with m.em(.08, .05, z0 - 1.06, 250, 1.6):
+        with m.em(-.40, 0, 0):
+            cabeca_talhada(m)
+
+
 def estabulo_3():
-    """Pavilhão com cabeça de cavalo no frontão, galpão de baias abertas e picadeiro com cavalos."""
+    """Pavilhão com cabeça de cavalo talhada no frontão, galpão de baias abertas e picadeiro com cavalos."""
     m = Malha(404)
     m.caixa("terra", (0, 0, -.02), (6.0, 6.0, .05), .02)
     m.meio_fio(5.9, vao=(-2.5, -1.1))
     m.caixa("stable_areia", (.62, -.95, 0), (4.3, 3.7, .06), .03)
     # galpão das baias, aberto para o picadeiro
     with m.em(.95, 1.95):
-        L, D, H = 3.7, 1.6, 1.65
-        m.caixa("pedra_escura", (0, 0, 0), (L + .1, D + .1, .16), .04)
-        m.caixa("tabua", (0, D / 2 - .06, .1), (L, .12, H - .1), .02)
-        for s in (-1, 1):
-            m.caixa("tabua", (s * (L / 2 - .06), 0, .1), (.12, D, H - .1), .02)
-        with m.em(rot=90):
-            m.prisma("tabua", [(-D / 2, H - .01), (D / 2, H - .01), (0, H + 1.0)], -L / 2, -L / 2 + .12)
-        n = 3
-        for i in range(n + 1):
-            x = -L / 2 + .08 + i * (L - .16) / n
-            m.caixa("madeira_clara", (x, -D / 2, .1), (.17, .17, H - .1), .03)
-            if 0 < i < n:
-                m.caixa("tabua", (x, 0, .1), (.08, D - .1, 1.0), .02)
-        m.caixa("madeira_clara", (0, -D / 2, H - .16), (L + .1, .16, .18), .03)
-        for i in range(n):
-            x = -L / 2 + .08 + (i + .5) * (L - .16) / n
-            v = (L - .16) / n - .2
-            m.caixa("madeira_clara", (x, -D / 2, .14), (v, .07, .62), .015)
-            m.viga("madeira", (x - v / 2 + .05, -D / 2 - .05, .2), (x + v / 2 - .05, -D / 2 - .05, .7), .07)
-            for zz in (.16, .7):
-                m.caixa("madeira", (x, -D / 2 - .03, zz), (v, .08, .07), .015)
-            if i == 2:                                   # atrás do cavalo branco: só confundiria o contorno
-                continue
-            with m.em(x, -D / 2 + .5, -.78, -90, .92):   # cabeças para fora das baias
-                cabeca(m, *(("stable_baio", "stable_preto"), ("stable_branco", "stable_crina_clara"), ("stable_baio", "stable_preto"))[i])
-        telhado(m, L, D, H, 1.0)
+        # terceira baia vazia: atrás do cavalo branco, a cabeça só confundiria o contorno
+        baias(m, 3.7, 1.6, 1.65, 1.0, 3, (("stable_baio", "stable_preto"), ("stable_branco", "stable_crina_clara")))
     # pavilhão de entrada, oitão para a frente
     with m.em(-1.75, .85):
         W, D, H = 2.0, 3.6, 2.3
@@ -191,24 +229,10 @@ def estabulo_3():
                     m.caixa("tabua", (s * .26, 0, 0), (.52, .08, 1.4), .02)
                     for z in (.2, 1.05):
                         m.caixa("ferro", (s * .26, -.05, z), (.5, .03, .07), .01)
-        # painel de tábuas no alto do oitão; o pescoço sai dele, apoiado numa mísula presa à parede
         with m.em(0, -D / 2 - .30, 0):
-            w, z0, z1, zp = 1.5, H + .42, H + 1.75, H + 2.3
-            m.prisma("tabua", [(-w / 2, z0), (w / 2, z0), (w / 2, z1), (0, zp), (-w / 2, z1)], 0, .16)
-            for i in range(1, 7):
-                x = -w / 2 + i * w / 7
-                m.caixa("madeira", (x, 0, z0), (.025, .03, z1 - z0 + (zp - z1) * (1 - abs(x) / (w / 2)) - .05), .004)
-            B = [(-w / 2, z0), (w / 2, z0), (w / 2, z1), (0, zp), (-w / 2, z1)]
-            for a, b in zip(B, B[1:] + B[:1]):
-                m.viga("madeira_clara", (a[0], .05, a[1]), (b[0], .05, b[1]), .17)
-            for l, f, z, h, cor in ((1.12, .98, z0 + .02, .13, "madeira_clara"), (1.0, .88, z0 + .15, .07, "stable_cumeeira"), (.84, .72, z0 - .16, .18, "madeira"), (.58, .5, z0 - .36, .2, "madeira"), (.34, .32, z0 - .56, .2, "madeira_clara")):
-                m.caixa(cor, (0, .12 - f / 2, z), (l, f, h), .035)
-            with m.em(.08, .05, z0 - 1.06, 250, 1.6):
-                with m.em(-.40, 0, 0):
-                    cabeca(m, "stable_marfim", "stable_cumeeira", busto=True)
+            emblema(m, H)
     # picadeiro
     cavalo(m, 1.5, -1.55, 45, 1.1, "stable_branco", "stable_crina_clara", sela=True)
-    cavalo(m, -1.85, -2.2, 45, .95)
     s = 2.72
     m.cerca((-1.0, -s), (s, -s), .55)
     m.cerca((s, -s), (s, 1.0), .55)
@@ -219,5 +243,73 @@ def estabulo_3():
     return m
 
 
-PREDIOS = {"stable-level-3": estabulo_3}
-ESCALA = {"stable-level-3": 1.02}
+def oitao(m, W, H, RH, base, cor):
+    """Fachada da frente (-Y, em y = 0) de um galpão com a cumeeira em Y: rodapé de pedra, parede e oitão."""
+    m.caixa("pedra_escura", (0, .06, 0), (W + .12, .24, .3), .04)
+    if base > .3:
+        m.caixa("pedra", (0, .06, .3), (W + .04, .2, base - .3), .03)
+    m.prisma(cor, [(-W / 2, base), (W / 2, base), (W / 2, H), (0, H + RH - .02), (-W / 2, H)], -.02, .12)
+    m.caixa("madeira", (0, -.04, H - .1), (W + .04, .1, .12), .02)
+    for s in (-1, 1):
+        m.caixa("madeira", (s * (W / 2 - .06), -.04, base), (.13, .1, H - base - .1), .02)
+
+
+def estabulo_1():
+    """Uma baia de tábuas com a cabeça de cavalo talhada no oitão e um cavalo no cercado."""
+    m = Malha(402)
+    m.caixa("terra", (0, 0, -.02), (6.0, 6.0, .05), .02)
+    m.meio_fio(5.9, vao=(-1.9, -.7))
+    m.caixa("stable_areia", (1.0, -1.0, 0), (3.4, 3.4, .06), .03)
+    W, D, H, RH = 1.9, 2.1, 1.25, .78
+    with m.em(-1.3, .95):
+        with m.em(rot=90):
+            baias(m, D, W, H, RH, 1)
+        with m.em(0, -D / 2, 0):
+            oitao(m, W, H, RH, .3, "tabua")
+            with m.em(0, -.04, .05):
+                m.porta(.55, .9)
+            with m.em(0, -.27, .34, 0, .66):
+                emblema(m, 1.25)
+    cavalo(m, 1.35, -1.45, 45, .95, "stable_branco", "stable_crina_clara")
+    s = 2.72
+    m.cerca((-.45, -s), (s, -s), .5)
+    m.cerca((s, -s), (s, .9), .5)
+    m.fardo(1.0, 1.35, 0, 80)
+    m.fardo(1.65, 1.6, 0, 100)
+    m.barril(-2.6, -.75, 0, .18, .42)
+    lajes(m, -1.8, -.8, -2.9, -.4)
+    capim(m, 5.6, 170, lambda x, y: (x > -.7 and y < .7) or (-1.9 < x < -.7 and y < 0) or (x < -.2 and y > -.3))
+    return m
+
+
+def estabulo_2():
+    """Galpão comprido com três baias abertas para o picadeiro, cabeça de cavalo talhada no oitão e dois cavalos."""
+    m = Malha(403)
+    m.caixa("terra", (0, 0, -.02), (6.0, 6.0, .05), .02)
+    m.meio_fio(5.9, vao=(-2.2, -.9))
+    m.caixa("stable_areia", (1.05, -.1, 0), (3.4, 5.2, .06), .03)
+    W, D, H, RH = 2.1, 3.9, 1.7, 1.15
+    with m.em(-1.5, .75):
+        with m.em(rot=90):
+            baias(m, D, W, H, RH, 3)
+        with m.em(0, -D / 2, 0):
+            oitao(m, W, H, RH, .8, "reboco")
+            with m.em(0, -.05, .05):
+                m.prisma("escuro", m.arco(.85, 1.35), -.06, .02)
+                m.moldura(.85, 1.35, .14, .16)
+            with m.em(0, -.28, .33, 0, .82):
+                emblema(m, 1.67)
+    cavalo(m, 1.25, -1.6, 45, 1.05, "stable_branco", "stable_crina_clara", sela=True)
+    s = 2.72
+    m.cerca((-.6, -s), (s, -s), .55)
+    m.cerca((s, -s), (s, 1.6), .55)
+    cavalo(m, 1.15, 1.6, 45, .95)
+    m.fardo(2.25, .1, 0, 85)
+    m.barril(-2.6, -1.6, 0, .19, .44)
+    lajes(m, -2.1, -1.0, -2.9, -1.25)
+    capim(m, 5.6, 130, lambda x, y: x > -.8 or (-2.2 < x < -.9 and y < 0) or (x < -.3 and y > -1.4))
+    return m
+
+
+PREDIOS = {"stable-level-1": estabulo_1, "stable-level-2": estabulo_2, "stable-level-3": estabulo_3}
+ESCALA = {"stable-level-1": 1.02, "stable-level-2": 1.02, "stable-level-3": 1.02}

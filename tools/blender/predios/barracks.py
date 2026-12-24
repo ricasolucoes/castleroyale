@@ -204,31 +204,34 @@ def quartel_3():
         with m.em(0, 0, .62):
             m.janela(.26, .5)
     # pavilhão do canto, virado para a câmera, com o brasão
-    with m.em(-1.35, 1.35, 0, 45):
-        W, D, H = 2.5, 1.7, 2.75
+    with m.em(-1.27, 1.27, 0, 45):
+        W, D, H, RH = 2.95, 1.6, 3.2, .95
         m.caixa("pedra_escura", (0, 0, 0), (W + .16, D + .16, .4), .06)
         m.caixa("pedra", (0, 0, .3), (W, D, H - .3), .03)
         with m.em(rot=90):
-            k = .75 / (W / 2)
+            k = RH / (W / 2)
             for s in (0, 180):
                 with m.em(rot=s):
                     m.telhas("barracks_grafite", (-D / 2 - .15, -W / 2 - .2, H - .2 * k + .04), (D / 2 + .15, -W / 2 - .2, H - .2 * k + .04),
-                             (D / 2 + .15, 0, H + .79), (-D / 2 - .15, 0, H + .79), .22, .27)
-            m.cumeeira((-D / 2 - .2, 0, H + .84), (D / 2 + .2, 0, H + .84), "barracks_grafite_claro", .16)
-        m.prisma("pedra", [(-W / 2, H - .01), (W / 2, H - .01), (0, H + .75)], -D / 2, D / 2)
+                             (D / 2 + .15, 0, H + RH + .04), (-D / 2 - .15, 0, H + RH + .04), .22, .27)
+            m.cumeeira((-D / 2 - .2, 0, H + RH + .09), (D / 2 + .2, 0, H + RH + .09), "barracks_grafite_claro", .16)
+        m.prisma("pedra", [(-W / 2, H - .01), (W / 2, H - .01), (0, H + RH)], -D / 2, D / 2)
+        m.caixa("bloco", (0, -D / 2 - .02, 1.98), (W + .08, .12, .12), .03)       # cordão do andar de cima
+        for x in (-.95, 0, .95):
+            with m.em(x, -D / 2, 2.26):
+                m.janela(.3, .58)
         with m.em(0, -D / 2, .3):
             m.porta(.72, 1.2)
         with m.em(0, -D / 2 - .1, 0):
             m.degraus(1.1, 3, .17, .1)
         with m.em(0, -D / 2, 0):
-            suporte(m, 2.72, 5.02)
-            with m.em(0, -.42, 3.8, 0, .87):
+            suporte(m, 3.72, 5.88, 1.02, 5.72)
+            with m.em(0, -.42, 4.72, 0, .79):
                 with inclinado(m, 4):
                     brasao(m)
     # pátio
     boneco(m, .15, -1.25, 35, 1.1)
     boneco(m, 1.75, -.75, 55, 1.1)
-    cavalete(m, 1.15, .72, 0)
     m.barril(-.85, -1.9, 0, .18, .42)
     m.barril(-.95, -1.5, 0, .18, .42)
     m.caixote(2.3, -.35, 0, .36, 20)
@@ -247,5 +250,104 @@ def quartel_3():
     return m
 
 
-PREDIOS = {"barracks-level-3": quartel_3}
-ESCALA = {"barracks-level-3": 1.02}
+def armacao(m, zc, e, pes):
+    """Armação de madeira que ergue o brasão: dois montantes, travessas e prateleira sob a ponta do escudo.
+
+    Plano do escudo em y = 0; pes = altura onde os montantes nascem.
+    """
+    x, topo, base = 1.3 * e, zc + 1.42 * e, zc - 1.24 * e
+    for s in (-1, 1):
+        m.caixa("madeira", (s * x, .2, pes), (.2, .2, topo - pes + .12), .03)
+        m.caixa("barracks_aco_escuro", (s * x, .2, topo - .3), (.25, .25, .08), .015)
+    m.caixa("madeira", (0, .2, topo - .02), (2 * x + .5, .24, .2), .03)
+    m.caixa("madeira", (0, .2, base - .16), (2 * x + .3, .2, .16), .03)
+    m.caixa("madeira", (0, 0, base - .1), (.9 * e, .5, .12), .025)
+    for s in (-1, 1):
+        m.viga("barracks_aco_escuro", (s * .55 * e, .14, topo), (s * .55 * e, -.16 * e, zc + 1.2 * e), .07)
+    with m.em(0, 0, zc, 0, e):
+        brasao(m)
+
+
+def mureta(m, trechos, pilares, h=.34):
+    for a, b in trechos:
+        L = math.dist(a, b)
+        with m.em(a[0], a[1], 0, math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))):
+            n = max(1, round(L / .5))
+            for i in range(n):
+                m.caixa("bloco_escuro", ((i + .5) * L / n, 0, 0), (L / n - .02, .3, h), .05, torto=.03)
+                m.caixa("bloco", ((i + .5) * L / n, 0, h), (L / n - .03, .36, .09), .03, torto=.03)
+    for x, y in pilares:
+        m.caixa("bloco", (x, y, 0), (.42, .42, h + .3), .04)
+        m.caixa("bloco", (x, y, h + .3), (.52, .52, .1), .04)
+
+
+def quartel_1():
+    """Uma casa baixa com telhado de grafite, brasão com espadas sobre a cumeeira e pátio com um boneco de treino."""
+    m = Malha(301)
+    m.caixa("terra", (0, 0, -.02), (6.0, 6.0, .05), .02)
+    m.meio_fio(5.9, vao=(-.55, .65))
+    m.caixa("barracks_areia", (.35, -1.35, 0), (3.6, 2.3, .06), .03)
+    H, RH, D = .98, .6, 1.7
+    with m.em(-.1, 1.05):
+        ala(m, 3.9, D, H, RH)
+        with m.em(0, -D / 2, .1):
+            m.porta(.54, .72)
+        with m.em(0, -D / 2 - .05, 0):
+            m.degraus(.85, 1, .16, .1)
+        for x in (-1.25, 1.25):
+            with m.em(x, -D / 2, .42):
+                m.janela(.26, .36)
+        with m.em(1.95, 0, .42, 90):
+            m.janela(.26, .4)
+        with m.em(0, 0, 0, 45):                          # montantes atravessam o telhado, um de cada lado da cumeeira
+            armacao(m, 2.55, .56, .9)
+    boneco(m, .3, -1.6, 40, 1.1)
+    cavalete(m, -1.95, -1.35, 90)
+    m.barril(2.45, .1, 0, .18, .42)
+    m.caixote(-2.45, -.35, 0, .34, 15)
+    m.cerca((-2.7, -2.7), (-.6, -2.7), .5)
+    m.cerca((.7, -2.7), (2.7, -2.7), .5)
+    m.cerca((2.7, -2.7), (2.7, -.3), .5)
+    capim(m, 5.6, 150, lambda x, y: (-1.4 < x < 2.1 and -2.5 < y < 0) or (abs(x + .1) < 2.1 and 0 < y < 2))
+    return m
+
+
+def quartel_2():
+    """Duas alas baixas em L, brasão maior em armação de madeira no canto do pátio e dois bonecos de treino."""
+    m = Malha(302)
+    m.caixa("terra", (0, 0, -.02), (6.0, 6.0, .05), .02)
+    m.meio_fio(5.9, vao=(-.55, 1.15))
+    m.caixa("barracks_areia", (.65, -.75, 0), (3.9, 3.7, .06), .03)
+    H, RH, D = 1.3, .8, 1.5
+    with m.em(.1, 1.95):
+        ala(m, 4.8, D, H, RH)
+        for x in (.3, 1.1, 1.9):
+            with m.em(x, -D / 2, .55):
+                m.janela(.26, .46)
+    with m.em(2.5, 1.95, .55, 90):
+        m.janela(.26, .46)
+    with m.em(-1.95, .45, 0, 90):
+        ala(m, 3.6, D, H, RH)
+        for x in (-1.3, -.5):
+            with m.em(x, -D / 2, .55):
+                m.janela(.26, .46)
+        with m.em(-.9, -D / 2, 1.2):
+            pano(m, .46, .8)
+    with m.em(-1.95, -1.35, 0):
+        with m.em(0, 0, .2):
+            m.porta(.58, .95)
+        m.degraus(.9, 2, .12, .1)
+    with m.em(-.62, .62, 0, 45):                         # um montante sai do telhado de cada ala
+        armacao(m, 3.0, .67, .9)
+    boneco(m, .35, -1.55, 35, 1.1)
+    boneco(m, 1.95, -.75, 55, 1.1)
+    cavalete(m, 1.55, .75, 0)
+    m.barril(-2.35, -2.1, 0, .18, .42)
+    m.barril(-1.95, -2.25, 0, .18, .42)
+    mureta(m, (((-2.7, -2.7), (-.5, -2.7)), ((1.2, -2.7), (2.7, -2.7)), ((2.7, -2.7), (2.7, .9))), ((-.42, -2.7), (1.12, -2.7), (2.7, -2.7)), .28)
+    capim(m, 5.6, 110, lambda x, y: -1.3 < x < 2.6 and -2.6 < y < 1.2)
+    return m
+
+
+PREDIOS = {"barracks-level-1": quartel_1, "barracks-level-2": quartel_2, "barracks-level-3": quartel_3}
+ESCALA = {"barracks-level-1": 1.02, "barracks-level-2": 1.02, "barracks-level-3": 1.02}

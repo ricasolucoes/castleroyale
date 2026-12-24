@@ -702,112 +702,94 @@ def lajes(m, x0, x1, y0, y1, passo=.34):
 
 
 def palacio_1():
-    """Casa-forte modesta: térreo de pedra, sobrado de enxaimel, mirante de madeira."""
+    """Castelo modesto: torre de pedra com ameias, salão de telhado azul de quatro águas e muro baixo ameado com portão e torreão."""
     m = Malha(11)
     m.caixa("patio", (0, 0, -.02), (4.9, 4.9, .06), .02)
-    lajes(m, -.95, -.05, -2.4, -1.0)
-    # corpo: oitão (+X local) virado para a frente iluminada, beiral (+Y local) para a direita
-    with m.em(-.35, -.05, 0, -90):
-        W, D = 2.7, 2.1
-        m.caixa("pedra_escura", (0, 0, 0), (W + .22, D + .22, .32), .06)
-        m.caixa("pedra", (0, 0, .3), (W, D, 1.2), .03)
-        for i in range(5):
-            for sx, sy in ((1, 1), (1, -1), (-1, 1)):
+    lajes(m, -.8, .1, -2.4, -1.4)
+    # salão: oitão (+X local) virado para a frente iluminada, beiral (+Y local) para a direita
+    with m.em(-.45, .15, 0, -90):
+        W, D, H = 2.9, 2.2, 1.6
+        m.caixa("pedra_escura", (0, 0, 0), (W + .2, D + .2, .32), .06)
+        m.caixa("pedra", (0, 0, 0), (W, D, H), .03)
+        RH, r, o = 1.3, .5, .2                              # telhado de quatro águas: oitão com torre lia como igreja
+        zc = H + RH
+        for rot, L, B, c in ((0, W / 2, D / 2, r), (180, W / 2, D / 2, r), (90, D / 2, W / 2, 0), (270, D / 2, W / 2, 0)):
+            y = 0 if c else -r
+            ze = H + .06
+            with m.em(rot=rot):
+                m.telhas("ardosia", (-L - o, -B - o, ze), (L + o, -B - o, ze), (c, y, zc), (-c, y, zc), .18, .24)
+                m.cumeeira((L + o, -B - o, ze + .04), (c, y, zc + .04), e=.11)
+        m.cumeeira((-r, 0, zc + .05), (r, 0, zc + .05), e=.12)
+        with m.em(rot=90):                                  # lucarna da frente
+            prof = .8
+            with m.em(0, -W / 2 + .1 + prof / 2, H + .2):
+                with m.em(rot=90):
+                    m.casa(prof, .54, .42, .3, "pedra", "ardosia", .09, .08, tw=.13, th=.14, viga="bloco_ardosia")
+                with m.em(0, -prof / 2, .1):
+                    m.janela(.18, .32, ponta=.03)
+        m.caixa("bloco", (0, 0, H - .13), (W + .1, D + .1, .11), .03)
+        for i in range(5):                                  # cunhais
+            for sx, sy in ((1, 1), (1, -1)):
                 e, f = (.34, .22) if i % 2 else (.22, .34)
                 m.caixa("bloco", (sx * (W / 2 - e / 2 + .03), sy * (D / 2 - f / 2 + .03), .32 + i * .24), (e, f, .225), .025)
-        n = 9
-        for i in range(n):
-            m.caixa("madeira", (-W / 2 + (i + .5) * W / n, D / 2 + .1, 1.36), (.11, .34, .13), .02)
-            m.caixa("madeira", (W / 2 + .1, -D / 2 + (i + .5) * D / n, 1.36), (.34, .11, .13), .02)
-        w, d, z, h = W + .34, D + .34, 1.49, 1.05
-        m.casa(w, d, h, 1.5, "reboco", "ardosia", .16, .24, z=z)
-        for rot, L, off in ((180, w, d / 2), (90, d, w / 2)):   # enxaimel
-            with m.em(rot=rot):
-                for zz in (z, z + h - .09):
-                    m.caixa("madeira", (0, -off - .015, zz), (L + .07, .1, .13), .02)
-                k = 5 if rot == 180 else 4
-                for i in range(k + 1):
-                    m.caixa("madeira", (-L / 2 + i * L / k, -off - .012, z), (.12, .09, h), .02)
-                for i in (0, k - 1):
-                    x0, x1 = -L / 2 + i * L / k, -L / 2 + (i + 1) * L / k
-                    if i:
-                        x0, x1 = x1, x0
-                    m.viga("madeira", (x0, -off - .01, z + .08), (x1, -off - .01, z + h - .1), .085)
-                for i in ((1, 3) if rot == 180 else (1, 2)):
-                    with m.em(-L / 2 + (i + .5) * L / k, -off, z + .32):
-                        m.janela_q(.26, .42, floreira=rot == 90)
         with m.em(rot=90):                                  # oitão
-            m.viga("madeira", (0, -w / 2 - .02, z + h), (0, -w / 2 - .02, z + h + 1.35), .11)
-            m.viga("madeira", (-.62, -w / 2 - .02, z + h + .6), (.62, -w / 2 - .02, z + h + .6), .1)
-            for q in (-1, 1):
-                m.viga("madeira", (q * .7, -w / 2 - .02, z + h + .05), (0, -w / 2 - .02, z + h + .6), .08)
-            with m.em(-.1, -W / 2, 0):
-                with m.em(z=.3):
-                    m.porta(.62, .98)
-                with m.em(0, -.1, 0):
-                    m.degraus(.95, 3, .19, .1)
-            for x in (-.78, .72):
-                with m.em(x, -W / 2, .74):
-                    m.janela(.22, .46)
+            with m.em(0, -W / 2, 0):
+                with m.em(0, 0, .05):
+                    m.porta(.62, 1.0)
+                for x in (-.72, .72):
+                    with m.em(x, 0, .62):
+                        m.janela(.24, .56)
         with m.em(rot=180):
-            for x in (.2, .95):
-                with m.em(x, -D / 2, .74):
-                    m.janela(.24, .48)
-        # chaminé
-        m.caixa("pedra", (-.75, -.45, 2.4), (.46, .46, 1.75), .03)
-        m.caixa("bloco", (-.75, -.45, 4.15), (.6, .6, .12), .03)
-        for q in (-.12, .12):
-            m.cil("bloco_escuro", (-.75 + q, -.45, 4.27), .085, .07, .2, 10)
-    # mirante de madeira no canto direito
-    with m.em(1.55, 1.45, 0):
-        m.caixa("pedra_escura", (0, 0, 0), (1.15, 1.15, .3), .05)
-        m.caixa("pedra", (0, 0, .3), (.98, .98, 1.75), .03)
-        for i in range(7):
-            for sx, sy in ((-1, -1), (1, -1), (1, 1)):
-                m.caixa("bloco", (sx * .4, sy * .4, .32 + i * .245), (.24 if i % 2 else .17, .17 if i % 2 else .24, .22), .02)
-        m.caixa("madeira", (0, 0, 2.05), (1.4, 1.4, .13), .03)
-        for s in range(4):
-            with m.em(rot=90 * s):
-                m.caixa("madeira", (-.6, -.6, 2.15), (.13, .13, 1.15), .02)
-                for i in range(7):
-                    m.caixa("madeira_clara", (-.48 + i * .16, -.6, 2.15), (.14, .06, .46 + m.r.uniform(-.02, .03)), .012)
-                m.caixa("madeira", (0, -.61, 2.56), (1.3, .1, .08), .02)
-                m.caixa("madeira", (0, -.6, 3.2), (1.35, .13, .12), .02)
-        m.agulha(1.12, 1.35, 3.25, 4, fase=.5, tw=.19, th=.23)
-        with m.em(0, -.49, .9):
-            m.seteira()
-        with m.em(.49, 0, .9, 90):
-            m.seteira()
-    with m.em(1.02, -.98, 2.5):
-        pass
-    # estandarte na fachada e muro baixo
-    with m.em(1.55, .96, 0):
-        m.estandarte(.42, .95, 1.75)
-    lado = 4.75
+            for x in (-1.0, -.3):
+                with m.em(x, -D / 2, .62):
+                    m.janela(.24, .56)
+    # torre de menagem no canto direito
+    T, HT = 1.6, 3.75
+    with m.em(1.36, 1.36, 0):
+        m.torre_q(T, HT)
+        for rot in (0, 90):
+            with m.em(rot=rot):
+                m.caixa("bloco", (0, -T / 2 - .03, 2.62), (T + .08, .12, .1), .03)
+                for x in (-.32, .32):
+                    with m.em(x, -T / 2, 2.8):
+                        m.janela(.22, .46)
+        with m.em(T / 2, 0, 1.1, 90):
+            m.seteira(.4)
+        with m.em(0, -T / 2, 0):
+            m.estandarte(.4, 1.0, 2.35)
+        with m.em(0, 0, HT + .2):
+            m.cil("madeira", (0, 0, 0), .045, .035, .7, 8)
+            with m.em(z=.65):
+                m.flamula(.55, .95, .4)
+    # muro baixo ameado, com portão na frente
+    lado, xp = 4.72, -.35
     for s in range(4):
         with m.em(rot=90 * s):
-            n = 9
-            for i in range(n):
-                x = -lado / 2 + (i + .5) * lado / n
-                if s == 0 and -1.0 < x < .1:
-                    continue
-                m.caixa("bloco_escuro", (x, -lado / 2, 0), (lado / n - .02, .27, .27), .05, torto=.03)
-                m.caixa("bloco", (x, -lado / 2, .27), (lado / n - .03, .33, .08), .03, torto=.03)
-            m.caixa("bloco", (-lado / 2, -lado / 2, 0), (.38, .38, .46), .04)
-            m.caixa("bloco", (-lado / 2, -lado / 2, .46), (.5, .5, .1), .04)
-    for x in (-1.12, .18):
-        m.caixa("bloco", (x, -lado / 2, 0), (.34, .4, .7), .04)
-        m.caixa("bloco", (x, -lado / 2, .7), (.42, .48, .09), .03)
-        m.bola("bloco", (x, -lado / 2, .87), .13, 10)
-    m.cipreste(1.75, -1.75, 1.35, .24)
-    m.cipreste(2.0, -.1, 1.0, .18)
-    m.arbusto(1.05, -1.75, .27, flores=9)
-    m.arbusto(-1.75, -1.75, .3, flores=8)
-    m.arbusto(-2.0, -.9, .26, "folha_escura")
-    m.arbusto(1.9, -.95, .22, flores=6)
-    m.barril(.75, -1.12)
-    m.barril(1.02, -1.0)
-    capim(m, 4.4, 170, mat="patio")
+            for a, b in (((-lado / 2, xp - .5), (xp + .5, lado / 2)) if s == 0 else ((-lado / 2, lado / 2),)):
+                m.caixa("pedra_escura", ((a + b) / 2, -lado / 2, 0), (b - a, .36, .16), .04)
+                m.caixa("pedra", ((a + b) / 2, -lado / 2, .1), (b - a, .27, .3), .02)
+                m.caixa("bloco", ((a + b) / 2, -lado / 2, .4), (b - a, .34, .07), .025)
+                m.ameias((a + .12, -lado / 2), (b - .12, -lado / 2), .47, .24, .17, .24)
+            m.caixa("bloco", (-lado / 2, -lado / 2, 0), (.42, .42, .74), .04)
+            m.caixa("bloco", (-lado / 2, -lado / 2, .74), (.52, .52, .1), .03)
+    with m.em(xp, -lado / 2, 0):
+        m.caixa("pedra", (0, .02, 0), (1.24, .5, 1.12), .03)
+        m.caixa("pedra_escura", (0, .02, 0), (1.32, .58, .2), .04)
+        with m.em(0, -.23, .03):
+            m.portao(.66, .84)
+        m.caixa("bloco", (0, .02, 1.12), (1.34, .6, .09), .03)
+        m.ameias((-.64, -.17), (.64, -.17), 1.21, .2, .2, .24)
+    with m.em(-lado / 2 + .36, -lado / 2 + .36, 0):          # torreão do canto esquerdo
+        m.torre_q(.9, 1.45, base=.4)
+        with m.em(0, -.45, .75):
+            m.seteira(.36)
+    m.cipreste(1.75, -1.75, 1.2, .22)
+    m.cipreste(1.95, -.35, .95, .17)
+    m.arbusto(1.05, -1.8, .26, flores=9)
+    m.arbusto(1.9, -1.1, .22, flores=6)
+    m.barril(.85, -.9)
+    m.barril(1.1, -.78)
+    capim(m, 4.3, 170, mat="patio")
     return m
 
 
@@ -989,109 +971,9 @@ def palacio_3():
     return m
 
 
-def fazenda_1():
-    """Casa de enxaimel com colmo, canteiros, feno, carroça e cerca."""
-    m = Malha(44)
-    m.caixa("terra", (0, 0, -.02), (5.5, 5.5, .05), .02)
-    with m.em(-.8, .8, 0, -90):              # oitão para a frente iluminada
-        W, D, H = 2.7, 2.15, 1.5
-        m.caixa("pedra_escura", (0, 0, 0), (W + .2, D + .2, .4), .06)
-        for i in range(12):
-            m.caixa("bloco_escuro", (-W / 2 + (i + .5) * W / 12, D / 2 + .1, .02), (W / 12 - .03, .14, .2 + .16 * (i % 2)), .04)
-        for i in range(9):
-            m.caixa("bloco_escuro", (W / 2 + .1, -D / 2 + (i + .5) * D / 9, .02), (.14, D / 9 - .03, .2 + .16 * (i % 2)), .04)
-        m.casa(W, D, H, 1.6, "reboco", "palha", .2, .28, z=.2, tw=.085, th=.34, esp=.1)
-        z0, h = .4, H - .2
-        for rot, L, off in ((180, W, D / 2), (90, D, W / 2)):
-            with m.em(rot=rot):
-                for z in (z0, z0 + h - .1):
-                    m.caixa("madeira", (0, -off - .01, z), (L + .06, .1, .12), .02)
-                k = 5 if rot == 180 else 4
-                for i in range(k + 1):
-                    m.caixa("madeira", (-L / 2 + i * L / k, -off - .01, z0), (.13, .1, h), .02)
-                for i, inv in ((0, 0), (k - 1, 1)):
-                    x0, x1 = -L / 2 + i * L / k, -L / 2 + (i + 1) * L / k
-                    if rot == 180:
-                        m.viga("madeira", (x1 if inv else x0, -off, z0 + .1), (x0 if inv else x1, -off, z0 + h - .1), .09)
-        with m.em(rot=180):
-            for x in (-.55, .55):
-                with m.em(x, -D / 2, .85):
-                    m.janela_q(.3, .42, True, "verde_tinta")
-        with m.em(0, 0, 0, 90):
-            with m.em(0, -W / 2, 0):
-                with m.em(0, 0, .3):
-                    m.porta(.52, .98)
-                with m.em(0, -.08, 0):
-                    m.degraus(.8, 3, .16, .1)
-                for x in (-.8, .8):
-                    with m.em(x, 0, .85):
-                        m.janela_q(.2, .4, veneziana="verde_tinta")
-                z = .2 + H
-                for q in (-1, 1):
-                    m.viga("madeira", (q * .6, -.02, z), (0, -.02, z + .9), .09)
-                m.viga("madeira", (0, -.02, z), (0, -.02, z + 1.35), .1)
-                m.caixa("madeira", (0, -.02, z - .02), (D, .1, .12), .02)
-                with m.em(0, -.03, z + .24):
-                    m.janela_q(.24, .3, True, "verde_tinta")
-        m.caixa("pedra", (-.6, -.5, 0), (.55, .55, 3.6), .03)
-        m.caixa("bloco", (-.6, -.5, 3.6), (.7, .7, .13), .03)
-        m.cil("bloco_escuro", (-.6, -.5, 3.73), .15, .12, .2, 10)
-    # canteiros
-    def canteiro(x, y, w, d, tipo, nl):
-        with m.em(x, y, 0):
-            m.caixa("horta", (0, 0, 0), (w, d, .1), .04)
-            for sx in (-1, 1):
-                m.caixa("madeira_clara", (sx * w / 2, 0, 0), (.08, d + .08, .17), .02)
-                m.caixa("madeira_clara", (0, sx * d / 2, 0), (w + .08, .08, .17), .02)
-            for i in range(nl):
-                yy = -d / 2 + (i + .5) * d / nl
-                for k in range(5):
-                    m.caixa("horta", (-w / 2 + (k + .5) * w / 5, yy, .06), (w / 5 + .02, d / nl * .62, .12), .05)
-                q = round(w / .3)
-                for j in range(q):
-                    xx = -w / 2 + (j + .5) * w / q + m.r.uniform(-.02, .02)
-                    if tipo == "couve":
-                        m.folhas((xx, yy, .24), (.125, .125, .1), 16, .17, "folha")
-                        m.bola("folha_clara", (xx, yy, .26), .075, 7)
-                    elif tipo == "trigo":
-                        for _ in range(9):
-                            a, b = m.r.gauss(0, .06), m.r.gauss(0, .06)
-                            t = m.r.uniform(.5, .72)
-                            m.viga("palha", (xx + a, yy + b, .1), (xx + a * 1.8, yy + b * 1.8, t), .022)
-                            m.bola("palha", (xx + a * 1.9, yy + b * 1.9, t + .05), (.035, .035, .085), 6)
-                    else:
-                        m.folhas((xx, yy, .24), (.09, .09, .13), 14, .15, "folha")
-                        m.bola("legume", (xx + .05, yy - .07, .2), .065, 8)
-    canteiro(-1.55, -1.45, 1.75, 1.35, "couve", 4)
-    canteiro(1.0, -1.65, 1.9, 1.0, "abobora", 3)
-    canteiro(1.85, 1.35, 1.0, 1.75, "trigo", 6)
-    # pátio
-    m.fardo(2.1, -.15, 0, 80)
-    m.fardo(1.72, .05, 0, 70)
-    m.fardo(1.92, -.05, .3, 84)
-    m.carroca(1.05, -.55, 14)
-    m.barril(.62, .75)
-    m.barril(.62, 1.1)
-    m.caixote(-2.35, -.35, 0, .3, 15)
-    L = 2.65
-    m.cerca((-L, -L), (-.62, -L))
-    m.cerca((.0, -L), (L, -L))
-    m.cerca((L, -L), (L, L))
-    m.cerca((L, L), (.9, L))
-    m.cerca((-L, -L), (-L, L))
-    with m.em(-.62, -L, 0):
-        m.cil("madeira", (0, 0, 0), .05, .04, 1.35, 8)
-        with m.em(z=1.1):
-            m.flamula(.42, .6, .3)
-    m.arbusto(-2.35, 2.2, .3)
-    m.arbusto(.95, 2.3, .34)
-    capim(m, 5.3, 230, lambda x, y: (-2.1 < x < .5 and y > -.8))
-    return m
+PREDIOS = {"palace-level-1": palacio_1, "palace-level-2": palacio_2, "palace-level-3": palacio_3}
 
-
-PREDIOS = {"palace-level-1": palacio_1, "palace-level-2": palacio_2, "palace-level-3": palacio_3, "farm-level-1": fazenda_1}
-
-ESCALA = {"palace-level-1": 1.07, "palace-level-2": .98, "palace-level-3": .93, "farm-level-1": 1.07}
+ESCALA = {"palace-level-1": 1.07, "palace-level-2": .98, "palace-level-3": .93}
 
 
 # ------------------------------------------------------------------ chão

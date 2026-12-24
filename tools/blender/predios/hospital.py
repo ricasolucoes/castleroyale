@@ -22,9 +22,12 @@ def cruz(m, z, s, e=.34, y=0, prof=.16):
         m.caixa("hospital_cruz", (q * (s + b) / 4, y - prof / 2, z - b / 2), ((s - b) / 2 + .01, prof, b), .03, .5)
 
 
-def cruz_alta(m, z, s=2.6, e=.42, aro=.2, y=-.15):
-    """Cruz de pedra clara com cruz verde em relevo na frente; o contorno recorta o céu acima do frontão."""
-    b, p = s * e, .46
+def cruz_alta(m, h, s=2.0, e=.44, aro=.17, y=-.15):
+    """Cruz de pedra clara com cruz verde em relevo na frente, de pé num plinto encaixado no topo do frontão (z = h)."""
+    b, p = s * e, .4
+    m.caixa("bloco", (0, y, h - .3), (b + .5, p + .16, .36), .04)
+    m.caixa("bloco", (0, y, h + .04), (b + .24, p + .1, .14), .03)
+    z = h + .16 + s / 2
     m.caixa("hospital_cal", (0, y, z - s / 2), (b, p, s), .04, .95)
     for q in (-1, 1):
         m.caixa("hospital_cal", (q * (s + b) / 4, y, z - b / 2), ((s - b) / 2 + .01, p, b), .04, .95)
@@ -137,7 +140,7 @@ def hospital_2():
         m.casa(3.1, W - .25, H, .95, "hospital_cal", "hospital_telha", .2, .0, tw=.19, th=.25)
     with m.em(xf, yf, 0):
         frontao(m, W + .1, 3.55, 0)
-        cruz_alta(m, 4.35)
+        cruz_alta(m, 3.55)
         with m.em(0, -.3, .2):
             m.porta(.68, 1.18)
         with m.em(0, -.42, 0):
@@ -169,5 +172,123 @@ def hospital_2():
     return m
 
 
-PREDIOS = {"hospital-level-2": hospital_2}
-ESCALA = {"hospital-level-2": 1.05}
+def hospital_1():
+    """Casa caiada pequena de um cômodo, com telha de barro, cruz verde sobre o frontão e uma tenda branca."""
+    m = Malha(71)
+    m.caixa("grama_chao", (0, 0, -.02), (5.6, 5.6, .06), .02)
+    m.meio_fio(5.6, vao=(-1.45, -.35), mat="bloco", alt=.32, larg=.22)
+    W, D, H, xf, yf = 2.1, 2.3, 1.25, -.9, -.95
+    with m.em(xf, yf + D / 2, 0, -90):
+        m.caixa("pedra_escura", (0, 0, 0), (D, W - .1, .25), .05)
+        m.casa(D, W - .25, H, .8, "hospital_cal", "hospital_telha", .2, .0, tw=.19, th=.25)
+    with m.em(xf, yf, 0):
+        frontao(m, W + .1, 2.2, 0)
+        cruz_alta(m, 2.2, 1.65, aro=.14)
+        with m.em(0, -.3, .1):
+            m.porta(.6, 1.0)
+        with m.em(0, -.42, 0):
+            m.degraus(1.0, 1, .22, .1)
+    with m.em(xf + (W - .25) / 2, yf + D / 2, 0, 90):
+        for x in (-.45, .55):
+            with m.em(x, 0, .58):
+                m.janela_q(.28, .42, x > 0, veneziana="hospital_cruz")
+    lajes(m, xf - .42, xf + .45, -2.7, -1.6)
+    with m.em(1.35, -.95, 0):
+        tenda(m, 1.35, 1.6, 1.45, .58, .72)
+    # canteiros de ervas e varal de lençóis
+    for x, y in ((-2.1, -2.1), (1.9, 1.3)):
+        with m.em(x, y, 0):
+            m.caixa("horta", (0, 0, 0), (.8, .55, .12), .03)
+            for i in range(6):
+                m.folhas((-.28 + .28 * (i % 3), -.13 + .26 * (i // 3), .2), (.1, .1, .1), 14, .13, "folha")
+    for x in (.55, 1.95):
+        m.caixa("madeira", (x, 2.1, 0), (.09, .09, 1.1), .02)
+    m.viga("palha", (.55, 2.1, 1.04), (1.95, 2.1, 1.04), .03)
+    for x in (.92, 1.55):
+        m.caixa("hospital_lencol", (x, 2.1, .38), (.5, .04, .68), .01, .7)
+    m.barril(.42, -.35)
+    m.arbusto(2.35, -2.3, .22, flores=6)
+    m.arbusto(-.1, 1.9, .3)
+    capim(m, 5.4, 190, lambda x, y: x < .3 and -1.6 < y < 1.5 or abs(x - xf) < .5 and y < 0)
+    return m
+
+
+def hospital_3():
+    """Hospital caiado de dois andares em U, telha de barro, frontão alto com cruz verde no topo e três tendas brancas."""
+    m = Malha(75)
+    m.caixa("grama_chao", (0, 0, -.02), (5.6, 5.6, .06), .02)
+    m.meio_fio(5.6, vao=(-1.85, -.65), mat="bloco", alt=.32, larg=.22)
+
+    def cordao(w, d, z):                 # faixa que separa os andares
+        m.caixa("bloco", (0, 0, z), (w + .1, d + .1, .11), .025)
+    # ala do fundo, dois andares
+    w, d, h, y0 = 4.9, 1.9, 3.0, 1.62
+    with m.em(.05, y0, 0):
+        m.caixa("pedra_escura", (0, 0, 0), (w + .16, d + .16, .3), .05)
+        m.casa(w, d, h, 1.35, "hospital_cal", "hospital_telha", .2, .16, tw=.19, th=.25)
+        cordao(w, d, 1.6)
+        with m.em(rot=90):
+            for x in (-.45, .45):
+                for z in (.75, 2.0):
+                    with m.em(x, -w / 2, z):
+                        m.janela_q(.28, .5, veneziana="hospital_cruz")
+        for z in (.75, 2.0):
+            with m.em(.55, -d / 2, z):
+                m.janela_q(.3, .5, z > 1, veneziana="hospital_cruz")
+        m.caixa("hospital_cal", (-.1, .5, 3.4), (.42, .42, 1.25), .03)
+        m.caixa("bloco", (-.1, .5, 4.65), (.56, .56, .1), .03)
+        m.cil("hospital_telha", (-.1, .5, 4.75), .13, .1, .18, 10)
+    # ala da direita, mais baixa, de frente para o pátio
+    w, x0, yd, yt, h = 1.5, 1.7, -.02, .6, 2.2
+    with m.em(x0, (yd + yt) / 2, 0, -90):
+        m.caixa("pedra_escura", (0, 0, 0), (yt - yd + .1, w + .1, .3), .05)
+        m.casa(yt - yd, w, h, .85, "hospital_cal", "hospital_telha", .2, .14, tw=.19, th=.25)
+        cordao(yt - yd, w, 1.6)
+    with m.em(x0, yd, 0):
+        for z in (.75, 1.8):
+            with m.em(0, 0, z):
+                m.janela_q(.34, .46, z > 1, veneziana="hospital_cruz")
+    with m.em(x0 + w / 2, .25, .75, 90):
+        m.janela_q(.28, .46, veneziana="hospital_cruz")
+    # ala da frente, com o frontão da cruz
+    W, H, xf, yf = 2.6, 3.2, -1.25, -1.55
+    with m.em(xf, yf + 1.55, 0, -90):
+        m.caixa("pedra_escura", (0, 0, 0), (3.1, W - .1, .3), .05)
+        m.casa(3.1, W - .25, H, 1.0, "hospital_cal", "hospital_telha", .2, .0, tw=.19, th=.25)
+        cordao(3.0, W - .25, 1.6)
+    with m.em(xf, yf, 0):
+        frontao(m, W + .1, 4.75, 0)
+        cruz_alta(m, 4.75, 2.05)
+        m.caixa("bloco", (0, -.3, 1.72), (W - .45, .12, .11), .02)
+        with m.em(0, -.3, .2):
+            m.porta(.7, 1.2)
+        with m.em(0, -.42, 0):
+            m.degraus(1.2, 2, .2, .1)
+        for s in (-1, 1):
+            with m.em(s * .8, -.3, .82):
+                m.janela_q(.2, .42, veneziana="hospital_cruz")
+        for s in (-1, 1):
+            with m.em(s * .5, -.3, 2.25):
+                m.janela_q(.28, .6, True, veneziana="hospital_cruz")
+    with m.em(xf + (W - .25) / 2, 0, 0, 90):
+        for x in (-.85, .05):
+            for z in (.8, 2.1):
+                with m.em(x, 0, z):
+                    m.janela_q(.3, .5, z > 1, veneziana="hospital_cruz")
+    lajes(m, xf - .5, xf + .5, -2.7, -2.25)
+    # tendas
+    for x, y, a in ((.76, -1.8, (1.0, 1.5, 1.5, .6, .74)), (1.95, -1.98, (.95, 1.1, 1.3, .55, .62)), (1.95, -.64, (.95, .75, 1.3, .55, .56))):
+        with m.em(x, y, 0):
+            tenda(m, *a)
+    with m.em(-2.25, -2.3, 0):
+        m.caixa("horta", (0, 0, 0), (.7, .55, .12), .03)
+        for i in range(6):
+            m.folhas((-.24 + .24 * (i % 3), -.13 + .26 * (i // 3), .2), (.1, .1, .1), 14, .13, "folha")
+    m.barril(.3, .35)
+    m.arbusto(.05, -2.45, .18, flores=5)
+    capim(m, 5.4, 150, lambda x, y: x < .1 and y > -2.2 or y > -.1)
+    return m
+
+
+PREDIOS = {"hospital-level-1": hospital_1, "hospital-level-2": hospital_2, "hospital-level-3": hospital_3}
+ESCALA = {n: 1.05 for n in PREDIOS}

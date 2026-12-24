@@ -53,8 +53,8 @@ def saia(m, r0, z0, r1, z1, n):
     m.cil("academy_cobre_escuro", (0, 0, z0 - .08), r0, r0 + .02, .09, n * 2, False)
 
 
-def cupula(m, R, z, n=24, linhas=7):
-    """Cúpula de chapas; a fenda fica virada para +X."""
+def cupula(m, R, z, n=24, linhas=7, fenda=True):
+    """Cúpula de chapas; a fenda fica virada para +X. Sem fenda, leva lanternim e globo de latão."""
     p = lambda i, j, k=1.: (k * R * math.cos(j) * math.cos(i), k * R * math.cos(j) * math.sin(i), z + k * R * math.sin(j))
     for i in range(n):
         a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
@@ -63,6 +63,11 @@ def cupula(m, R, z, n=24, linhas=7):
             m.faces("academy_cobre", [p(a0, b0, 1.012), p(a1, b0, 1.012), p(a1, b1), p(a0, b1)], [(0, 1, 2, 3)], tom=m.r.uniform(.42, .72))
             if i % 2 == 0 and j < linhas - 1:
                 m.viga("academy_cobre_escuro", p(a0, b0, 1.012), p(a0, b1, 1.012), .075)
+    if not fenda:
+        m.cil("bloco", (0, 0, z + R * .97), R * .24, R * .22, R * .16, 12)
+        m.cil("academy_cobre_escuro", (0, 0, z + R * 1.13), R * .28, R * .06, R * .16, 12)
+        m.bola("academy_latao", (0, 0, z + R * 1.4), R * .16, 14)
+        return
     # fenda: faixa escura entre dois trilhos, do beiral até passar do topo
     L, k = .52, 16
     arco = lambda t, y, q: (q * math.sqrt(R * R - y * y) * math.cos(t), y, z + q * math.sqrt(R * R - y * y) * math.sin(t))
@@ -127,6 +132,41 @@ def armilar(m, x, y, R=1.0):
     m.bola("academy_cobre", c, .36, 16, .8)
 
 
+def portal(m):
+    """Pórtico de duas colunas com frontão de cobre, porta e degraus, virado para -Y."""
+    m.caixa("pedra", (0, .2, .1), (1.3, .75, 1.55), .03)
+    for s in (-1, 1):
+        m.cil("bloco", (s * .56, -.36, .3), .11, .095, 1.15, 14)
+        m.caixa("bloco", (s * .56, -.36, .2), (.3, .3, .12), .02)
+        m.caixa("bloco", (s * .56, -.36, 1.45), (.3, .3, .1), .02)
+    m.caixa("bloco", (0, -.05, 1.55), (1.5, 1.0, .13), .03)
+    m.prisma("bloco", [(-.75, 1.68), (.75, 1.68), (0, 2.2)], -.5, .5)
+    m.prisma("academy_cobre_escuro", [(-.12, 1.76), (.12, 1.76), (.12, 1.98), (-.12, 1.98)], -.53, -.4)
+    for s in (-1, 1):
+        a, b = (s * .85, 1.68), (0, 2.28)
+        f = [(a[0], -.6, a[1]), (a[0], .6, a[1]), (b[0], .6, b[1]), (b[0], -.6, b[1])]
+        m.faces("academy_cobre", f, [(0, 1, 2, 3) if s > 0 else (3, 2, 1, 0)])
+        m.viga("academy_cobre_escuro", f[0], f[3], .09)
+    with m.em(0, -.18, .2):
+        m.porta(.62, 1.12)
+    with m.em(0, -.5, 0):
+        m.degraus(1.35, 3, .18, .08)
+
+
+def andar(m, r, z, h, n, vaos, jan=(.32, .6), sob=.29, pil=.24):
+    """Andar redondo de pedra com pilastras, janelas nos vãos indicados e cornija."""
+    m.cil("pedra", (0, 0, z), r, r, h, 40)
+    for i in range(n):
+        with m.em(rot=360 * (i + .5) / n):
+            m.caixa("bloco", (0, -r - .03, z), (pil, .2, h - .1), .03)
+            m.caixa("bloco", (0, -r - .03, z + h - .12), (pil + .08, .28, .1), .02)
+        if i in vaos:
+            with m.em(rot=360 * i / n):
+                with m.em(0, -r + .01, z + sob):
+                    m.janela(*jan, ponta=.03)
+    m.cil("bloco", (0, 0, z + h), r + .14, r + .2, .12, 40)
+
+
 def academia_2():
     """Observatório redondo de dois andares: cúpula de cobre com fenda, telescópio e esfera armilar no jardim."""
     m = Malha(202)
@@ -163,25 +203,8 @@ def academia_2():
         with m.em(rot=254):
             cupula(m, 1.88, 2.9)
             telescopio(m, 3.0)
-        # portal
         with m.em(0, -2.35, 0):
-            m.caixa("pedra", (0, .2, .1), (1.3, .75, 1.55), .03)
-            for s in (-1, 1):
-                m.cil("bloco", (s * .56, -.36, .3), .11, .095, 1.15, 14)
-                m.caixa("bloco", (s * .56, -.36, .2), (.3, .3, .12), .02)
-                m.caixa("bloco", (s * .56, -.36, 1.45), (.3, .3, .1), .02)
-            m.caixa("bloco", (0, -.05, 1.55), (1.5, 1.0, .13), .03)
-            m.prisma("bloco", [(-.75, 1.68), (.75, 1.68), (0, 2.2)], -.5, .5)
-            m.prisma("academy_cobre_escuro", [(-.12, 1.76), (.12, 1.76), (.12, 1.98), (-.12, 1.98)], -.53, -.4)
-            for s in (-1, 1):
-                a, b = (s * .85, 1.68), (0, 2.28)
-                f = [(a[0], -.6, a[1]), (a[0], .6, a[1]), (b[0], .6, b[1]), (b[0], -.6, b[1])]
-                m.faces("academy_cobre", f, [(0, 1, 2, 3) if s > 0 else (3, 2, 1, 0)])
-                m.viga("academy_cobre_escuro", f[0], f[3], .09)
-            with m.em(0, -.18, .2):
-                m.porta(.62, 1.12)
-            with m.em(0, -.5, 0):
-                m.degraus(1.35, 3, .18, .08)
+            portal(m)
     armilar(m, 2.0, -1.85, .8)
     m.arbusto(-2.35, -2.0, .32, flores=9)
     m.arbusto(-2.45, -1.2, .26, "folha_escura")
@@ -194,5 +217,75 @@ def academia_2():
     return m
 
 
-PREDIOS = {"academy-level-2": academia_2}
-ESCALA = {"academy-level-2": 1.03}
+def academia_1():
+    """Observatório térreo: um só corpo baixo e redondo, cúpula pequena com luneta e esfera armilar no jardim."""
+    m = Malha(201)
+    m.caixa("grama_chao", (0, 0, -.02), (5.9, 5.9, .06), .02)
+    m.meio_fio(5.85, vao=(-.95, .15), mat="bloco")
+    cx, cy = -.4, .5
+    lajes(m, -.85, .05, -2.95, -1.75)
+    with m.em(cx, cy):
+        m.cil("pedra_escura", (0, 0, 0), 1.88, 1.8, .24, 40)
+        m.cil("bloco", (0, 0, .24), 1.82, 1.82, .08, 40)
+        andar(m, 1.6, .32, .86, 12, (1, 2, 3, 4, 11), (.28, .44), .2, .2)
+        m.cil("academy_cobre_escuro", (0, 0, 1.3), 1.78, 1.7, .09, 40)
+        with m.em(0, 0, 1.38, 254, .8):
+            cupula(m, 1.88, 0)
+            telescopio(m, .1)
+        with m.em(0, -1.8, 0, 0, .7):
+            portal(m)
+    armilar(m, 1.85, -1.7, .55)
+    m.arbusto(-2.3, -1.9, .3, flores=8)
+    m.arbusto(-2.35, -.9, .24, "folha_escura")
+    m.arbusto(2.3, .1, .3, flores=8)
+    m.arbusto(.5, -2.4, .22, flores=6)
+    m.cipreste(2.2, 1.5, 1.1, .24)
+    capim(m, 5.5, 200, lambda x, y: math.hypot(x - cx, y - cy) < 1.95 or (-1.0 < x < .2 and y < 0) or math.hypot(x - 1.85, y + 1.7) < .6)
+    return m
+
+
+def academia_3():
+    """Observatório alto: três andares redondos, cúpula grande com luneta, ala lateral com cúpula menor e esfera armilar."""
+    m = Malha(203)
+    m.caixa("grama_chao", (0, 0, -.02), (5.9, 5.9, .06), .02)
+    m.meio_fio(5.85, vao=(-1.1, .2), mat="bloco")
+    cx, cy = -.45, .45
+    lajes(m, -1.0, .1, -2.95, -1.5)
+    lajes(m, .7, 2.65, -2.65, -.8)
+    # ala lateral: torreão redondo com cúpula lisa
+    with m.em(1.78, .95):
+        m.cil("pedra_escura", (0, 0, 0), 1.0, .96, .3, 32)
+        m.cil("bloco", (0, 0, .3), .98, .98, .09, 32)
+        andar(m, .84, .39, 1.75, 8, (0, 1, 2, 3), (.3, .85), .4, .2)
+        m.cil("academy_cobre_escuro", (0, 0, 2.26), 1.03, .98, .1, 32)
+        cupula(m, .95, 2.34, 16, 5, fenda=False)
+    with m.em(cx, cy):
+        m.cil("pedra_escura", (0, 0, 0), 2.42, 2.34, .3, 40)
+        m.cil("bloco", (0, 0, .3), 2.36, 2.36, .09, 40)
+        andar(m, 2.12, .39, 1.12, 16, (1, 2, 3, 4, 5, 14, 15))
+        saia(m, 2.46, 1.62, 1.86, 2.0, 24)
+        andar(m, 1.8, 1.9, 1.3, 12, range(12), (.32, .74), .36, .2)
+        m.cil("academy_cobre_escuro", (0, 0, 3.3), 2.1, 1.84, .16, 40)
+        andar(m, 1.74, 3.42, .52, 12, (), pil=.18)
+        for i in range(12):                              # óculos do último andar
+            with m.em(rot=30 * i):
+                tubo(m, "bloco", (0, -1.7, 3.68), (0, -1.79, 3.68), .19, .19)
+                tubo(m, "escuro", (0, -1.7, 3.68), (0, -1.8, 3.68), .12, .12)
+        m.cil("academy_cobre_escuro", (0, 0, 4.06), 2.0, 2.0, .1, 40)
+        with m.em(0, 0, 4.14, 254, 1.03):
+            cupula(m, 1.88, 0)
+            telescopio(m, .1)
+        with m.em(0, -2.39, 0):
+            portal(m)
+    armilar(m, 1.95, -1.85, .85)
+    m.arbusto(-2.4, -2.1, .32, flores=9)
+    m.arbusto(-2.5, -1.4, .24, "folha_escura")
+    m.arbusto(.3, -2.5, .22, flores=6)
+    m.cipreste(2.45, 2.35, 1.5, .25)
+    m.arbusto(2.6, -.45, .22, flores=6)
+    capim(m, 5.5, 150, lambda x, y: math.hypot(x - cx, y - cy) < 2.5 or (x > .65 and y < -.75) or (-1.2 < x < .2 and y < 0) or math.hypot(x - 1.78, y - .95) < 1.05)
+    return m
+
+
+PREDIOS = {"academy-level-1": academia_1, "academy-level-2": academia_2, "academy-level-3": academia_3}
+ESCALA = {"academy-level-1": 1.03, "academy-level-2": 1.03, "academy-level-3": 1.03}

@@ -1,6 +1,6 @@
 # Arte 3D pré-renderizada
 
-`castelo.py` tem o kit de peças, o palácio, a Fazenda 1 e o chão da cidade, e carrega os outros prédios de `predios/*.py`. Tudo é renderizado com a mesma câmera ortográfica (elevação de 36,87°, prédios e lotes a 45°), o mesmo sol, a mesma escala (10 unidades = 1 lote) e a mesma paleta (`COR`). Não usa textura, malha nem download externo.
+`castelo.py` tem o kit de peças, o palácio e o chão da cidade, e carrega os outros prédios de `predios/*.py`. Tudo é renderizado com a mesma câmera ortográfica (elevação de 36,87°, prédios e lotes a 45°), o mesmo sol, a mesma escala (10 unidades = 1 lote) e a mesma paleta (`COR`). Não usa textura, malha nem download externo.
 
 ```bash
 B=/opt/homebrew/bin/blender   # 5.2.1
