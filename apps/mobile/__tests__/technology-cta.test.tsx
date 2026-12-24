@@ -50,11 +50,15 @@ jest.mock('@expo/vector-icons', () => {
 // names are `mock`-prefixed — a jest.mock factory may not close over a
 // non-`mock`-prefixed variable (the Jest hoisting rule that cost time in 09-05).
 const mockMutate = jest.fn();
-let mockResearchState: { mutate: jest.Mock; isPending: boolean; error: unknown } = {
+const idle = {
   mutate: mockMutate,
+  reset: jest.fn(),
   isPending: false,
-  error: null,
+  error: null as unknown,
+  variables: 'agriculture',
+  context: { sentOffline: false },
 };
+let mockResearchState = idle;
 
 jest.mock('../src/features/technology/api/useResearchTechnology', () => ({
   useResearchTechnology: () => mockResearchState,
@@ -116,7 +120,7 @@ function renderSheet(props: {
 describe('technology research CTA', () => {
   beforeEach(() => {
     mockMutate.mockClear();
-    mockResearchState = { mutate: mockMutate, isPending: false, error: null };
+    mockResearchState = idle;
   });
 
   it('offers research when the server snapshot covers the cost', () => {
@@ -275,7 +279,7 @@ describe('technology research CTA', () => {
   });
 
   it('swaps the label while the mutation is in flight', () => {
-    mockResearchState = { mutate: mockMutate, isPending: true, error: null };
+    mockResearchState = { ...idle, isPending: true };
     const { getByText, queryByText } = renderSheet({});
 
     expect(getByText('technology.researching')).toBeTruthy();
@@ -287,8 +291,7 @@ describe('technology research CTA', () => {
 
   it('keeps the sheet open and renders localized copy on a server refusal', () => {
     mockResearchState = {
-      mutate: mockMutate,
-      isPending: false,
+      ...idle,
       error: new ApiError(400, {
         error: { code: 'TECHNOLOGY_LOCKED', message: 'x', retryable: false },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

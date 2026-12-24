@@ -18,7 +18,7 @@ export type Failure = {
 };
 
 /** Only the browser reports this. React Native leaves `onLine` undefined, which proves nothing. */
-function isDeviceOffline(): boolean {
+export function isDeviceOffline(): boolean {
   return globalThis.navigator?.onLine === false;
 }
 

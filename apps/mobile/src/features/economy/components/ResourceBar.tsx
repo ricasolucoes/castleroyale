@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { ResourceBundle } from '@castleroyale/contracts';
+import type { CityData, ResourceBundle } from '@castleroyale/contracts';
 
 import { useCityQuery } from '@/features/city/api/useCityQuery';
 import {
@@ -17,9 +17,17 @@ import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
 /**
+ * When each reading was frozen, until the next successful one. Shared, so that a bar
+ * mounted during an outage (the research screen's) shows the same values as the one
+ * behind it: its own query looks like it is fetching before it pauses again.
+ */
+const freezes = new WeakMap<CityData, { capturedAt: number; at: number }>();
+
+/**
  * The persistent HUD strip mounted above the tab navigator
- * (see `app/(tabs)/_layout.tsx`). Player-level chrome, not a city-tab-only
- * concern — see 08-UI-SPEC.md § Placement.
+ * (see `app/(tabs)/_layout.tsx`) and on the research screen, which covers the
+ * tabs. Player-level chrome, not a city-tab-only concern — see 08-UI-SPEC.md
+ * § Placement.
  *
  * Owns the top safe-area inset: `CityScene` used to add `insets.top` itself,
  * but this bar now sits above every tab, so it is the one place the notch is
@@ -45,14 +53,20 @@ export function ResourceBar() {
       capturedAt: cityQuery.dataUpdatedAt,
     };
 
-    // Rule 1 (08-UI-SPEC.md): every successful read resets the baseline
-    // instantly, with no easing toward the corrected value.
-    setDisplayed(interpolateResources(snapshot, Date.now()));
-
     // Rule 4: a failed or paused background poll freezes the last computed values —
     // never extrapolate across a connectivity gap the server has not
     // confirmed it was accruing through.
-    if (isOutdated) return;
+    let freeze = freezes.get(data);
+    if (freeze?.capturedAt !== snapshot.capturedAt) freeze = undefined;
+    if (isOutdated && !freeze) {
+      freeze = { capturedAt: snapshot.capturedAt, at: Date.now() };
+      freezes.set(data, freeze);
+    }
+
+    // Rule 1 (08-UI-SPEC.md): every successful read resets the baseline
+    // instantly, with no easing toward the corrected value.
+    setDisplayed(interpolateResources(snapshot, freeze?.at ?? Date.now()));
+    if (freeze) return;
 
     const interval = setInterval(() => {
       setDisplayed(interpolateResources(snapshot, Date.now()));
@@ -87,8 +101,13 @@ export function ResourceBar() {
 
   // The query has never succeeded (first load failed) — the underlying
   // screen already owns full-screen error + retry messaging, so the bar has
-  // no redundant retry affordance of its own to offer.
-  if (!cityQuery.data || !displayed) return null;
+  // no redundant retry affordance of its own to offer. The inset is still its
+  // to give: without it the screen below would start under the notch.
+  if (!cityQuery.data || !displayed) {
+    return insets.top > 0 ? (
+      <View style={{ height: insets.top, backgroundColor: theme.color.bg.base }} />
+    ) : null;
+  }
 
   const { capacity } = cityQuery.data.resources;
 

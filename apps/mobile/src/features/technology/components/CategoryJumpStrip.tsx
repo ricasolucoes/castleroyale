@@ -1,8 +1,10 @@
-import { Pressable, ScrollView } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Text } from '@/shared/components/Text';
 import { technologyIcon } from '@/shared/components/technologyIcons';
+import { scrollTo } from '@/shared/utils/scrollTo';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -23,7 +25,57 @@ export const CATEGORY_ORDER = [
   'siege',
 ] as const;
 
+type Chip = { x: number; width: number };
+
+/**
+ * The row of chips, each widened by the same amount so that the strip, at rest,
+ * ends in the middle of one: a chip cut in half says there are more, a whole one
+ * does not. As they come when all of them fit.
+ */
+export function chipRow(stripWidth: number, widths: number[], edge: number, gap: number): Chip[] {
+  const total = widths.reduce((sum, width) => sum + width + gap, edge * 2 - gap);
+
+  let stretch = 0;
+  let start = edge;
+  if (stripWidth > 0 && total > stripWidth) {
+    for (const [index, width] of widths.entries()) {
+      const slack = stripWidth - start - width / 2;
+      if (slack < 0) break;
+      stretch = slack / (index + 0.5);
+      start += width + gap;
+    }
+  }
+
+  let x = edge;
+  return widths.map((width) => {
+    const chip = { x, width: width + stretch };
+    x += chip.width + gap;
+    return chip;
+  });
+}
+
+/**
+ * Where to scroll the strip so the current chip is near its middle and the one
+ * at the right edge is cut in half, for the same reason as in `chipRow`.
+ */
+export function stripOffset(chips: Chip[], index: number, stripWidth: number, edge: number): number {
+  const chip = chips[index];
+  if (!chip) return 0;
+
+  const centred = chip.x - (stripWidth - chip.width) / 2;
+  if (centred <= 0) return 0;
+
+  const cuts = chips
+    .slice(index + 1)
+    .map(({ x, width }) => x + width / 2 - stripWidth)
+    .filter((offset) => offset >= 0 && offset <= chip.x - edge)
+    .sort((a, b) => Math.abs(a - centred) - Math.abs(b - centred));
+  return cuts[0] ?? centred;
+}
+
 export type CategoryJumpStripProps = {
+  /** The category the tree is showing at its top. */
+  current: string | null;
   onSelect: (category: string) => void;
 };
 
@@ -34,50 +86,96 @@ export type CategoryJumpStripProps = {
  * `BottomSheet` directly and will not catch an undersized bespoke `Pressable`
  * built for this screen (10-UI-SPEC.md's Layout Strategy §6).
  */
-export function CategoryJumpStrip({ onSelect }: CategoryJumpStripProps) {
+export function CategoryJumpStrip({ current, onSelect }: CategoryJumpStripProps) {
   const theme = useTheme();
   const { t } = useTranslation();
 
+  const stripRef = useRef<ScrollView>(null);
+  const [stripWidth, setStripWidth] = useState(0);
+  const [labelWidths, setLabelWidths] = useState<Partial<Record<string, number>>>({});
+
+  const edge = theme.spacing.lg;
+  const gap = theme.spacing.sm;
+  const padding = theme.spacing.sm;
+  const border = 1;
+  const inset = (padding + border) * 2;
+  // The labels are measured and the chips worked out from them: a chip's own
+  // `onLayout` does not report, on the web, a change in its padding.
+  const chips = useMemo(() => {
+    const labels = CATEGORY_ORDER.flatMap((category) => labelWidths[category] ?? []);
+    return labels.length === CATEGORY_ORDER.length
+      ? chipRow(stripWidth, labels.map((label) => label + inset), edge, gap)
+      : [];
+  }, [stripWidth, labelWidths, inset, edge, gap]);
+
+  useEffect(() => {
+    const index = CATEGORY_ORDER.findIndex((category) => category === current);
+    if (chips.length === 0 || index < 0) return;
+    void scrollTo(stripRef.current, { x: stripOffset(chips, index, stripWidth, edge) });
+  }, [current, chips, stripWidth, edge]);
+
   return (
     <ScrollView
+      ref={stripRef}
       horizontal
       showsHorizontalScrollIndicator={false}
+      onLayout={(event) => setStripWidth(event.nativeEvent.layout.width)}
       // A ScrollView grows and shrinks with its siblings by default: the tree
       // below used to squash this strip and the empty state used to stretch it.
       style={{ flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={{
         flexDirection: 'row',
-        gap: theme.spacing.sm,
-        paddingHorizontal: theme.spacing.lg,
+        gap,
+        paddingHorizontal: edge,
         paddingVertical: theme.spacing.sm,
       }}
     >
-      {CATEGORY_ORDER.map((category) => (
-        <Pressable
-          key={category}
-          accessibilityRole="button"
-          hitSlop={theme.spacing.sm}
-          onPress={() => onSelect(category)}
-          style={{
-            minHeight: theme.minTouchTarget,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.spacing.xs,
-            paddingHorizontal: theme.spacing.sm,
-            borderRadius: theme.radius.md,
-            borderWidth: 1,
-            borderColor: theme.color.border.subtle,
-            backgroundColor: theme.color.surface.raised,
-          }}
-        >
-          <MaterialCommunityIcons
-            name={technologyIcon(category)}
-            size={16}
-            color={theme.color.text.secondary}
-          />
-          <Text variant="label">{t(`technology.category_${category}`)}</Text>
-        </Pressable>
-      ))}
+      {CATEGORY_ORDER.map((category, index) => {
+        const isCurrent = category === current;
+        const chip = chips[index];
+        const label = labelWidths[category];
+        const side = chip && label !== undefined ? (chip.width - label) / 2 - border : padding;
+
+        return (
+          <Pressable
+            key={category}
+            accessibilityRole="button"
+            aria-selected={isCurrent}
+            hitSlop={theme.spacing.sm}
+            onPress={() => onSelect(category)}
+            style={{
+              minHeight: theme.minTouchTarget,
+              justifyContent: 'center',
+              // A thicker outline, so it does not depend on hue. Not a filled chip:
+              // that is what the sheet's own action looks like. The padding gives
+              // the extra width back, so nothing moves.
+              paddingHorizontal: side - (isCurrent ? border : 0),
+              borderRadius: theme.radius.md,
+              borderWidth: isCurrent ? border * 2 : border,
+              borderColor: isCurrent ? theme.color.accent.bronze : theme.color.border.subtle,
+              backgroundColor: isCurrent ? theme.color.surface.overlay : theme.color.surface.raised,
+            }}
+          >
+            <View
+              onLayout={(event) => {
+                const { width } = event.nativeEvent.layout;
+                setLabelWidths((widths) =>
+                  widths[category] === width ? widths : { ...widths, [category]: width },
+                );
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}
+            >
+              <MaterialCommunityIcons
+                aria-hidden
+                name={technologyIcon(category)}
+                size={theme.spacing.lg}
+                color={isCurrent ? theme.color.accent.bronze : theme.color.text.secondary}
+              />
+              <Text variant="label">{t(`technology.category_${category}`)}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
     </ScrollView>
   );
 }

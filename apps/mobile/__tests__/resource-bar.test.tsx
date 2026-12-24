@@ -330,6 +330,43 @@ describe('ResourceBar', () => {
     expect(opacity()).toBe(1);
   });
 
+  it('freezes a bar mounted during the outage on the values of the one already there', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(0);
+    const base = {
+      data: buildCityData({ rate: { food: 3600, wood: 0, stone: 0, iron: 0, gold: 0 } }),
+      dataUpdatedAt: 0,
+      isSuccess: true,
+    };
+    mockQueryResult({ ...base, fetchStatus: 'idle' });
+    const first = render(<ResourceBar />);
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    mockQueryResult({ ...base, fetchStatus: 'paused' });
+    first.rerender(<ResourceBar />);
+    act(() => {
+      jest.advanceTimersByTime(600_000);
+    });
+    expect(first.getByText('103')).toBeTruthy();
+
+    // A mounting observer reports a fetch before it finds itself paused.
+    mockQueryResult({ ...base, fetchStatus: 'fetching' });
+    const second = render(<ResourceBar />);
+    expect(second.getByText('103')).toBeTruthy();
+    mockQueryResult({ ...base, fetchStatus: 'paused' });
+    second.rerender(<ResourceBar />);
+    expect(second.getByText('103')).toBeTruthy();
+
+    // A new reading counts again.
+    mockQueryResult({ ...base, dataUpdatedAt: 603_000, fetchStatus: 'idle' });
+    second.rerender(<ResourceBar />);
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(second.getByText('101')).toBeTruthy();
+  });
+
   it('renders nothing when the first load is paused', () => {
     mockQueryResult({ isPending: true, fetchStatus: 'paused' });
 

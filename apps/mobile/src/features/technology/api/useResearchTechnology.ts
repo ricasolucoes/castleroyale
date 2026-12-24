@@ -2,9 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ResearchOrder } from '@castleroyale/contracts';
 
 import { apiRequest } from '@/api/client';
+import { noteConnection } from '@/shared/utils/useOrder';
 
 /**
- * Start researching a technology, mirroring `useUpgradeBuilding.ts` exactly.
+ * Start researching a technology, mirroring `useUpgradeBuilding.ts`: the same
+ * `always`, and a failure that never waits for the reread.
  *
  * Both invalidations are required: a completed research changes
  * `resources.rate` (production/build/march effects), so the city snapshot is
@@ -19,15 +21,18 @@ export function useResearchTechnology() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    networkMode: 'always',
+    onMutate: noteConnection,
     mutationFn: (technologyCode: string) =>
       apiRequest<{ research: ResearchOrder }>(
         `/game/technologies/${encodeURIComponent(technologyCode)}/research`,
         { method: 'POST' },
         { authenticated: true },
       ),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['game', 'technology'] });
-      queryClient.invalidateQueries({ queryKey: ['game', 'city'] });
+    onSettled: (_order, error) => {
+      const reread = queryClient.invalidateQueries({ queryKey: ['game', 'technology'] });
+      void queryClient.invalidateQueries({ queryKey: ['game', 'city'] });
+      return error ? undefined : reread;
     },
   });
 }

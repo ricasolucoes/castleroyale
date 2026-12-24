@@ -1,0 +1,226 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { CitySlot, ErrorCode, ResourceBundle, Technology } from '@castleroyale/contracts';
+
+import {
+  ApiError,
+  apiRequest,
+  NetworkError,
+  UnexpectedResponseError,
+} from '../src/api/client';
+import { CitySlotDetailSheet } from '../src/features/city/components/CitySlotDetailSheet';
+import { TechnologyDetailSheet } from '../src/features/technology/components/TechnologyDetailSheet';
+
+// The two orders a player gives from a sheet, with the real mutation behind them.
+
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
+jest.mock('@gorhom/bottom-sheet', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    BottomSheetScrollView: View,
+  };
+});
+jest.mock('../src/api/client', () => ({
+  ...jest.requireActual('../src/api/client'),
+  apiRequest: jest.fn(),
+}));
+
+const request = apiRequest as jest.MockedFunction<typeof apiRequest>;
+const orders = () => request.mock.calls.filter(([, init]) => init?.method === 'POST');
+const setOnLine = (onLine: boolean | undefined) =>
+  Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
+const apiError = (status: number, code: ErrorCode) =>
+  new ApiError(status, { error: { code, message: 'x', retryable: false } });
+
+const RESOURCES = { food: 900, wood: 900, stone: 900, iron: 900, gold: 900 } as ResourceBundle;
+const COST = { food: 0, wood: 100, stone: 0, iron: 0, gold: 0 };
+
+type SheetState = { code?: string; open?: boolean; started?: boolean };
+const timing = () => ({
+  target_level: 2,
+  started_at: new Date().toISOString(),
+  finishes_at: new Date(Date.now() + 60_000).toISOString(),
+});
+
+function BuildingSheet({ code = 'farm', open = true, started = false }: SheetState) {
+  const slot = {
+    slot: code,
+    status: 'occupied',
+    building: {
+      slot: code,
+      code,
+      name_key: `buildings.${code}`,
+      category: 'economy',
+      level: 1,
+      max_level: 3,
+      next_level_cost: COST,
+      build_time_seconds: 20,
+    },
+  } as unknown as CitySlot;
+  return (
+    <CitySlotDetailSheet
+      slot={open ? slot : null}
+      construction={started ? { id: 'o', building_code: code, from_level: 1, ...timing() } : null}
+      clockSkewMs={0}
+      resources={RESOURCES}
+      activeConstructions={0}
+      queueLimit={4}
+      open={open}
+      onClose={jest.fn()}
+      onConstructionFinish={jest.fn()}
+    />
+  );
+}
+
+function ResearchSheet({ code = 'agriculture', open = true, started = false }: SheetState) {
+  const technology = {
+    code,
+    name_key: `technologies.${code}`,
+    description_key: `technologies.${code}_desc`,
+    category: 'economy',
+    tier: 1,
+    prerequisites: [],
+    level: 1,
+    max_level: 3,
+    state: 'available',
+    next_level: { cost: COST, research_time_seconds: 30, effects: [] },
+  } as unknown as Technology;
+  return (
+    <TechnologyDetailSheet
+      technology={open ? technology : null}
+      technologyByCode={new Map([[code, technology]])}
+      activeResearch={started ? { technology_code: code, ...timing() } : null}
+      clockSkewMs={0}
+      resources={RESOURCES}
+      open={open}
+      onClose={jest.fn()}
+    />
+  );
+}
+
+let client: QueryClient;
+beforeEach(() => {
+  request.mockReset();
+  client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity }, mutations: { gcTime: Infinity } },
+  });
+});
+afterEach(() => {
+  act(() => onlineManager.setOnline(true));
+  setOnLine(undefined);
+  client.clear();
+});
+
+describe.each([
+  { sheet: 'building', Sheet: BuildingSheet, key: 'city', cta: /^Melhorar /, busy: 'Iniciando...', other: 'quarry' },
+  { sheet: 'research', Sheet: ResearchSheet, key: 'technology', cta: /^Pesquisar /, busy: 'Iniciando...', other: 'mining' },
+])('a $sheet order', ({ Sheet, key, cta, busy, other }) => {
+  const at = (props: SheetState = {}) => (
+    <QueryClientProvider client={client}>
+      <Sheet {...props} />
+    </QueryClientProvider>
+  );
+  const button = () => screen.getByRole('button', { name: cta });
+
+  async function fail(error: unknown) {
+    const view = render(at());
+    request.mockRejectedValueOnce(error);
+    await act(async () => fireEvent.press(button()));
+    await screen.findByRole('alert');
+    return view;
+  }
+
+  it('fails at once without a connection, and is not sent on reconnection', async () => {
+    onlineManager.setOnline(false);
+    setOnLine(false);
+    await fail(new NetworkError('x'));
+
+    expect(screen.getByText('Sem conexão com a internet. Conecte-se e tente novamente.')).toBeTruthy();
+    expect(screen.getByText('A ordem não foi enviada.')).toBeTruthy();
+    expect(button()).toBeEnabled();
+    expect(screen.queryByText(busy)).toBeNull();
+    expect(orders()).toHaveLength(1);
+
+    setOnLine(true);
+    await act(async () => onlineManager.setOnline(true));
+    expect(orders()).toHaveLength(1);
+    // The connection is back, but that is still why this order failed.
+    expect(screen.getByText('A ordem não foi enviada.')).toBeTruthy();
+  });
+
+  it.each([
+    ['no answer', new NetworkError('x'), 'Não houve resposta do servidor. Verifique sua conexão e tente novamente.', 'A ordem não foi confirmada. Ela pode ter chegado ao servidor.'],
+    ['a gateway page', new UnexpectedResponseError(502), 'Erro no servidor. Tente novamente em instantes.', 'A ordem não foi confirmada. Ela pode ter chegado ao servidor.'],
+    ['a server failure', apiError(500, 'SERVER_ERROR'), 'Erro no servidor. Tente novamente em instantes.', 'A ordem não foi confirmada. Ela pode ter chegado ao servidor.'],
+    ['a refusal', apiError(409, 'INSUFFICIENT_RESOURCES'), 'Recursos insuficientes.', 'A ordem não foi aceita.'],
+  ])('says why it failed after %s, and what became of it', async (_case, error, cause, outcome) => {
+    await fail(error);
+
+    expect(screen.getByText(cause)).toBeTruthy();
+    expect(screen.getByText(outcome)).toBeTruthy();
+    expect(button()).toBeEnabled();
+  });
+
+  it('does not say it was not sent when the connection dropped afterwards', async () => {
+    render(at());
+    let drop: (error: Error) => void = () => undefined;
+    request.mockReturnValueOnce(new Promise((_resolve, reject) => (drop = reject)));
+    await act(async () => fireEvent.press(button()));
+    expect(await screen.findByText(busy)).toBeTruthy();
+
+    setOnLine(false);
+    await act(async () => drop(new NetworkError('x')));
+    expect(await screen.findByText(/^A ordem não foi confirmada/)).toBeTruthy();
+    expect(screen.getByText(/^Sem conexão com a internet/)).toBeTruthy();
+  });
+
+  it('is reported without waiting for the reread, and survives it', async () => {
+    let answer: (data: unknown) => void = () => undefined;
+    const reread = jest.fn(() => new Promise((resolve) => (answer = resolve)));
+    client.setQueryData(['game', key], 'old');
+    client.setQueryDefaults(['game', key], { queryFn: reread, staleTime: Infinity });
+    const observed = client.getQueryCache().find({ queryKey: ['game', key] })!;
+    const stop = new (jest.requireActual('@tanstack/react-query').QueryObserver)(client, {
+      queryKey: ['game', key],
+    }).subscribe(() => undefined);
+
+    await fail(new NetworkError('x'));
+    expect(reread).toHaveBeenCalledTimes(1);
+    expect(observed.state.fetchStatus).toBe('fetching');
+    expect(button()).toBeEnabled();
+
+    await act(async () => answer('new'));
+    expect(observed.state.data).toBe('new');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    stop();
+  });
+
+  it('drops the doubt once the reread shows the work under way', async () => {
+    const view = await fail(new NetworkError('x'));
+    view.rerender(at({ started: true }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not carry the failure to another item, nor back to this one', async () => {
+    const view = await fail(apiError(409, 'INSUFFICIENT_RESOURCES'));
+
+    view.rerender(at({ code: other }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    view.rerender(at());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not keep the failure for the next time the sheet opens', async () => {
+    const view = await fail(apiError(409, 'INSUFFICIENT_RESOURCES'));
+
+    view.rerender(at({ open: false }));
+    view.rerender(at());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

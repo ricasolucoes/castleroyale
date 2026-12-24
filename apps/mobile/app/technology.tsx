@@ -5,8 +5,10 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { ResourceBundle } from '@castleroyale/contracts';
 
+import { ResourceBar } from '@/features/economy/components/ResourceBar';
 import { useCityQuery } from '@/features/city/api/useCityQuery';
 import { useTechnologyQuery } from '@/features/technology/api/useTechnologyQuery';
+import { ActiveResearchRow } from '@/features/technology/components/ActiveResearchRow';
 import { CategoryJumpStrip, CATEGORY_ORDER } from '@/features/technology/components/CategoryJumpStrip';
 import {
   minTechnologyCardWidth,
@@ -18,6 +20,7 @@ import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
+import { scrollTo } from '@/shared/utils/scrollTo';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -32,7 +35,8 @@ function goBack() {
 /**
  * A pushed, non-tab route — same placement as `gallery.tsx`/`onboarding.tsx`.
  * `headerShown: false` is already the global `Stack` default (`app/_layout.tsx`);
- * this screen builds its own header row, same as `military.tsx`.
+ * this screen builds its own header row, same as `military.tsx`. It covers the
+ * tabs and their `ResourceBar`, so it mounts one, which owns the top inset here too.
  */
 export default function TechnologyTreeScreen() {
   const theme = useTheme();
@@ -41,8 +45,14 @@ export default function TechnologyTreeScreen() {
 
   const scrollViewRef = useRef<ScrollView>(null);
   const sectionOffsets = useRef<Partial<Record<string, number>>>({});
+  const treeRef = useRef<View>(null);
+  const activeCardRef = useRef<View>(null);
+  // A chosen section near the end never reaches the top. It stays the current one
+  // for as long as the scroll does not move away from where it was sent.
+  const chosen = useRef<{ category: string; y: number; distance: number } | null>(null);
 
   const [treeWidth, setTreeWidth] = useState(0);
+  const [scrolledCategory, setScrolledCategory] = useState<string | null>(null);
 
   const technologyQuery = useTechnologyQuery();
   const cityQuery = useCityQuery();
@@ -56,7 +66,7 @@ export default function TechnologyTreeScreen() {
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.sm,
-        paddingTop: insets.top + theme.spacing.lg,
+        paddingTop: theme.spacing.sm,
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: theme.spacing.sm,
       }}
@@ -87,6 +97,7 @@ export default function TechnologyTreeScreen() {
     const isLoading = !technologyQuery.error && !technologyQuery.isPaused;
     return (
       <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
+        <ResourceBar />
         {headerRow}
         {isLoading ? (
           <SceneMessage tone="working" title={t('technology.loading')} />
@@ -110,14 +121,68 @@ export default function TechnologyTreeScreen() {
   // As many category columns as the measured width can hold, each wide enough
   // for two cards side by side: one on a phone, two on a tablet.
   const minSectionWidth = minTechnologyCardWidth(theme.spacing['3xl']) * 2 + theme.spacing.sm;
+  const sectionGap = theme.spacing.lg;
   const columns = Math.max(
     1,
-    Math.floor((treeWidth + theme.spacing.lg) / (minSectionWidth + theme.spacing.lg)),
+    Math.floor((treeWidth + sectionGap) / (minSectionWidth + sectionGap)),
   );
-  const sectionWidth = Math.floor((treeWidth - theme.spacing.lg * (columns - 1)) / columns);
+  const currentCategory =
+    scrolledCategory ??
+    CATEGORY_ORDER.find((category) => data.technologies.some((tech) => tech.category === category)) ??
+    null;
+
+  function trackCategory(scrolled: number) {
+    if (chosen.current) {
+      const left = Math.abs(chosen.current.y - scrolled);
+      if (left <= chosen.current.distance) {
+        chosen.current.distance = left;
+        return;
+      }
+      chosen.current = null;
+    }
+
+    // The lowest section that has reached the top; side by side, the first one.
+    let top: string | null = null;
+    let topOffset = -1;
+    for (const category of CATEGORY_ORDER) {
+      const offset = sectionOffsets.current[category];
+      if (offset !== undefined && offset <= scrolled + sectionGap && offset > topOffset) {
+        top = category;
+        topOffset = offset;
+      }
+    }
+    setScrolledCategory(top);
+  }
+
+  function goTo(category: string, y: number) {
+    chosen.current = { category, y, distance: Infinity };
+    setScrolledCategory(category);
+    void scrollTo(scrollViewRef.current, { y });
+  }
+
+  function jumpTo(category: string) {
+    const y = sectionOffsets.current[category];
+    if (y !== undefined) goTo(category, y);
+  }
+
+  function openActiveResearch() {
+    if (!data.research) return;
+    selectTechnology(data.research.technology_code);
+    const category = technologyByCode.get(data.research.technology_code)?.category;
+    if (category && treeRef.current) {
+      activeCardRef.current?.measureLayout(treeRef.current, (_x, y) => {
+        // Only the gap above the card stays in view: with the tree's whole padding,
+        // the end of the heading or of the card before it would show too.
+        goTo(category, y + theme.spacing.lg - theme.spacing.sm);
+      });
+    }
+  }
+
+  const sectionWidth = Math.floor((treeWidth - sectionGap * (columns - 1)) / columns);
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
+      <ResourceBar />
       {headerRow}
       {technologyQuery.isOutdated && (
         <StaleDataNotice
@@ -129,6 +194,15 @@ export default function TechnologyTreeScreen() {
         />
       )}
 
+      {data.research && (
+        <ActiveResearchRow
+          research={data.research}
+          technology={technologyByCode.get(data.research.technology_code)}
+          clockSkewMs={clockSkewMs}
+          onPress={openActiveResearch}
+        />
+      )}
+
       {data.technologies.length === 0 ? (
         <SceneMessage
           tone="empty"
@@ -137,20 +211,18 @@ export default function TechnologyTreeScreen() {
         />
       ) : (
         <>
-          <CategoryJumpStrip
-            onSelect={(category) => {
-              const y = sectionOffsets.current[category];
-              if (y !== undefined) scrollViewRef.current?.scrollTo({ y, animated: true });
-            }}
-          />
+          <CategoryJumpStrip current={currentCategory} onSelect={jumpTo} />
           <ScrollView
             ref={scrollViewRef}
+            onScroll={(event) => trackCategory(event.nativeEvent.contentOffset.y)}
+            scrollEventThrottle={16}
             contentContainerStyle={{
               padding: theme.spacing.lg,
               paddingBottom: insets.bottom + theme.spacing['2xl'],
             }}
           >
             <View
+              ref={treeRef}
               testID="technology-tree"
               onLayout={(event) => setTreeWidth(event.nativeEvent.layout.width)}
               style={{
@@ -158,7 +230,7 @@ export default function TechnologyTreeScreen() {
                 flexWrap: 'wrap',
                 // A short category keeps its own height beside a taller one.
                 alignItems: 'flex-start',
-                gap: theme.spacing.lg,
+                gap: sectionGap,
               }}
             >
               {CATEGORY_ORDER.map((category) => (
@@ -169,6 +241,7 @@ export default function TechnologyTreeScreen() {
                   technologies={data.technologies.filter((tech) => tech.category === category)}
                   technologyByCode={technologyByCode}
                   activeResearch={data.research}
+                  activeCardRef={activeCardRef}
                   clockSkewMs={clockSkewMs}
                   onSelectTechnology={selectTechnology}
                   onLayout={(event) => {

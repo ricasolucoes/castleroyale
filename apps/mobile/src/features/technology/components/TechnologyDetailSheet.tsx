@@ -2,7 +2,6 @@ import { View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, ResourceBundle, Technology, TechnologyEffect } from '@castleroyale/contracts';
 
-import { ApiError } from '@/api/client';
 import { useResearchTechnology } from '@/features/technology/api/useResearchTechnology';
 import { ActionError } from '@/shared/components/ActionError';
 import { Badge } from '@/shared/components/Badge';
@@ -13,6 +12,8 @@ import { LabelledTimer } from '@/shared/components/LabelledTimer';
 import { SheetContent } from '@/shared/components/SheetContent';
 import { Text } from '@/shared/components/Text';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
+import { missingPrerequisites } from '@/features/technology/prerequisites';
+import { useOrder } from '@/shared/utils/useOrder';
 import { useTheme } from '@/theme';
 import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
 
@@ -28,12 +29,6 @@ export type TechnologyDetailSheetProps = {
   open: boolean;
   onClose: () => void;
 };
-
-// Local on purpose, mirroring CitySlotDetailSheet's own `upgradeErrorKey`: a
-// failed mutation, not a failed read, so the two will diverge before they merge.
-function researchErrorKey(error: unknown): string {
-  return error instanceof ApiError ? `errors.${error.code}` : 'errors.generic';
-}
 
 /**
  * The effect row's sign convention (Flagged Assumption 1, resolved by 10-01):
@@ -70,6 +65,7 @@ export function TechnologyDetailSheet({
   const theme = useTheme();
   const { t } = useTranslation();
   const research = useResearchTechnology();
+  const order = useOrder(research, open ? (technology?.code ?? null) : null);
 
   if (!open) return null;
 
@@ -86,10 +82,11 @@ export function TechnologyDetailSheet({
   const isMax = technology.level >= technology.max_level;
   const isThisTechActive = activeResearch?.technology_code === technology.code;
   const isIdle = !isMax && !isThisTechActive;
-  const isLocked = technology.prerequisites.some(
-    (prerequisite) => (technologyByCode.get(prerequisite.code)?.level ?? 0) < prerequisite.level,
-  );
+  const isLocked = missingPrerequisites(technology, technologyByCode).length > 0;
   const busyElsewhere = activeResearch !== null && !isThisTechActive;
+  // Once the tree shows it under research, "it may have arrived" is answered.
+  const failure =
+    order.failure?.outcome === 'unconfirmed' && isThisTechActive ? null : order.failure;
   const nextLevel = technology.next_level ?? null;
   const missing = nextLevel ? missingResources(nextLevel.cost, resources) : {};
   const affordable = Object.keys(missing).length === 0;
@@ -188,6 +185,10 @@ export function TechnologyDetailSheet({
           </View>
         )}
 
+        {failure && (
+          <ActionError message={t(failure.message)} detail={t(failure.detail)} />
+        )}
+
         {isIdle && isLocked && (
           <Button variant="secondary" disabled title={t('technology.locked')} />
         )}
@@ -200,16 +201,14 @@ export function TechnologyDetailSheet({
         {isIdle && !isLocked && !busyElsewhere && affordable && (
           <Button
             variant="primary"
-            title={research.isPending ? t('technology.researching') : t('technology.research')}
-            disabled={research.isPending}
+            title={order.isPending ? t('technology.researching') : t('technology.research')}
+            disabled={order.isPending}
             accessibilityLabel={t('technology.research_accessible', {
               technology: t(technology.name_key),
             })}
             onPress={() => research.mutate(technology.code)}
           />
         )}
-
-        {research.error && <ActionError message={t(researchErrorKey(research.error))} />}
       </SheetContent>
     </BottomSheet>
   );

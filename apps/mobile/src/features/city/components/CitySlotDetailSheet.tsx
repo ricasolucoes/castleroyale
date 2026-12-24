@@ -2,7 +2,6 @@ import { Image, View } from 'react-native';
 import { router } from 'expo-router';
 import type { CitySlot, Construction, ResourceBundle } from '@castleroyale/contracts';
 
-import { ApiError } from '@/api/client';
 import { useUpgradeBuilding } from '@/features/city/api/useUpgradeBuilding';
 import { getBuildingAsset } from '@/features/city/buildingAssets';
 import { ActionError } from '@/shared/components/ActionError';
@@ -13,6 +12,7 @@ import { LabelledTimer } from '@/shared/components/LabelledTimer';
 import { SheetContent } from '@/shared/components/SheetContent';
 import { Text } from '@/shared/components/Text';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
+import { useOrder } from '@/shared/utils/useOrder';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -30,12 +30,6 @@ export type CitySlotDetailSheetProps = {
   onConstructionFinish: () => void;
 };
 
-// Local on purpose: city.tsx's twin describes a failed *read*, this one a failed
-// *mutation*. They will diverge (retry affordances differ) before they merge.
-function upgradeErrorKey(error: unknown): string {
-  return error instanceof ApiError ? `errors.${error.code}` : 'errors.generic';
-}
-
 export function CitySlotDetailSheet({
   slot,
   construction,
@@ -49,11 +43,11 @@ export function CitySlotDetailSheet({
 }: CitySlotDetailSheetProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const building = slot?.building ?? null;
   const upgrade = useUpgradeBuilding();
+  const order = useOrder(upgrade, open ? (building?.code ?? null) : null);
 
   if (!open) return null;
-
-  const building = slot?.building ?? null;
 
   const artStyle = {
     width: theme.spacing['3xl'] * 3,
@@ -82,6 +76,9 @@ export function CitySlotDetailSheet({
   const isIdle = !isMax && construction === null;
   const missing = missingResources(building.next_level_cost, resources);
   const affordable = Object.keys(missing).length === 0;
+  // Once the city shows the work under way, "it may have arrived" is answered.
+  const failure =
+    order.failure?.outcome === 'unconfirmed' && construction !== null ? null : order.failure;
   const queueFull = isIdle && activeConstructions >= queueLimit;
 
   return (
@@ -131,6 +128,10 @@ export function CitySlotDetailSheet({
           />
         )}
 
+        {failure && (
+          <ActionError message={t(failure.message)} detail={t(failure.detail)} />
+        )}
+
         {queueFull && <Button variant="secondary" disabled title={t('building.queue_full')} />}
         {isIdle && !queueFull && !affordable && (
           <Button variant="secondary" disabled title={t('building.cannot_afford')} />
@@ -138,16 +139,14 @@ export function CitySlotDetailSheet({
         {isIdle && !queueFull && affordable && (
           <Button
             variant="primary"
-            title={upgrade.isPending ? t('building.upgrading') : t('building.upgrade')}
-            disabled={upgrade.isPending}
+            title={order.isPending ? t('building.upgrading') : t('building.upgrade')}
+            disabled={order.isPending}
             accessibilityLabel={t('building.upgrade_accessible', {
               building: t(building.name_key),
             })}
             onPress={() => upgrade.mutate(building.code)}
           />
         )}
-
-        {upgrade.error && <ActionError message={t(upgradeErrorKey(upgrade.error))} />}
 
         {building.code === 'academy' && (
           <Button

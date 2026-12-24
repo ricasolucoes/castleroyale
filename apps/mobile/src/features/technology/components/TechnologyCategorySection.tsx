@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import { ScrollView, View, type LayoutChangeEvent } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, Technology } from '@castleroyale/contracts';
@@ -17,6 +18,8 @@ export type TechnologyCategorySectionProps = {
   technologies: Technology[];
   technologyByCode: Map<string, Technology>;
   activeResearch: ActiveResearch | null;
+  /** Receives the card under research, when it is in this category. */
+  activeCardRef: RefObject<View | null>;
   /** Device clock minus server clock, measured when the snapshot arrived. */
   clockSkewMs: number;
   onSelectTechnology: (code: string) => void;
@@ -60,6 +63,7 @@ export function TechnologyCategorySection({
   technologies,
   technologyByCode,
   activeResearch,
+  activeCardRef,
   clockSkewMs,
   onSelectTechnology,
   onLayout,
@@ -104,6 +108,7 @@ export function TechnologyCategorySection({
             {lane.map((tech) => (
               <TechnologyNodeCard
                 key={tech.code}
+                ref={tech.code === activeResearch?.technology_code ? activeCardRef : undefined}
                 technology={tech}
                 width={cardWidth}
                 technologyByCode={technologyByCode}

@@ -38,6 +38,9 @@ function missingKey(name: string, tag: string): string | null {
 
 function describeFailure(error: unknown): FormErrors {
   if (!(error instanceof ApiError)) return { form: 'errors.network' };
+  // Not about the name or the tag: a taken one has its own code, which does not
+  // say which of the two it is.
+  if (error.code === 'CONFLICT') return { form: 'alliance.create_conflict' };
   if (error.code !== 'VALIDATION_FAILED') return { form: `errors.${error.code}` };
 
   // The contract names the field but not the rule, so the message is the whole rule.

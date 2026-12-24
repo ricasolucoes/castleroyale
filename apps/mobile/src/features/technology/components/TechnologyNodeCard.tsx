@@ -1,8 +1,11 @@
+import type { ComponentProps } from 'react';
 import { Pressable, View, type ViewStyle } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 
+import { missingPrerequisites } from '@/features/technology/prerequisites';
 import { Badge } from '@/shared/components/Badge';
+import { ProgressEdge } from '@/shared/components/ProgressEdge';
 import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
 import { technologyIcon } from '@/shared/components/technologyIcons';
@@ -10,11 +13,15 @@ import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
+/** The rest are counted; the sheet lists them all. */
+const REQUIREMENTS_SHOWN = 2;
+
 export type TechnologyNodeCardProps = {
+  ref?: ComponentProps<typeof Pressable>['ref'];
   technology: Technology;
   /** Share of the measured lane; undefined until the lane has been measured. */
   width: number | undefined;
-  /** Resolves a prerequisite's code to its full record, for the on-card caption's name. */
+  /** Resolves a prerequisite's code to its full record, for the name in what it requires. */
   technologyByCode: Map<string, Technology>;
   /** The empire's one open research, or null. Only read when this card is in-progress. */
   activeResearch: ActiveResearch | null;
@@ -52,6 +59,7 @@ function cornerBadgeStyle(fill: string, ring?: string): ViewStyle {
  * in every state, exactly as `CitySlot`'s building glyph never changes tint.
  */
 export function TechnologyNodeCard({
+  ref,
   technology,
   width,
   technologyByCode,
@@ -82,18 +90,14 @@ export function TechnologyNodeCard({
       ? Date.parse(activeResearch.finishes_at) + clockSkewMs
       : null;
 
-  const [firstPrerequisite] = technology.prerequisites;
-  const extraPrerequisites = technology.prerequisites.length - 1;
-  const prerequisiteName = firstPrerequisite
-    ? (technologyByCode.get(firstPrerequisite.code)?.name_key ?? firstPrerequisite.code)
-    : null;
-  // The prerequisite hint is moot once the technology is already running —
-  // never both, per 10-UI-SPEC.md §C.
-  const showPrerequisiteCaption =
-    !isInProgress && technology.prerequisites.length > 0 && prerequisiteName !== null;
+  // Only what is missing, and only while it locks: on a card the player can
+  // already research, a requirement reads as one more thing to do.
+  const missing = isLocked ? missingPrerequisites(technology, technologyByCode) : [];
+  const unlisted = missing.length - REQUIREMENTS_SHOWN;
 
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       onPress={() => onPress(technology.code)}
       style={{
@@ -153,43 +157,29 @@ export function TechnologyNodeCard({
 
         {isInProgress && finishTimestamp !== null && <Timer targetTimestamp={finishTimestamp} />}
 
-        {showPrerequisiteCaption && (
-          <View style={{ flexDirection: 'row', gap: theme.spacing.xs / 2 }}>
-            <MaterialCommunityIcons
-              name="arrow-right-thin"
-              size={theme.typography.caption.lineHeight}
+        {missing.slice(0, REQUIREMENTS_SHOWN).map((prerequisite) => {
+          const required = technologyByCode.get(prerequisite.code);
+          return (
+            <Text
+              key={prerequisite.code}
+              variant="caption"
               color={theme.color.text.secondary}
-            />
-            <Text variant="caption" color={theme.color.text.secondary} style={{ flex: 1 }}>
-              {prerequisiteName ? t(prerequisiteName) : firstPrerequisite?.code}
-              {extraPrerequisites > 0 ? ` +${extraPrerequisites}` : ''}
+            >
+              {t('technology.requires_level', {
+                technology: required ? t(required.name_key) : prerequisite.code,
+                level: prerequisite.level,
+              })}
             </Text>
-          </View>
+          );
+        })}
+        {unlisted > 0 && (
+          <Text variant="caption" color={theme.color.text.secondary}>
+            {t('technology.requires_more', { count: unlisted })}
+          </Text>
         )}
       </View>
 
-      {isInProgress && (
-        <View
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: theme.spacing.xs,
-            borderRadius: theme.radius.full,
-            overflow: 'hidden',
-            backgroundColor: theme.color.border.subtle,
-          }}
-        >
-          <View
-            style={{
-              width: `${percent}%`,
-              height: '100%',
-              backgroundColor: theme.color.accent.bronze,
-            }}
-          />
-        </View>
-      )}
+      {isInProgress && <ProgressEdge percent={percent} />}
     </Pressable>
   );
 }

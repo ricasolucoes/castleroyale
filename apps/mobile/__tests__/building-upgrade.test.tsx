@@ -46,13 +46,18 @@ jest.mock('@expo/vector-icons', () => {
 });
 
 // The mutation is stubbed per test so its state (idle / pending / errored) is
-// controllable without a QueryClientProvider or a network layer.
+// controllable without a QueryClientProvider or a network layer. The real one
+// is in orders.test.tsx.
 const mockMutate = jest.fn();
-let mockUpgradeState: { mutate: jest.Mock; isPending: boolean; error: unknown } = {
+const idle = {
   mutate: mockMutate,
+  reset: jest.fn(),
   isPending: false,
-  error: null,
+  error: null as unknown,
+  variables: 'farm',
+  context: { sentOffline: false },
 };
+let mockUpgradeState = idle;
 
 jest.mock('../src/features/city/api/useUpgradeBuilding', () => ({
   useUpgradeBuilding: () => mockUpgradeState,
@@ -110,7 +115,7 @@ function renderSheet(props: {
 describe('building upgrade CTA', () => {
   beforeEach(() => {
     mockMutate.mockClear();
-    mockUpgradeState = { mutate: mockMutate, isPending: false, error: null };
+    mockUpgradeState = idle;
   });
 
   it('offers the upgrade when the server snapshot covers the cost', () => {
@@ -192,7 +197,7 @@ describe('building upgrade CTA', () => {
   });
 
   it('swaps the label while the mutation is in flight', () => {
-    mockUpgradeState = { mutate: mockMutate, isPending: true, error: null };
+    mockUpgradeState = { ...idle, isPending: true };
     const { getByText, queryByText } = renderSheet({});
 
     expect(getByText('building.upgrading')).toBeTruthy();
@@ -204,8 +209,7 @@ describe('building upgrade CTA', () => {
 
   it('renders localized copy for a server refusal and keeps the sheet open', () => {
     mockUpgradeState = {
-      mutate: mockMutate,
-      isPending: false,
+      ...idle,
       error: new ApiError(400, {
         error: { code: 'BUILD_QUEUE_FULL', message: 'x', retryable: false },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -215,16 +219,18 @@ describe('building upgrade CTA', () => {
     const { getByText } = renderSheet({});
 
     expect(getByText('errors.BUILD_QUEUE_FULL')).toBeTruthy();
+    expect(getByText('order.refused')).toBeTruthy();
     // The sheet did not dismiss — the building it describes is still on screen.
     expect(getByText('buildings.farm')).toBeTruthy();
   });
 
-  it('falls back to generic copy for a non-API failure', () => {
-    mockUpgradeState = { mutate: mockMutate, isPending: false, error: new Error('offline') };
+  it('does not deny an order that got no answer', () => {
+    mockUpgradeState = { ...idle, error: new Error('offline') };
 
     const { getByText } = renderSheet({});
 
-    expect(getByText('errors.generic')).toBeTruthy();
+    expect(getByText('failure.unreachable_detail')).toBeTruthy();
+    expect(getByText('order.unconfirmed')).toBeTruthy();
   });
 
   it('titles the sheet with the building, once, and closes from the header', () => {
@@ -262,7 +268,7 @@ describe('building upgrade CTA', () => {
   });
 
   it('announces a refusal as an alert', () => {
-    mockUpgradeState = { mutate: mockMutate, isPending: false, error: new Error('offline') };
+    mockUpgradeState = { ...idle, error: new Error('offline') };
 
     expect(renderSheet({}).getByRole('alert')).toBeTruthy();
   });

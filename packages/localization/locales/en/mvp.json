@@ -195,7 +195,8 @@
     "tag_short": "The tag needs at least 2 letters or numbers.",
     "tag_invalid": "The tag only takes letters and numbers.",
     "creating": "Founding...",
-    "you": "you"
+    "you": "you",
+    "create_conflict": "The alliance could not be founded right now. Try again."
   },
   "resources": {
     "food": "Food",
@@ -322,7 +323,10 @@
     "finishes_in": "Finishes in",
     "requirement_level": "Needs level {required}, now {current}",
     "loading": "Loading research...",
-    "stale": "Research may be out of date."
+    "stale": "Research may be out of date.",
+    "research_target": "{technology}, level {level}",
+    "requires_level": "Requires {technology} level {level}",
+    "requires_more": "and {count} more"
   },
   "progression": {
     "level_of": "Level {level} of {max}",
@@ -333,6 +337,11 @@
     "duration": "Time",
     "missing": "Missing",
     "requires": "Requires"
+  },
+  "order": {
+    "unsent": "The order was not sent.",
+    "refused": "The order was not accepted.",
+    "unconfirmed": "The order was not confirmed. It may have reached the server."
   },
   "errors": {
     "generic": "The action could not be completed.",
@@ -346,7 +355,7 @@
     "RESEARCH_IN_PROGRESS": "Another research is already in progress.",
     "TECHNOLOGY_LOCKED": "This technology is not unlocked yet.",
     "TECHNOLOGY_MAX_LEVEL": "This technology is already at its maximum level.",
-    "ALLIANCE_NAME_TAKEN": "That name or tag is already in use.",
+    "ALLIANCE_NAME_TAKEN": "Name or tag already in use. Change one of them.",
     "ALREADY_IN_ALLIANCE": "You are already in an alliance.",
     "INVALID_CREDENTIALS": "Invalid credentials.",
     "FEATURE_DISABLED": "This sign-in method is not configured yet.",

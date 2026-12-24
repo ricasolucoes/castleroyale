@@ -195,7 +195,8 @@
     "tag_short": "La sigla necesita al menos 2 letras o números.",
     "tag_invalid": "La sigla solo admite letras y números.",
     "creating": "Fundando...",
-    "you": "tú"
+    "you": "tú",
+    "create_conflict": "No se pudo fundar la alianza ahora. Inténtalo de nuevo."
   },
   "resources": {
     "food": "Comida",
@@ -324,7 +325,10 @@
     "finishes_in": "Termina en",
     "requirement_level": "Exige nivel {required}, actual {current}",
     "loading": "Cargando investigaciones...",
-    "stale": "Las investigaciones pueden estar desactualizadas."
+    "stale": "Las investigaciones pueden estar desactualizadas.",
+    "research_target": "{technology}, nivel {level}",
+    "requires_level": "Requiere {technology} nivel {level}",
+    "requires_more": "y {count} más"
   },
   "progression": {
     "level_of": "Nivel {level} de {max}",
@@ -335,6 +339,11 @@
     "duration": "Tiempo",
     "missing": "Falta",
     "requires": "Requiere"
+  },
+  "order": {
+    "unsent": "La orden no se envió.",
+    "refused": "La orden no fue aceptada.",
+    "unconfirmed": "La orden no se confirmó. Puede haber llegado al servidor."
   },
   "errors": {
     "generic": "No se pudo completar la acción.",
@@ -348,7 +357,7 @@
     "RESEARCH_IN_PROGRESS": "Ya hay otra investigación en curso.",
     "TECHNOLOGY_LOCKED": "Esta tecnología aún no está desbloqueada.",
     "TECHNOLOGY_MAX_LEVEL": "Esta tecnología ya está en el nivel máximo.",
-    "ALLIANCE_NAME_TAKEN": "Ese nombre o sigla ya está en uso.",
+    "ALLIANCE_NAME_TAKEN": "Nombre o sigla ya en uso. Cambia uno de los dos.",
     "ALREADY_IN_ALLIANCE": "Ya perteneces a una alianza.",
     "INVALID_CREDENTIALS": "Credenciales no válidas.",
     "FEATURE_DISABLED": "Este método de inicio de sesión aún no está configurado.",

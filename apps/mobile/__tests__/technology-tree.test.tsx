@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { act, configure, fireEvent, render } from '@testing-library/react-native';
 import type {
   ActiveResearch,
@@ -10,7 +10,11 @@ import type {
 
 import TechnologyTreeScreen from '../app/technology';
 import { CitySlotDetailSheet } from '../src/features/city/components/CitySlotDetailSheet';
-import { CATEGORY_ORDER } from '../src/features/technology/components/CategoryJumpStrip';
+import {
+  CATEGORY_ORDER,
+  chipRow,
+  stripOffset,
+} from '../src/features/technology/components/CategoryJumpStrip';
 import { technologyCardWidth } from '../src/features/technology/components/TechnologyCategorySection';
 import { useTechnologySelectionStore } from '../src/features/technology/state/technologySelectionStore';
 
@@ -85,12 +89,14 @@ jest.mock('../src/features/city/api/useCityQuery', () => ({
   }),
 }));
 
+jest.mock('../src/features/economy/components/ResourceBar', () => ({ ResourceBar: () => null }));
+
 jest.mock('../src/features/technology/api/useResearchTechnology', () => ({
-  useResearchTechnology: () => ({ mutate: jest.fn(), isPending: false, error: null }),
+  useResearchTechnology: () => ({ mutate: jest.fn(), reset: jest.fn(), isPending: false, error: null }),
 }));
 
 jest.mock('../src/features/city/api/useUpgradeBuilding', () => ({
-  useUpgradeBuilding: () => ({ mutate: jest.fn(), isPending: false, error: null }),
+  useUpgradeBuilding: () => ({ mutate: jest.fn(), reset: jest.fn(), isPending: false, error: null }),
 }));
 
 function buildTechnology(overrides: Partial<Technology> = {}): Technology {
@@ -179,9 +185,10 @@ describe('TechnologyTreeScreen', () => {
     const { getAllByTestId, getAllByText } = render(<TechnologyTreeScreen />);
 
     expect(getAllByTestId('icon-lock-outline')).toHaveLength(1);
-    expect(getAllByTestId('icon-progress-clock')).toHaveLength(1);
+    // On the card and on the row above the tree, as is the countdown.
+    expect(getAllByTestId('icon-progress-clock')).toHaveLength(2);
     expect(getAllByTestId('icon-check-circle')).toHaveLength(1);
-    expect(getAllByText(/^\d{2}:\d{2}:\d{2}$/)).toHaveLength(1);
+    expect(getAllByText(/^\d{2}:\d{2}:\d{2}$/)).toHaveLength(2);
   });
 
   it('gives every jump chip a 44pt touch target', () => {
@@ -239,7 +246,7 @@ describe('TechnologyTreeScreen', () => {
 
     const name = getByText('technologies.economy_tech');
     expect(name.props['numberOfLines']).toBeUndefined();
-    expect(getByText('gate').props['numberOfLines']).toBeUndefined();
+    expect(getByText('technology.requires_level {"technology":"gate","level":1}').props['numberOfLines']).toBeUndefined();
 
     let node = name.parent;
     while (node && node.props?.['accessibilityRole'] !== 'button') node = node.parent;
@@ -273,27 +280,27 @@ describe('TechnologyTreeScreen', () => {
       mockTechnologyQueryState = { ...mockTechnologyQueryState, data, dataUpdatedAt: receivedAt };
 
       const { getAllByText, getByText, toJSON } = render(<TechnologyTreeScreen />);
-      expect(getByText('00:00:20')).toBeTruthy();
+      expect(getAllByText('00:00:20')).toHaveLength(2);
       expect(JSON.stringify(toJSON())).toContain('"width":"20%"');
 
       act(() => {
         jest.advanceTimersByTime(10_000);
       });
-      expect(getByText('00:00:10')).toBeTruthy();
+      expect(getAllByText('00:00:10')).toHaveLength(2);
       expect(JSON.stringify(toJSON())).toContain('"width":"60%"');
 
-      // Once on the card, once in the sheet.
+      // On the row above the tree, on the card and in the sheet.
       fireEvent.press(getByText('technologies.defense_tech'));
-      expect(getAllByText('00:00:10')).toHaveLength(2);
+      expect(getAllByText('00:00:10')).toHaveLength(3);
 
       // Another sheet: the time the queue frees up is the same countdown.
       fireEvent.press(getByText('technologies.military_tech'));
-      expect(getAllByText('00:00:10')).toHaveLength(2);
+      expect(getAllByText('00:00:10')).toHaveLength(3);
 
       act(() => {
         jest.advanceTimersByTime(5_000);
       });
-      expect(getAllByText('00:00:05')).toHaveLength(2);
+      expect(getAllByText('00:00:05')).toHaveLength(3);
     } finally {
       jest.useRealTimers();
     }
@@ -305,6 +312,179 @@ describe('TechnologyTreeScreen', () => {
     fireEvent.press(getByText('technologies.military_tech'));
 
     expect(useTechnologySelectionStore.getState().selectedTechnology).toBe('military_tech');
+  });
+});
+
+describe('the research in progress', () => {
+  beforeEach(() => {
+    useTechnologySelectionStore.setState({ selectedTechnology: null });
+    mockTechnologyQueryState = {
+      ...mockTechnologyQueryState,
+      data: buildTreeData(),
+      dataUpdatedAt: Date.now(),
+    };
+  });
+
+  it('is one row above the tree that opens its technology', () => {
+    const { getByTestId, getByText } = render(<TechnologyTreeScreen />);
+    const row = getByTestId('active-research');
+
+    expect(
+      getByText('technology.research_target {"technology":"technologies.defense_tech","level":1}'),
+    ).toBeTruthy();
+    expect(row.props['accessibilityLabel']).toMatch(/busy_with .*\. technology\.finishes_in 00:00:/);
+    expect(StyleSheet.flatten(row.props['style']).minHeight).toBeGreaterThanOrEqual(44);
+
+    fireEvent.press(row);
+    expect(useTechnologySelectionStore.getState().selectedTechnology).toBe('defense_tech');
+  });
+
+  it('takes no room when nothing is being researched', () => {
+    mockTechnologyQueryState.data = { ...buildTreeData(), research: null };
+    expect(render(<TechnologyTreeScreen />).queryByTestId('active-research')).toBeNull();
+  });
+});
+
+describe('what a card requires', () => {
+  const requirement = (technology: string, level: number) =>
+    `technology.requires_level {"technology":"${technology}","level":${level}}`;
+  const show = (technology: Technology, ...others: Technology[]) => {
+    mockTechnologyQueryState = {
+      ...mockTechnologyQueryState,
+      data: { ...buildTreeData(), technologies: [technology, ...others], research: null },
+    };
+    return render(<TechnologyTreeScreen />);
+  };
+
+  it('names only what is missing, with the level the server asks for', () => {
+    const { getByText, queryByText } = show(
+      buildTechnology({
+        code: 'supply_lines',
+        state: 'locked',
+        prerequisites: [
+          { code: 'met', level: 1 },
+          { code: 'short', level: 2 },
+        ],
+      }),
+      buildTechnology({ code: 'met', level: 1 }),
+      buildTechnology({ code: 'short', level: 1 }),
+    );
+
+    expect(getByText(requirement('technologies.short', 2))).toBeTruthy();
+    expect(queryByText(requirement('technologies.met', 1))).toBeNull();
+    expect(queryByText(/requires_more/)).toBeNull();
+  });
+
+  it('counts the ones it does not list', () => {
+    const { getAllByText, getByText } = show(
+      buildTechnology({
+        code: 'late',
+        state: 'locked',
+        prerequisites: ['a', 'b', 'c', 'd'].map((code) => ({ code, level: 1 })),
+      }),
+    );
+
+    expect(getAllByText(/requires_level/)).toHaveLength(2);
+    expect(getByText('technology.requires_more {"count":2}')).toBeTruthy();
+  });
+
+  it('says nothing on a card that can already be researched', () => {
+    const { queryByText } = show(
+      buildTechnology({ code: 'open', prerequisites: [{ code: 'met', level: 1 }] }),
+      buildTechnology({ code: 'met', level: 1 }),
+    );
+    expect(queryByText(/requires_/)).toBeNull();
+  });
+});
+
+describe('the current category', () => {
+  const OFFSETS = [0, 150, 400, 650, 900, 1150, 1400, 1650];
+
+  function open() {
+    mockTechnologyQueryState = { ...mockTechnologyQueryState, data: buildTreeData() };
+    const view = render(<TechnologyTreeScreen />);
+    CATEGORY_ORDER.forEach((category, index) => {
+      let section = view.getAllByText(`technology.category_${category}`)[1]?.parent ?? null;
+      while (section && !section.props['onLayout']) section = section.parent;
+      fireEvent(section!, 'layout', {
+        nativeEvent: { layout: { x: 0, y: OFFSETS[index], width: 328, height: 100 } },
+      });
+    });
+    const scroll = (y: number) =>
+      fireEvent.scroll(view.getByTestId('technology-tree'), {
+        nativeEvent: { contentOffset: { x: 0, y } },
+      });
+    const current = () =>
+      CATEGORY_ORDER.filter(
+        (category) =>
+          view.queryAllByRole('button', { name: `technology.category_${category}`, selected: true })
+            .length > 0,
+      );
+    return { ...view, scroll, current };
+  }
+
+  it('starts at the first and follows the section at the top of the scroll', () => {
+    const { scroll, current } = open();
+    expect(current()).toEqual(['economy']);
+    scroll(420);
+    expect(current()).toEqual(['defense']);
+    scroll(100);
+    expect(current()).toEqual(['economy']);
+  });
+
+  it('keeps a chosen section that cannot reach the top, until the player scrolls away', () => {
+    const { getAllByText, scroll, current } = open();
+    fireEvent.press(getAllByText('technology.category_siege')[0]!);
+    expect(current()).toEqual(['siege']);
+    // The end of the scroll comes first.
+    for (const y of [300, 900, 1160]) scroll(y);
+    expect(current()).toEqual(['siege']);
+    scroll(1100);
+    expect(current()).toEqual(['construction']);
+  });
+
+  it('marks the section of the card under research, and keeps no heading above the card', async () => {
+    const measure = jest.fn((_tree: unknown, done: (x: number, y: number) => void) => done(0, 440));
+    const scrollTo = jest.fn();
+    const { getByTestId, UNSAFE_getAllByType, scroll, current } = open();
+    // The test renderer's hosts have no layout: give the card and the tree theirs.
+    for (const view of UNSAFE_getAllByType(View)) {
+      if (view.instance) Object.assign(view.instance, { measureLayout: measure });
+    }
+    for (const view of UNSAFE_getAllByType(ScrollView)) {
+      if (view.instance) Object.assign(view.instance, { scrollTo });
+    }
+    await act(async () => {
+      fireEvent.press(getByTestId('active-research'));
+    });
+
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 448 }));
+    expect(current()).toEqual(['defense']);
+    for (const y of [200, 448]) scroll(y);
+    expect(current()).toEqual(['defense']);
+  });
+
+  it.each([360, 412, 820])('ends the strip in the middle of a chip at %i pt', (strip) => {
+    const chips = chipRow(strip, [104, 80, 85, 99, 116, 118, 92, 80], 16, 8);
+    const cutAt = (offset: number) => {
+      const edge = chips.find((chip) => chip.x + chip.width > offset + strip);
+      return edge ? (offset + strip - edge.x) / edge.width : null;
+    };
+
+    expect(cutAt(0)).toBeCloseTo(0.5, 1);
+    chips.slice(0, -1).forEach((chip, index) => {
+      const offset = stripOffset(chips, index, strip, 16);
+      expect(cutAt(offset)).toBeCloseTo(0.5, 1);
+      expect(chip.x).toBeGreaterThanOrEqual(offset);
+      expect(chip.x + chip.width).toBeLessThanOrEqual(offset + strip);
+    });
+  });
+
+  it('leaves the chips alone when they all fit', () => {
+    expect(chipRow(1200, [100, 100], 16, 8)).toEqual([
+      { x: 16, width: 100 },
+      { x: 124, width: 100 },
+    ]);
   });
 });
 

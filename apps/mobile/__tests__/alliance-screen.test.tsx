@@ -176,8 +176,8 @@ describe('founding an alliance', () => {
   });
 
   it.each([
-    ['a taken name', apiError('ALLIANCE_NAME_TAKEN'), 'Esse nome ou sigla já está em uso.'],
-    ['a conflict', apiError('CONFLICT'), 'Essa escolha não está mais disponível.'],
+    ['a taken name', apiError('ALLIANCE_NAME_TAKEN'), 'Nome ou sigla já em uso. Troque um deles.'],
+    ['a conflict', apiError('CONFLICT'), 'Não foi possível fundar a aliança agora. Tente novamente.'],
     ['no connection', new TypeError('x'), 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.'],
   ])('keeps what was typed after %s, and drops the message on edit', async (_case, error, message) => {
     await openFilled();
@@ -187,6 +187,8 @@ describe('founding an alliance', () => {
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.getByLabelText('Sigla').props['value']).toBe('AUR');
     expect(cta()).toBeEnabled();
+    // The server does not say which of the two is taken, so neither is marked.
+    expect(screen.queryByTestId('icon-alert-circle-outline', HIDDEN)).toBeNull();
     type('Nome', 'Guardiões II');
     expect(screen.queryByText(message)).toBeNull();
   });
@@ -198,6 +200,9 @@ describe('founding an alliance', () => {
 
     expect(await screen.findAllByTestId('icon-alert-circle-outline', HIDDEN)).toHaveLength(1);
     expect(screen.getByText('De 2 a 5 letras ou números.')).toBeTruthy();
+    // Editing the other field does not answer this one.
+    type('Nome', 'Guardiões II');
+    expect(screen.queryByTestId('icon-alert-circle-outline', HIDDEN)).toBeTruthy();
     type('Sigla', 'AU');
     expect(screen.queryByTestId('icon-alert-circle-outline', HIDDEN)).toBeNull();
   });
