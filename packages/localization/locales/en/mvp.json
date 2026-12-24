@@ -341,7 +341,10 @@
   "order": {
     "unsent": "The order was not sent.",
     "refused": "The order was not accepted.",
-    "unconfirmed": "The order was not confirmed. It may have reached the server."
+    "unconfirmed": "The order may have arrived. Check whether it shows before repeating it.",
+    "cause_server": "Server error.",
+    "cause_unreachable": "There was no answer from the server.",
+    "cause_offline": "No internet connection."
   },
   "errors": {
     "generic": "The action could not be completed.",

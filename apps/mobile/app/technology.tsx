@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View, type NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -131,7 +131,8 @@ export default function TechnologyTreeScreen() {
     CATEGORY_ORDER.find((category) => data.technologies.some((tech) => tech.category === category)) ??
     null;
 
-  function trackCategory(scrolled: number) {
+  function trackCategory({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) {
+    const scrolled = contentOffset.y;
     if (chosen.current) {
       const left = Math.abs(chosen.current.y - scrolled);
       if (left <= chosen.current.distance) {
@@ -141,12 +142,25 @@ export default function TechnologyTreeScreen() {
       chosen.current = null;
     }
 
-    // The lowest section that has reached the top; side by side, the first one.
+    // The last sections never reach the top. The line a section has to reach goes
+    // down with the scroll: the top of the view at the start, its bottom at the end.
+    const scrollable = contentSize.height - layoutMeasurement.height;
+    const progress = scrollable > 0 ? Math.min(1, Math.max(0, scrolled / scrollable)) : 0;
+    const line = scrolled + progress * layoutMeasurement.height + sectionGap;
+    // The web rounds the offset, so the end can be a fraction of a point short.
+    const atEnd = scrollable > 0 && scrollable - scrolled <= 1;
+
+    // The lowest section above the line. Side by side, the first one, but the
+    // last one at the end of the scroll.
     let top: string | null = null;
     let topOffset = -1;
     for (const category of CATEGORY_ORDER) {
       const offset = sectionOffsets.current[category];
-      if (offset !== undefined && offset <= scrolled + sectionGap && offset > topOffset) {
+      if (
+        offset !== undefined &&
+        offset <= line &&
+        (offset > topOffset || (atEnd && offset === topOffset))
+      ) {
         top = category;
         topOffset = offset;
       }
@@ -214,7 +228,7 @@ export default function TechnologyTreeScreen() {
           <CategoryJumpStrip current={currentCategory} onSelect={jumpTo} />
           <ScrollView
             ref={scrollViewRef}
-            onScroll={(event) => trackCategory(event.nativeEvent.contentOffset.y)}
+            onScroll={(event) => trackCategory(event.nativeEvent)}
             scrollEventThrottle={16}
             contentContainerStyle={{
               padding: theme.spacing.lg,
@@ -241,6 +255,7 @@ export default function TechnologyTreeScreen() {
                   technologies={data.technologies.filter((tech) => tech.category === category)}
                   technologyByCode={technologyByCode}
                   activeResearch={data.research}
+                  selectedCode={selected?.code ?? null}
                   activeCardRef={activeCardRef}
                   clockSkewMs={clockSkewMs}
                   onSelectTechnology={selectTechnology}

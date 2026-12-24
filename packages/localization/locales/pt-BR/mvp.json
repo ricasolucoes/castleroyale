@@ -343,7 +343,10 @@
   "order": {
     "unsent": "A ordem não foi enviada.",
     "refused": "A ordem não foi aceita.",
-    "unconfirmed": "A ordem não foi confirmada. Ela pode ter chegado ao servidor."
+    "unconfirmed": "A ordem pode ter chegado. Confira se ela aparece antes de repetir.",
+    "cause_server": "Erro no servidor.",
+    "cause_unreachable": "Não houve resposta do servidor.",
+    "cause_offline": "Sem conexão com a internet."
   },
   "errors": {
     "generic": "Não foi possível concluir a ação.",

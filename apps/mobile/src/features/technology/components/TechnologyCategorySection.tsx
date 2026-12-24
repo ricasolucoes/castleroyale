@@ -18,6 +18,8 @@ export type TechnologyCategorySectionProps = {
   technologies: Technology[];
   technologyByCode: Map<string, Technology>;
   activeResearch: ActiveResearch | null;
+  /** The technology open in the sheet, or null. */
+  selectedCode: string | null;
   /** Receives the card under research, when it is in this category. */
   activeCardRef: RefObject<View | null>;
   /** Device clock minus server clock, measured when the snapshot arrived. */
@@ -63,6 +65,7 @@ export function TechnologyCategorySection({
   technologies,
   technologyByCode,
   activeResearch,
+  selectedCode,
   activeCardRef,
   clockSkewMs,
   onSelectTechnology,
@@ -113,6 +116,7 @@ export function TechnologyCategorySection({
                 width={cardWidth}
                 technologyByCode={technologyByCode}
                 activeResearch={activeResearch}
+                isSelected={tech.code === selectedCode}
                 clockSkewMs={clockSkewMs}
                 onPress={onSelectTechnology}
               />

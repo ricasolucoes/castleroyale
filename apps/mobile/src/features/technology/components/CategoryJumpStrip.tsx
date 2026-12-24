@@ -74,7 +74,7 @@ export function stripOffset(chips: Chip[], index: number, stripWidth: number, ed
 }
 
 export type CategoryJumpStripProps = {
-  /** The category the tree is showing at its top. */
+  /** The category the tree is showing. */
   current: string | null;
   onSelect: (category: string) => void;
 };

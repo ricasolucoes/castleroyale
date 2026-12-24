@@ -25,7 +25,7 @@ export type OrderFailure = {
 };
 
 export function describeOrderFailure(error: unknown, sentOffline: boolean): OrderFailure {
-  const { cause, message, detail } = describeFailure(error);
+  const { cause, message } = describeFailure(error);
 
   let outcome: OrderOutcome = 'unconfirmed';
   if (error instanceof ApiError && error.status < 500) outcome = 'refused';
@@ -34,8 +34,8 @@ export function describeOrderFailure(error: unknown, sentOffline: boolean): Orde
 
   return {
     outcome,
-    // "Could not connect" would deny that the order may have arrived.
-    message: cause === 'unreachable' ? detail : message,
+    // The usual messages say "try again", which could send an order that arrived twice.
+    message: outcome === 'unconfirmed' ? `order.cause_${cause}` : message,
     detail: `order.${outcome}`,
   };
 }

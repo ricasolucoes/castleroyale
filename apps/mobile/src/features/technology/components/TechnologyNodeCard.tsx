@@ -27,6 +27,8 @@ export type TechnologyNodeCardProps = {
   activeResearch: ActiveResearch | null;
   /** Device clock minus server clock, measured when the snapshot arrived. */
   clockSkewMs: number;
+  /** Its sheet is open. */
+  isSelected?: boolean;
   onPress: (code: string) => void;
 };
 
@@ -65,6 +67,7 @@ export function TechnologyNodeCard({
   technologyByCode,
   activeResearch,
   clockSkewMs,
+  isSelected = false,
   onPress,
 }: TechnologyNodeCardProps) {
   const theme = useTheme();
@@ -99,6 +102,7 @@ export function TechnologyNodeCard({
     <Pressable
       ref={ref}
       accessibilityRole="button"
+      aria-selected={isSelected}
       onPress={() => onPress(technology.code)}
       style={{
         width,
@@ -178,6 +182,25 @@ export function TechnologyNodeCard({
           </Text>
         )}
       </View>
+
+      {/* Same accent as a selected plot. Drawn inside the card's own border and
+          over its padding: a locked card keeps its dashes, and nothing moves. */}
+      {isSelected && (
+        <View
+          testID="technology-card-selection"
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            pointerEvents: 'none',
+            borderWidth: theme.spacing.xs / 2,
+            borderRadius: theme.radius.md - 1,
+            borderColor: theme.name === 'light' ? theme.color.accent.bronze : theme.color.accent.gold,
+          }}
+        />
+      )}
 
       {isInProgress && <ProgressEdge percent={percent} />}
     </Pressable>

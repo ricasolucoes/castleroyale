@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { act, configure, fireEvent, render } from '@testing-library/react-native';
+import { act, configure, fireEvent, render, within } from '@testing-library/react-native';
 import type {
   ActiveResearch,
   CitySlot,
@@ -315,6 +315,40 @@ describe('TechnologyTreeScreen', () => {
   });
 });
 
+describe('the card open in the sheet', () => {
+  it.each([
+    ['locked', 'economy_tech', 'icon-lock-outline'],
+    ['available', 'military_tech', null],
+    ['in progress', 'defense_tech', 'icon-progress-clock'],
+  ])('is marked when %s, at the same size and with its own state', (_state, code, badge) => {
+    useTechnologySelectionStore.setState({ selectedTechnology: null });
+    mockTechnologyQueryState = { ...mockTechnologyQueryState, data: buildTreeData() };
+    const view = render(<TechnologyTreeScreen />);
+    const tree = within(view.getByTestId('technology-tree'));
+    const card = () => {
+      let node = tree.getByText(`technologies.${code}`).parent;
+      while (node && node.props?.['accessibilityRole'] !== 'button') node = node.parent;
+      return node!;
+    };
+    const before = StyleSheet.flatten(card().props['style']);
+    expect(card().props['accessibilityState']?.selected).toBe(false);
+    expect(view.queryByTestId('technology-card-selection')).toBeNull();
+
+    fireEvent.press(tree.getByText(`technologies.${code}`));
+    expect(card().props['accessibilityState']?.selected).toBe(true);
+    expect(tree.getAllByRole('button', { selected: true })).toHaveLength(1);
+    expect(StyleSheet.flatten(card().props['style'])).toEqual(before);
+    expect(StyleSheet.flatten(view.getByTestId('technology-card-selection').props['style'])).toMatchObject({
+      position: 'absolute',
+      borderWidth: 2,
+    });
+    if (badge) expect(within(card()).getByTestId(badge)).toBeTruthy();
+
+    act(() => useTechnologySelectionStore.getState().clearSelection());
+    expect(card().props['accessibilityState']?.selected).toBe(false);
+  });
+});
+
 describe('the research in progress', () => {
   beforeEach(() => {
     useTechnologySelectionStore.setState({ selectedTechnology: null });
@@ -400,19 +434,22 @@ describe('what a card requires', () => {
 describe('the current category', () => {
   const OFFSETS = [0, 150, 400, 650, 900, 1150, 1400, 1650];
 
-  function open() {
+  // 720 pt of tree on screen, 1160 to scroll.
+  const VIEW = { contentSize: { width: 360, height: 1880 }, layoutMeasurement: { width: 360, height: 720 } };
+
+  function open(offsets = OFFSETS) {
     mockTechnologyQueryState = { ...mockTechnologyQueryState, data: buildTreeData() };
     const view = render(<TechnologyTreeScreen />);
     CATEGORY_ORDER.forEach((category, index) => {
       let section = view.getAllByText(`technology.category_${category}`)[1]?.parent ?? null;
       while (section && !section.props['onLayout']) section = section.parent;
       fireEvent(section!, 'layout', {
-        nativeEvent: { layout: { x: 0, y: OFFSETS[index], width: 328, height: 100 } },
+        nativeEvent: { layout: { x: 0, y: offsets[index], width: 328, height: 100 } },
       });
     });
     const scroll = (y: number) =>
       fireEvent.scroll(view.getByTestId('technology-tree'), {
-        nativeEvent: { contentOffset: { x: 0, y } },
+        nativeEvent: { contentOffset: { x: 0, y }, ...VIEW },
       });
     const current = () =>
       CATEGORY_ORDER.filter(
@@ -423,13 +460,36 @@ describe('the current category', () => {
     return { ...view, scroll, current };
   }
 
-  it('starts at the first and follows the section at the top of the scroll', () => {
+  it('starts at the first and follows the scroll both ways', () => {
     const { scroll, current } = open();
     expect(current()).toEqual(['economy']);
-    scroll(420);
+    scroll(260);
     expect(current()).toEqual(['defense']);
-    scroll(100);
+    scroll(50);
     expect(current()).toEqual(['economy']);
+  });
+
+  it('gives every section its turn on the way down, and the end to the last one', () => {
+    const { scroll, current } = open();
+    const seen = new Set<string>();
+    for (let y = 0; y <= 1160; y += 10) {
+      scroll(y);
+      current().forEach((category) => seen.add(category));
+    }
+    expect([...seen]).toEqual([...CATEGORY_ORDER]);
+    expect(current()).toEqual(['siege']);
+  });
+
+  it('with two columns, takes the first of each row and the last one at the end', () => {
+    const { scroll, current } = open([0, 0, 450, 450, 900, 900, 1350, 1350]);
+    scroll(0);
+    expect(current()).toEqual(['economy']);
+    scroll(300);
+    expect(current()).toEqual(['defense']);
+    scroll(1100);
+    expect(current()).toEqual(['alliance']);
+    scroll(1159.5);
+    expect(current()).toEqual(['siege']);
   });
 
   it('keeps a chosen section that cannot reach the top, until the player scrolls away', () => {
@@ -439,8 +499,8 @@ describe('the current category', () => {
     // The end of the scroll comes first.
     for (const y of [300, 900, 1160]) scroll(y);
     expect(current()).toEqual(['siege']);
-    scroll(1100);
-    expect(current()).toEqual(['construction']);
+    scroll(700);
+    expect(current()).toEqual(['exploration']);
   });
 
   it('marks the section of the card under research, and keeps no heading above the card', async () => {

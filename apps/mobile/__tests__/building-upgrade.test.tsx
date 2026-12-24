@@ -229,7 +229,7 @@ describe('building upgrade CTA', () => {
 
     const { getByText } = renderSheet({});
 
-    expect(getByText('failure.unreachable_detail')).toBeTruthy();
+    expect(getByText('order.cause_unreachable')).toBeTruthy();
     expect(getByText('order.unconfirmed')).toBeTruthy();
   });
 
