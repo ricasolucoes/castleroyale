@@ -718,6 +718,7 @@ describe('CitySlot selection', () => {
     const place = (isSelected: boolean) => {
       const { view, outer, inner } = draw(occupied, isSelected);
       const footer = StyleSheet.flatten(view.getByTestId('city-slot-footer').props['style']);
+      const level = StyleSheet.flatten(view.getByTestId('city-slot-level').props['style']);
       const key = occupied.building!.name_key;
       const plate = view
         .UNSAFE_getAllByType(View)
@@ -731,36 +732,112 @@ describe('CitySlot selection', () => {
         right: edge + Number(footer.right),
         bottom: edge + Number(footer.bottom),
         captionPadding: plate.paddingHorizontal,
+        levelTop: edge + Number(level.top),
+        levelLeft: edge + Number(level.left),
       };
     };
 
     expect(place(true)).toEqual(place(false));
   });
 
-  it('keeps the construction timer in place when the plot is selected', () => {
-    const place = (isSelected: boolean) => {
-      const view = render(
-        <CitySlot
-          slot={occupied}
-          size={96}
-          isBuilding
-          constructionFinishTimestamp={Date.now() + 60_000}
-          isSelected={isSelected}
-          onPress={jest.fn()}
-        />,
-      );
-      const card = view.getByRole('button').children[0] as unknown as { props: { style: object } };
-      const border = Number(
-        (StyleSheet.flatten(card.props.style) as { borderWidth: number }).borderWidth,
-      );
-      const timer = view
-        .UNSAFE_getAllByType(View)
-        .map((node) => StyleSheet.flatten(node.props['style']))
-        .find((style) => style?.position === 'absolute' && style.top !== undefined)!;
-      return [border + Number(timer.top), border + Number(timer.right)];
+  /** The plot with a timer or an arrow, and where its parts are, from the card's edge. */
+  function drawAction(
+    kind: 'timer' | 'upgrade',
+    { size = 96, isSelected = false }: { size?: number; isSelected?: boolean } = {},
+  ) {
+    const view = render(
+      <CitySlot
+        slot={occupied}
+        size={size}
+        isBuilding={kind === 'timer'}
+        canUpgrade={kind === 'upgrade'}
+        constructionFinishTimestamp={kind === 'timer' ? Date.now() + 60_000 : null}
+        isSelected={isSelected}
+        onPress={jest.fn()}
+      />,
+    );
+    const styleOf = (id: string) => StyleSheet.flatten(view.getByTestId(id).props['style']);
+    const card = view.getByRole('button').children[0] as unknown as { props: { style: object } };
+    const border = Number(
+      (StyleSheet.flatten(card.props.style) as { borderWidth: number }).borderWidth,
+    );
+    const footer = styleOf('city-slot-footer');
+    const level = styleOf('city-slot-level');
+    const plate = styleOf(`city-slot-${kind}`);
+    const at = {
+      levelTop: border + Number(level.top),
+      levelLeft: border + Number(level.left),
+      right: border + Number(footer.right) + Number(plate.marginRight),
+      bottom: border + Number(footer.bottom) + Number(plate.marginBottom),
+    };
+    return { view, plate, at };
+  }
+
+  it.each(['timer', 'upgrade'] as const)(
+    'keeps the level on top and the %s at the bottom, selected or not',
+    (kind) => {
+      const rest = drawAction(kind);
+      expect(rest.at).toEqual({ levelTop: 2, levelLeft: 2, right: 2, bottom: 2 });
+      expect(drawAction(kind, { isSelected: true }).at).toEqual(rest.at);
+    },
+  );
+
+  // 320, 360, 412 and 820pt wide, and a plot too small for its name.
+  it.each([
+    [60, PHONE],
+    [80, PHONE],
+    [90, PHONE],
+    [103, PHONE],
+    [205, TABLET],
+  ])('stacks level, action and name without overlap on a plot of %ipt', (size, window) => {
+    mockWindow = window;
+    try {
+      const isTablet = window === TABLET;
+      const { level, timer, name } = isTablet
+        ? { level: 20 + 2, timer: 24, name: 24 + 4 }
+        : { level: 16 + 2, timer: 20, name: 16 + 4 };
+      for (const kind of ['timer', 'upgrade'] as const) {
+        const { view, plate, at } = drawAction(kind, { size });
+        // In the footer's flow and before the caption, so it can never cover the name.
+        const footer = within(view.getByTestId('city-slot-footer'));
+        expect(footer.getByTestId(`city-slot-${kind}`)).toBeTruthy();
+        expect(plate.position).not.toBe('absolute');
+        const caption = footer.queryByText(occupied.building!.name_key);
+        expect(caption !== null).toBe(size >= 76);
+
+        const height = kind === 'timer' ? timer : Number(plate.height);
+        const card = size - 4;
+        const top = card - (caption ? name : 0) - at.bottom - height;
+        expect(top).toBeGreaterThanOrEqual(at.levelTop + level);
+        view.unmount();
+      }
+    } finally {
+      mockWindow = PHONE;
+    }
+  });
+
+  it.each([
+    [80, false],
+    [80, true],
+    [90, false],
+    [90, true],
+  ])('keeps the timer inside the strokes of a %ipt plot (selected: %s)', (size, isSelected) => {
+    const { view } = drawAction('timer', { size, isSelected });
+    const room = size - 8;
+    const scaleAt = (width: number) => {
+      fireEvent(view.getByTestId('city-slot-timer'), 'layout', {
+        nativeEvent: { layout: { width, height: 20, x: 0, y: 0 } },
+      });
+      const { transform } = StyleSheet.flatten(view.getByTestId('city-slot-timer').props['style']);
+      return (transform as unknown as { scale: number }[])[0]!.scale;
     };
 
-    expect(place(true)).toEqual(place(false));
+    expect(scaleAt(room)).toBe(1);
+    // "00:18:50" and "100:18:50" at 16pt.
+    for (const width of [75.13, 85]) {
+      expect(scaleAt(width) * width).toBeCloseTo(Math.min(width, room));
+    }
+    expect(scaleAt(room)).toBe(1);
   });
 
   it.each([60, 96])('leaves an empty plot of %ipt to a dashed outline', (size) => {
@@ -782,40 +859,96 @@ describe('CitySlot selection', () => {
     'marks a building that can be upgraded with an arrow at AA in the %s theme',
     (scheme) => {
       mockScheme = scheme;
-      const place = (isSelected: boolean) => {
-        const view = render(
-          <CitySlot
-            slot={occupied}
-            size={90}
-            isBuilding={false}
-            canUpgrade
-            constructionFinishTimestamp={null}
-            isSelected={isSelected}
-            onPress={jest.fn()}
-          />,
-        );
-        const mark = view.getByTestId('city-slot-upgrade');
-        const arrow = within(mark).getByTestId('icon-arrow-up-bold');
-        const plate = StyleSheet.flatten(mark.props['style']);
-        const card = view.getByRole('button').children[0] as unknown as { props: { style: object } };
-        const border = (StyleSheet.flatten(card.props.style) as { borderWidth: number }).borderWidth;
-        expect(arrow.props['size']).toBeGreaterThanOrEqual(24);
-        expect(
-          contrast(arrow.props['color'], plate.backgroundColor as string),
-        ).toBeGreaterThanOrEqual(4.5);
-        expect(
-          view.getByLabelText(
-            'city.slot_accessible_upgradable {"building":"buildings.palace","level":1}',
-          ),
-        ).toBeTruthy();
-        const at = [border + Number(plate.top), border + Number(plate.right)];
-        view.unmount();
-        return at;
-      };
-
-      expect(place(true)).toEqual(place(false));
+      const { view, plate } = drawAction('upgrade', { size: 90 });
+      const arrow = within(view.getByTestId('city-slot-upgrade')).getByTestId('icon-arrow-up-bold');
+      expect(arrow.props['size']).toBeGreaterThanOrEqual(20);
+      // The plate is no taller than the arrow on it.
+      expect(plate.height).toBe(arrow.props['size']);
+      expect(contrast(arrow.props['color'], plate.backgroundColor as string)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(
+        view.getByLabelText(
+          'city.slot_accessible_upgradable {"building":"buildings.palace","level":1}',
+        ),
+      ).toBeTruthy();
     },
   );
+
+  describe('without a connection', () => {
+    const realOnLine = Object.getOwnPropertyDescriptor(globalThis.navigator, 'onLine');
+    const realWindow = {
+      add: Object.getOwnPropertyDescriptor(globalThis.window, 'addEventListener'),
+      remove: Object.getOwnPropertyDescriptor(globalThis.window, 'removeEventListener'),
+    };
+    const listeners = new Map<string, Set<() => void>>();
+    const report = (onLine: boolean) =>
+      act(() => {
+        Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
+        listeners.get(onLine ? 'online' : 'offline')?.forEach((listener) => listener());
+      });
+    const put = (target: object, key: string, real: PropertyDescriptor | undefined) =>
+      real ? Object.defineProperty(target, key, real) : Reflect.deleteProperty(target, key);
+
+    beforeEach(() => {
+      listeners.clear();
+      Object.defineProperty(globalThis.window, 'addEventListener', {
+        configurable: true,
+        value: (type: string, listener: () => void) =>
+          listeners.set(type, (listeners.get(type) ?? new Set()).add(listener)),
+      });
+      Object.defineProperty(globalThis.window, 'removeEventListener', {
+        configurable: true,
+        value: (type: string, listener: () => void) => listeners.get(type)?.delete(listener),
+      });
+    });
+    afterEach(() => {
+      put(globalThis.navigator, 'onLine', realOnLine);
+      put(globalThis.window, 'addEventListener', realWindow.add);
+      put(globalThis.window, 'removeEventListener', realWindow.remove);
+    });
+
+    it.each(['light', 'dark'] as const)(
+      'turns the arrow into a quiet outline and stops offering the upgrade in the %s theme',
+      (scheme) => {
+        mockScheme = scheme;
+        const { view, plate } = drawAction('upgrade', { size: 90 });
+        const mark = within(view.getByTestId('city-slot-upgrade'));
+        const accent = mark.getByTestId('icon-arrow-up-bold').props['color'];
+
+        report(false);
+
+        expect(mark.queryByTestId('icon-arrow-up-bold')).toBeNull();
+        const { color } = mark.getByTestId('icon-arrow-up-bold-outline').props;
+        expect(color).toBe(palette[scheme].text.secondary);
+        expect(color).not.toBe(accent);
+        expect(contrast(color, plate.backgroundColor as string)).toBeGreaterThanOrEqual(3);
+        expect(
+          view.getByLabelText(
+            'city.slot_accessible_occupied {"building":"buildings.palace","level":1}',
+          ),
+        ).toBeTruthy();
+
+        report(true);
+
+        expect(mark.getByTestId('icon-arrow-up-bold')).toBeTruthy();
+        expect(view.getByLabelText(/^city\.slot_accessible_upgradable/)).toBeTruthy();
+      },
+    );
+
+    it('quiets the arrow beside the hint of an idle queue too', () => {
+      const view = render(
+        <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
+      );
+      const hint = within(view.getByTestId('city-queue-hint'));
+      expect(hint.getByTestId('icon-arrow-up-bold')).toBeTruthy();
+
+      report(false);
+
+      expect(hint.getByTestId('icon-arrow-up-bold-outline')).toBeTruthy();
+      expect(hint.queryByTestId('icon-arrow-up-bold')).toBeNull();
+    });
+  });
 });
 
 describe('City text size', () => {

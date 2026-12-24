@@ -15,7 +15,7 @@ export interface ResourceCounterProps extends ViewProps {
   icon?: React.ReactNode;
   /** When present, renders the 4pt capacity meter below the numeral row. */
   capacity?: number;
-  /** When true, shows the storage-full glyph and the MAX caption beside the icon. */
+  /** When true, shows the MAX caption, beside the icon or the numeral. */
   isFull?: boolean;
   /**
    * The localised "storage full" caption (e.g. "MAX"). Passed down rather than
@@ -65,6 +65,8 @@ type CounterLayout = {
   numeral: 'numeric' | 'heading' | 'title';
   /** The signal's own size. */
   signal: 'caption' | 'label';
+  /** Whether the storage-full glyph goes before the signal. */
+  hasSignalGlyph: boolean;
   /** Height of the line that holds the icon. */
   iconLine: number;
   /** Height of everything above the meter. */
@@ -87,7 +89,14 @@ function useCounterLayout(): CounterLayout {
   if (!isTablet) {
     const iconLine = lineOf('caption');
     const reading = iconLine + lineOf('numeric');
-    return { isInline: false, numeral: 'numeric', signal: 'caption', iconLine, reading };
+    return {
+      isInline: false,
+      numeral: 'numeric',
+      signal: 'caption',
+      hasSignalGlyph: false,
+      iconLine,
+      reading,
+    };
   }
 
   // What is left of a counter's share after its icon, its gaps and the bar's.
@@ -102,7 +111,7 @@ function useCounterLayout(): CounterLayout {
   const isInline = hasRoomFor(numeral, fontScale);
   const iconLine = Math.max(spacing.xl, lineOf(isInline ? numeral : 'label'));
   const reading = isInline ? iconLine : iconLine + lineOf(numeral);
-  return { isInline, numeral, signal: 'label', iconLine, reading };
+  return { isInline, numeral, signal: 'label', hasSignalGlyph: !isInline, iconLine, reading };
 }
 
 /** Height of a metered counter, for the skeleton that stands in for it. */
@@ -117,8 +126,9 @@ export function useResourceCounterHeight(): number {
  * taller than the rest. The resource's colour stays on the icon and the meter,
  * since not all of them reach 4.5:1 as text in both themes.
  *
- * On a tablet all three share one line and the word alone is the signal. The
- * numeral keeps its size, and the signal gives way when both do not fit.
+ * On a phone the word alone is the signal: a glyph before it would leave it against
+ * the next counter's icon. On a tablet all three share one line, again with the word
+ * alone. The numeral keeps its size, and the signal gives way when both do not fit.
  */
 export function ResourceCounter({
   resource,
@@ -131,7 +141,7 @@ export function ResourceCounter({
   ...rest
 }: ResourceCounterProps) {
   const theme = useTheme();
-  const { isInline, numeral, signal, iconLine } = useCounterLayout();
+  const { isInline, numeral, signal, hasSignalGlyph, iconLine } = useCounterLayout();
   const hasMeter = typeof capacity === 'number';
   const percent =
     hasMeter && capacity > 0 ? Math.min(100, Math.max(0, (amount / capacity) * 100)) : 0;
@@ -201,20 +211,24 @@ export function ResourceCounter({
       >
         {icon}
         {isFull && (
-          // Tighter than the gap to the next counter, so the signal reads as this one's.
+          // Tighter than the room before the next counter, which the end padding keeps
+          // even for enlarged text, so the signal reads as this one's.
           <View
             style={{
               flex: 1,
               flexDirection: 'row',
               alignItems: 'center',
               gap: theme.spacing.xs / 2,
+              ...(!hasSignalGlyph && { paddingRight: theme.spacing.xs }),
             }}
           >
-            <MaterialCommunityIcons
-              name={STORAGE_FULL_ICON}
-              size={12}
-              color={theme.color.text.secondary}
-            />
+            {hasSignalGlyph && (
+              <MaterialCommunityIcons
+                name={STORAGE_FULL_ICON}
+                size={12}
+                color={theme.color.text.secondary}
+              />
+            )}
             {signalText}
           </View>
         )}

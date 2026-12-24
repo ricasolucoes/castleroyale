@@ -19,6 +19,7 @@ import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useIsOutdated } from '@/shared/utils/useIsOutdated';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -34,6 +35,7 @@ const EXPECTED_RADIUS = 8;
 export default function WorldScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const [showAtlas, setShowAtlas] = useState(false);
   const [sheetHeight, setSheetHeight] = useState(0);
   const selectedX = useCameraStore((state) => state.selectedX);
@@ -163,15 +165,15 @@ export default function WorldScreen() {
         )}
 
         <HudPanel corner="top-left">
-          <Text variant="label" numberOfLines={1}>
+          <Text variant={isTablet ? 'heading' : 'label'} numberOfLines={1}>
             {world.world.name}
           </Text>
-          <Text variant="caption" color={theme.color.text.secondary}>
+          <Text variant={isTablet ? 'body' : 'caption'} color={theme.color.text.secondary}>
             {t('world.your_city_at', { x: playerX, y: playerY })}
           </Text>
           {hasMap && (isSyncing || showsStale) && (
             <Text
-              variant="caption"
+              variant={isTablet ? 'body' : 'caption'}
               color={showsStale ? theme.color.warning : theme.color.text.secondary}
             >
               {showsStale ? t('world.sync_stale') : t('world.sync_working')}

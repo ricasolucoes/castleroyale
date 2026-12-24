@@ -8,6 +8,15 @@ import { useCameraStore } from '../src/features/world/state/cameraStore';
 import type { WorldTile } from '@castleroyale/contracts';
 import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 
+const PHONE = { width: 412, height: 915, scale: 2, fontScale: 1 };
+const TABLET = { width: 820, height: 1180, scale: 2, fontScale: 1 };
+let mockWindow = PHONE;
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
+
 const mockBeginRecording = jest.fn();
 const mockAverageTouches = jest.fn();
 const mockSetColor = jest.fn();
@@ -220,6 +229,7 @@ function tap(view: RenderAPI, x: number, y: number) {
 
 describe('MapCanvas Component', () => {
   beforeEach(() => {
+    mockWindow = PHONE;
     mockBeginRecording.mockClear();
     mockUi.reactions.clear();
     mockUi.toReact.mockClear();
@@ -488,6 +498,27 @@ describe('MapCanvas Component', () => {
       }
       expect(mockUi.toReact.mock.calls).toEqual([[true]]);
     });
+  });
+
+  // The panel in the top corner, with its third line, ends 90pt down a phone's map and
+  // 110pt down a tablet's.
+  it.each([
+    ['a phone', PHONE, 14, 88],
+    ['a phone on its side', { ...PHONE, width: 915, height: 412 }, 14, 88],
+    ['a tablet', TABLET, 18, 132],
+  ])('sizes the way back and the room past the top edge for %s', (_name, window, size, room) => {
+    mockWindow = window;
+    const view = measure(
+      render(<MapCanvas tiles={TILES} bounds={HOME} playerX={24} playerY={18} />),
+    );
+    settle();
+    mockUi.pan!({ changeX: 0, changeY: 5000 });
+    settle();
+
+    expect(view.getByText('world.reset_to_city')).toHaveStyle({ fontSize: size });
+    // The first row is 12 tiles of 44pt above the city's own.
+    const firstRow = FRAME.height / 2 - (12.5 + mockUi.camera!.value.y) * 44;
+    expect(firstRow).toBeCloseTo(room);
   });
 
   it('exposes exactly one Skia Canvas', () => {

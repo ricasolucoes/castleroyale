@@ -253,7 +253,7 @@ describe('ResourceBar', () => {
     }
   });
 
-  it('signals a full warehouse with the tray-alert glyph and the MAX caption, numeral colour unchanged', () => {
+  it('signals a full warehouse with the MAX caption and a full meter', () => {
     jest.useFakeTimers();
     jest.setSystemTime(0);
     mockQueryResult({
@@ -262,10 +262,13 @@ describe('ResourceBar', () => {
       isSuccess: true,
     });
 
-    const { getByTestId, getByText } = render(<ResourceBar />);
+    const { getByText, UNSAFE_getAllByType } = render(<ResourceBar />);
 
-    expect(getByTestId('icon-tray-alert')).toBeTruthy();
     expect(getByText('resources.storage_full_short')).toBeTruthy();
+    const fill = UNSAFE_getAllByType(View)
+      .map((view) => StyleSheet.flatten(view.props['style']))
+      .find((style) => style?.backgroundColor === resourceColors.dark.food);
+    expect(fill).toHaveProperty('width', '100%');
   });
 
   it('ticks the displayed amount forward by one second of production between reads', () => {
@@ -538,6 +541,27 @@ describe('ResourceBar on a tablet', () => {
   });
 
   it.each([
+    [320, 1],
+    [360, 1],
+    [412, 1],
+    [360, 1.3],
+  ])('keeps the signal whole and 8pt clear of the next icon, %d wide at %d times', (width, fontScale) => {
+    const view = renderBar({ ...PHONE, width, fontScale });
+    const signal = view.getByText(SIGNAL);
+    const line = hostParent(signal);
+    const room = StyleSheet.flatten(line.props['style']).paddingRight as number;
+
+    // The bar's padding and gaps, then the counter's share of the rest.
+    const counter = (width - 2 * 8 - 4 * 4) / 5;
+    // Measured in the system font: 2.32 times the font size at the widest.
+    const size = StyleSheet.flatten(signal.props['style']).fontSize as number;
+    expect(16 + 4 + size * 2.32 * fontScale + room).toBeLessThanOrEqual(counter);
+    expect(signal).toHaveStyle({ flexShrink: 1 });
+    // What is left when enlarged text takes the whole line: this and the bar's gap.
+    expect(room + 4).toBeGreaterThanOrEqual(8);
+  });
+
+  it.each([
     ['a phone', PHONE],
     ['a phone on its side', { ...PHONE, width: 915, height: 412 }],
   ])('keeps the sizes of %s', (_name, window) => {
@@ -546,7 +570,7 @@ describe('ResourceBar on a tablet', () => {
     expect(view.getByTestId('icon-barley')).toHaveStyle({ width: 16 });
     expect(view.getByText('1.2M')).toHaveStyle({ fontSize: 16 });
     expect(view.getByText(SIGNAL)).toHaveStyle({ fontSize: 12 });
-    expect(view.getByTestId('icon-tray-alert')).toBeTruthy();
+    expect(view.queryByTestId('icon-tray-alert')).toBeNull();
 
     mockQueryResult({ isPending: true });
     expect(render(<ResourceBar />).getAllByTestId('skeleton-pill')[0]).toHaveStyle({ height: 44 });

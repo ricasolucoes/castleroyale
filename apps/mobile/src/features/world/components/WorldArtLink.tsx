@@ -2,6 +2,7 @@ import { Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Text } from '@/shared/components/Text';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -12,6 +13,7 @@ import { useTranslation } from '@/i18n/useTranslation';
 export function WorldArtLink({ onPress }: { onPress: () => void }) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
 
   return (
     <Pressable
@@ -30,13 +32,13 @@ export function WorldArtLink({ onPress }: { onPress: () => void }) {
         opacity: pressed ? 0.75 : 1,
       })}
     >
-      <Text variant="caption" color={theme.color.text.primary}>
+      <Text variant={isTablet ? 'body' : 'caption'} color={theme.color.text.primary}>
         {t('world.art_open')}
       </Text>
       <MaterialCommunityIcons
         aria-hidden
         name="chevron-right"
-        size={theme.spacing.lg}
+        size={theme.spacing[isTablet ? 'xl' : 'lg']}
         color={theme.color.text.primary}
       />
     </Pressable>

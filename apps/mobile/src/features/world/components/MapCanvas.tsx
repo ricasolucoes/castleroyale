@@ -56,6 +56,7 @@ import {
 import { clampZoom, useCameraStore } from '@/features/world/state/cameraStore';
 import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Button } from '@/shared/components/Button';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -291,6 +292,7 @@ function MapScene({
 }: MapCanvasProps & { frame: MapFrame }) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const resetTo = useCameraStore((state) => state.resetTo);
   const resetCount = useCameraStore((state) => state.resetCount);
   const selectCoordinate = useCameraStore((state) => state.selectCoordinate);
@@ -300,6 +302,10 @@ function MapScene({
   const width = (extent.maxX - extent.minX + 1) * tileSize;
   const height = (extent.maxY - extent.minY + 1) * tileSize;
 
+  // Clears the panel in the top corner. With its third line, larger text on a tablet
+  // takes that panel 110pt down the map.
+  const edgeSlack = theme.minTouchTarget * (isTablet ? 3 : 2);
+
   const view = useMemo<MapView>(
     () => ({
       frame,
@@ -307,10 +313,10 @@ function MapScene({
       homeX: playerX,
       homeY: playerY,
       tileSize,
-      edgeSlack: theme.minTouchTarget * 2,
+      edgeSlack,
       coveredBottom,
     }),
-    [frame, extent, playerX, playerY, tileSize, theme.minTouchTarget, coveredBottom],
+    [frame, extent, playerX, playerY, tileSize, edgeSlack, coveredBottom],
   );
 
   // The camera lives on the UI thread. React re-renders only when a LOD tier is
@@ -636,6 +642,7 @@ function MapScene({
               title={t('world.reset_to_city')}
               accessibilityLabel={t('world.reset_to_city')}
               variant="secondary"
+              isLarge={isTablet}
               style={{
                 minWidth: theme.minTouchTarget,
                 minHeight: theme.minTouchTarget,

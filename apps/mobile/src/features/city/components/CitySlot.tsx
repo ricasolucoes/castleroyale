@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, Pressable, useWindowDimensions, View } from 'react-native';
 import type { CitySlot as CitySlotData } from '@castleroyale/contracts';
 
@@ -6,6 +7,7 @@ import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Badge } from '@/shared/components/Badge';
 import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
+import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -39,7 +41,10 @@ export type CitySlotTileProps = {
   slot: CitySlotData;
   size: number;
   isBuilding: boolean;
-  /** The upgrade can be ordered now, by the same rule as the building's sheet. */
+  /**
+   * The city allows the upgrade, by the same rule as the building's sheet. Without
+   * a connection the plot still marks it, but no longer offers it.
+   */
   canUpgrade?: boolean;
   /**
    * Skew-corrected `Construction.finishes_at`, in device epoch ms, when
@@ -65,6 +70,8 @@ export function CitySlot({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const isTablet = useIsTablet();
+  const isOffline = useIsDeviceOffline();
+  const [timerWidth, setTimerWidth] = useState(0);
   const captionVariant = isTablet ? 'body' : 'caption';
   const captionType = theme.typography[captionVariant];
   const building = slot.building;
@@ -72,10 +79,12 @@ export function CitySlot({
   const accessibilityLabel =
     building === null
       ? t('city.slot_accessible_empty')
-      : t(canUpgrade ? 'city.slot_accessible_upgradable' : 'city.slot_accessible_occupied', {
-          building: t(building.name_key),
-          level: building.level,
-        });
+      : t(
+          canUpgrade && !isOffline
+            ? 'city.slot_accessible_upgradable'
+            : 'city.slot_accessible_occupied',
+          { building: t(building.name_key), level: building.level },
+        );
 
   // The generated artwork for this building at this level. Buildings without a
   // rendered level fall back to the category glyph rather than to nothing —
@@ -109,7 +118,7 @@ export function CitySlot({
   const borderInset = isSelected ? edge : 0;
 
   // Selection also fills the caption, so it reads by lightness and not by hue.
-  // One line of fixed height, so the level badge above it never moves.
+  // One line of fixed height, so the arrow or the timer above it never moves.
   const caption = building !== null && showsCaption && (
     <View
       style={{
@@ -131,6 +140,58 @@ export function CitySlot({
       >
         {captionText}
       </Text>
+    </View>
+  );
+
+  // The arrow is no taller on a phone than the timer that takes its place: the
+  // whole plot is the target, so the plate only has to be read.
+  const arrowSize = isTablet ? theme.spacing['2xl'] : theme.typography.numeric.lineHeight;
+
+  // An 80pt plot, three digits of hours or the player's enlargement can leave the
+  // timer too wide. Only then it shrinks, to the room inside the two strokes of a
+  // selected plot, so it keeps its size when the plot is selected.
+  const timerRoom = size - edge * 4;
+  const timerScale = timerWidth > timerRoom ? timerRoom / timerWidth : 1;
+
+  const plate = {
+    marginRight: edge,
+    marginBottom: edge,
+    borderRadius: theme.radius.sm,
+    backgroundColor: theme.color.hud.panel,
+  };
+
+  // The timer goes where the arrow was: a plot never has both.
+  const action = (isBuilding ? constructionFinishTimestamp !== null : canUpgrade) && (
+    // Wider than the plot, so the timer is measured on one line instead of wrapping.
+    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginLeft: -size }}>
+      {isBuilding && constructionFinishTimestamp !== null ? (
+        <View
+          testID="city-slot-timer"
+          onLayout={(event) => setTimerWidth(event.nativeEvent.layout.width)}
+          style={{
+            ...plate,
+            // At 80pt the digits alone take almost the whole width.
+            paddingHorizontal: isTablet ? theme.spacing.xs : edge,
+            transform: [{ scale: timerScale }],
+            transformOrigin: 'right bottom',
+          }}
+        >
+          <Timer targetTimestamp={constructionFinishTimestamp} isLarge={isTablet} />
+        </View>
+      ) : (
+        <View
+          testID="city-slot-upgrade"
+          style={{
+            ...plate,
+            // An icon's own line is taller than its glyph, and would grow the plate.
+            height: arrowSize,
+            justifyContent: 'center',
+            paddingHorizontal: edge,
+          }}
+        >
+          <UpgradeArrow size={arrowSize} />
+        </View>
+      )}
     </View>
   );
 
@@ -210,39 +271,24 @@ export function CitySlot({
                 />
               )}
 
-              {isBuilding && constructionFinishTimestamp !== null && (
-                <View
-                  style={{
-                    position: 'absolute',
-                    top: edge - borderInset,
-                    right: edge - borderInset,
-                    paddingHorizontal: theme.spacing.xs,
-                    borderRadius: theme.radius.sm,
-                    backgroundColor: theme.color.hud.panel,
-                  }}
-                >
-                  <Timer targetTimestamp={constructionFinishTimestamp} isLarge={isTablet} />
-                </View>
-              )}
+              {/* Level, always. Across from the arrow and the timer, so they never meet. */}
+              <View
+                testID="city-slot-level"
+                style={{
+                  position: 'absolute',
+                  top: edge - borderInset,
+                  left: edge - borderInset,
+                }}
+              >
+                <Badge
+                  variant="neutral"
+                  isLarge={isTablet}
+                  label={String(building.level)}
+                  style={{ paddingVertical: 0 }}
+                />
+              </View>
 
-              {/* Where the timer goes: a plot never has both. */}
-              {canUpgrade && !isBuilding && (
-                <View
-                  testID="city-slot-upgrade"
-                  style={{
-                    position: 'absolute',
-                    top: edge - borderInset,
-                    right: edge - borderInset,
-                    borderRadius: theme.radius.sm,
-                    backgroundColor: theme.color.hud.panel,
-                  }}
-                >
-                  <UpgradeArrow size={theme.spacing[isTablet ? '2xl' : showsCaption ? 'xl' : 'lg']} />
-                </View>
-              )}
-
-              {/* Level, always. Stacked on the caption, not laid over it: the
-                  caption used to cover the badge and give up width to it. */}
+              {/* Stacked on the caption, not laid over it, or it would cover the name. */}
               <View
                 testID="city-slot-footer"
                 style={{
@@ -252,12 +298,7 @@ export function CitySlot({
                   bottom: -borderInset,
                 }}
               >
-                <Badge
-                  variant="neutral"
-                  isLarge={isTablet}
-                  label={String(building.level)}
-                  style={{ margin: edge, paddingVertical: 0 }}
-                />
+                {action}
                 {caption}
               </View>
             </>

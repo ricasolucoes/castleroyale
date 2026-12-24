@@ -8,6 +8,15 @@ import WorldScreen from '../app/(tabs)/world';
 import { CASTLE_BLEED } from '../src/features/world/rendering/castle';
 import { useCameraStore } from '../src/features/world/state/cameraStore';
 
+const PHONE = { width: 412, height: 915, scale: 2, fontScale: 1 };
+const TABLET = { width: 820, height: 1180, scale: 2, fontScale: 1 };
+let mockWindow = PHONE;
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
+
 const mockWorldQuery = jest.fn();
 const mockViewportQuery = jest.fn();
 const mockWorldMap = jest.fn();
@@ -91,6 +100,7 @@ const loaded = (tiles: unknown[], cacheStatus = 'fresh') => ({ data: { viewport:
 describe('world screen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockWindow = PHONE;
     act(() => useCameraStore.getState().clearSelection());
     mockWorldQuery.mockReturnValue({ data: world, error: null, isPaused: false, isOutdated: false });
   });
@@ -233,6 +243,22 @@ describe('world screen', () => {
     expect(queryByText('gallery')).toBeNull();
     fireEvent.press(link);
     expect(getByText('gallery')).toBeTruthy();
+  });
+
+  it.each([
+    ['a phone', PHONE, 14, 12],
+    ['a phone on its side', { ...PHONE, width: 915, height: 412 }, 14, 12],
+    ['a tablet', TABLET, 18, 16],
+  ])('sizes the panel and the atlas plate for %s', (_name, window, name, detail) => {
+    mockWindow = window;
+    viewport(loaded([tile], 'stale'));
+    const { getByLabelText, getByText } = render(<WorldScreen />);
+
+    expect(getByText('Aurora')).toHaveStyle({ fontSize: name });
+    for (const text of ['world.your_city_at', 'world.sync_stale', 'world.art_open']) {
+      expect(getByText(text)).toHaveStyle({ fontSize: detail });
+    }
+    expect(getByLabelText('world.art_open')).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
   });
 
   it('gives the sheet the distance and holds the map bounds stable', () => {
