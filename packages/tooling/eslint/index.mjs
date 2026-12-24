@@ -89,7 +89,7 @@ export default [
   },
   {
     // Build configuration files are CommonJS and run in Node.
-    files: ['**/*.config.js', '**/babel.config.js', '**/metro.config.js'],
+    files: ['**/*.config.js', '**/babel.config.js', '**/metro.config.js', '**/plugins/*.js'],
     languageOptions: {
       sourceType: 'commonjs',
       globals: { module: 'writable', require: 'readonly', __dirname: 'readonly' },

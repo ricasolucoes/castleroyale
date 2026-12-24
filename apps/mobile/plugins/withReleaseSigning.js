@@ -18,7 +18,7 @@ function applySigning(gradle) {
   if (gradle.includes('castleroyale-upload')) return gradle;
   return gradle
     .replace('signingConfigs {', SIGNING)
-    .replace(/(\n        release \{\n(?:\s*\/\/[^\n]*\n)*\s*signingConfig )signingConfigs\.debug(\n\s*def enableShrink)/, '$1signingConfigs.release$2');
+    .replace(/(\n {8}release \{\n(?:\s*\/\/[^\n]*\n)*\s*signingConfig )signingConfigs\.debug(\n\s*def enableShrink)/, '$1signingConfigs.release$2');
 }
 
 module.exports = (config) => {
