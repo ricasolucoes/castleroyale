@@ -104,13 +104,23 @@ function idempotencyKey(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 18)}`;
 }
 
+/**
+ * How long one exchange with the server may take, from sending to the last byte
+ * of the answer. Long enough for a slow mobile connection to open and carry a
+ * small JSON body: cutting short an order that would have arrived leaves the
+ * player in doubt about it, which costs more than a few extra seconds.
+ */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
 let activeApiUrl = API_URL;
 
 async function fetchWithFallback(path: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(`${activeApiUrl}${path}`, init);
   } catch (cause) {
-    if (activeApiUrl.includes('localhost') || activeApiUrl.includes('127.0.0.1')) {
+    // An aborted request may have reached the server: sending it elsewhere could repeat an order.
+    const isLoopback = activeApiUrl.includes('localhost') || activeApiUrl.includes('127.0.0.1');
+    if (isLoopback && !init.signal?.aborted) {
       const fallbackUrl = activeApiUrl.replace(/localhost|127\.0\.0\.1/, '192.168.1.5');
       try {
         const response = await fetch(`${fallbackUrl}${path}`, init);
@@ -124,8 +134,63 @@ async function fetchWithFallback(path: string, init: RequestInit): Promise<Respo
   }
 }
 
+type Exchange = { response: Response; body: unknown };
+
+/** Sends a request and reads its answer within {@link REQUEST_TIMEOUT_MS}. */
+async function exchange(path: string, init: RequestInit): Promise<Exchange> {
+  const controller = new AbortController();
+  const callerSignal = init.signal;
+  const forwardAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal?.aborted) forwardAbort();
+  else callerSignal?.addEventListener('abort', forwardAbort);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Aborting is not enough: on a device, Expo's fetch never settles a body read that was cut off.
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new NetworkError(`No answer within ${REQUEST_TIMEOUT_MS} ms`));
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
+  });
+
+  const answer = async (): Promise<Exchange> => {
+    let response: Response;
+    try {
+      response = await fetchWithFallback(path, { ...init, signal: controller.signal });
+    } catch (cause) {
+      throw new NetworkError((cause as Error).message);
+    }
+    return { response, body: await response.json().catch(() => null) };
+  };
+
+  try {
+    return await Promise.race([answer(), deadline]);
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', forwardAbort);
+  }
+}
+
+function isTokenAnswer(body: unknown): body is { data: AuthTokens } {
+  const tokens = (body as { data?: Partial<AuthTokens> | null } | null)?.data;
+  return typeof tokens?.access_token === 'string' && typeof tokens.refresh_token === 'string';
+}
+
 let refreshPromise: Promise<string | null> | null = null;
 
+/**
+ * The key of the last renewal, kept for as long as its token is.
+ *
+ * The server retires a refresh token on use and treats a second use as theft.
+ * If the answer was lost, only the same key gets it replayed.
+ */
+let renewal: { refresh: string; key: string } | null = null;
+
+/**
+ * Resolves to null only when the session is over: there is nothing to renew
+ * with, or the server refused it. Any other failure is thrown, because it says
+ * nothing about the tokens, and a guest who loses them loses the account.
+ */
 async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise !== null) return refreshPromise;
 
@@ -133,25 +198,26 @@ async function refreshAccessToken(): Promise<string | null> {
     try {
       const { refresh } = await getTokens();
       if (!refresh) return null;
+      if (renewal?.refresh !== refresh) renewal = { refresh, key: idempotencyKey() };
 
-      const response = await fetchWithFallback('/auth/refresh', {
+      const { response, body } = await exchange('/auth/refresh', {
         method: 'POST',
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
-          'Idempotency-Key': idempotencyKey(),
+          'Idempotency-Key': renewal.key,
           'X-Request-Id': requestId(),
         },
         body: JSON.stringify({ refresh_token: refresh }),
       });
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok || !body || typeof body !== 'object' || !('data' in body)) return null;
 
-      const tokens = (body as { data: AuthTokens }).data;
-      await saveTokens(tokens.access_token, tokens.refresh_token);
-      return tokens.access_token;
-    } catch {
-      return null;
+      if (response.ok && isTokenAnswer(body)) {
+        await saveTokens(body.data.access_token, body.data.refresh_token);
+        return body.data.access_token;
+      }
+      if (response.ok || !isApiError(body)) throw new UnexpectedResponseError(response.status);
+      if (response.status === 401 || response.status === 403) return null;
+      throw new ApiError(response.status, body);
     } finally {
       refreshPromise = null;
     }
@@ -166,7 +232,6 @@ type ApiRequestOptions = {
 };
 
 async function send<TData>(path: string, init: RequestInit, options: ApiRequestOptions): Promise<TData> {
-  let response: Response;
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   headers.set('Content-Type', 'application/json');
@@ -182,16 +247,7 @@ async function send<TData>(path: string, init: RequestInit, options: ApiRequestO
     if (access) headers.set('Authorization', `Bearer ${access}`);
   }
 
-  try {
-    response = await fetchWithFallback(path, {
-      ...init,
-      headers,
-    });
-  } catch (cause) {
-    throw new NetworkError((cause as Error).message);
-  }
-
-  const body: unknown = await response.json().catch(() => null);
+  const { response, body } = await exchange(path, { ...init, headers });
 
   if (response.status === 401 && options.authenticated && !options.isRetry && path !== '/auth/refresh') {
     const newAccess = await refreshAccessToken();

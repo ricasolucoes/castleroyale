@@ -27,6 +27,8 @@
     "social_token_placeholder": "Paste the token provided by the identity provider",
     "back_to_sign_in": "Back to sign in",
     "biometric_required": "Confirm your identity to access this session.",
+    "session_locked": "To try again, close the game completely and reopen it. Signing in from the login screen may remove this account from the device.",
+    "session_unreadable": "Could not read the account saved on this device.",
     "onboarding_title": "Choose your world",
     "onboarding_subtitle": "Name your governor and choose where your story begins.",
     "player_name": "Governor name",

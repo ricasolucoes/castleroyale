@@ -7,6 +7,7 @@ import {
   ApiError,
   apiRequest,
   NetworkError,
+  REQUEST_TIMEOUT_MS,
   UnexpectedResponseError,
 } from '../src/api/client';
 import { CitySlotDetailSheet } from '../src/features/city/components/CitySlotDetailSheet';
@@ -179,6 +180,31 @@ describe.each([
     await act(async () => drop(new NetworkError('x')));
     expect(await screen.findByText(UNCONFIRMED)).toBeTruthy();
     expect(screen.getByText('Sem conexão com a internet.')).toBeTruthy();
+  });
+
+  it('stops waiting for a server that never answers', async () => {
+    const realFetch = global.fetch;
+    const silent = jest.fn(() => new Promise(() => undefined));
+    global.fetch = silent as unknown as typeof fetch;
+    jest.useFakeTimers();
+    try {
+      render(at());
+      request.mockImplementationOnce(jest.requireActual('../src/api/client').apiRequest);
+      fireEvent.press(button());
+      await act(async () => jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1_000));
+      expect(silent).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(busy)).toBeTruthy();
+
+      await act(async () => jest.advanceTimersByTimeAsync(2_000));
+      expect(screen.queryByText(busy)).toBeNull();
+      expect(button()).toBeEnabled();
+      expect(screen.getByText('Não houve resposta do servidor.')).toBeTruthy();
+      expect(screen.getByText(UNCONFIRMED)).toBeTruthy();
+      expect(silent).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+      global.fetch = realFetch;
+    }
   });
 
   it('is reported without waiting for the reread, and survives it', async () => {

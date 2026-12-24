@@ -27,6 +27,8 @@
     "social_token_placeholder": "Cole o token fornecido pelo provedor",
     "back_to_sign_in": "Voltar para o login",
     "biometric_required": "Confirme sua identidade para acessar a sessão.",
+    "session_locked": "Para tentar de novo, feche o jogo por completo e abra outra vez. Entrar pelo login pode remover esta conta do aparelho.",
+    "session_unreadable": "Não foi possível ler a conta guardada neste aparelho.",
     "onboarding_title": "Escolha seu mundo",
     "onboarding_subtitle": "Dê um nome ao seu governador e escolha onde sua história começa.",
     "player_name": "Nome do governador",
