@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { router } from 'expo-router';
 import type { WorldData } from '@castleroyale/contracts';
 
 import { apiRequest } from '@/api/client';
+import { MapLoading } from '@/features/world/components/MapLoading';
 import { WorldArtGallery } from '@/features/world/components/WorldArtGallery';
 import { WorldMap } from '@/features/world/components/WorldMap';
 import { useWorldViewport } from '@/features/world/data/useWorldViewport';
@@ -23,6 +25,9 @@ const WORLD_QUERY = {
   queryFn: () => apiRequest<WorldData>('/game/world', {}, { authenticated: true }),
 };
 
+/** Only a guess, for the scale of the grid drawn while waiting: the answer's own radius rules. */
+const EXPECTED_RADIUS = 8;
+
 export default function WorldScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -36,7 +41,7 @@ export default function WorldScreen() {
 
   const world = worldQuery.data;
   const playerCity = world?.cities.find((city) => city.is_player_city) ?? world?.cities[0];
-  const radius = Math.max(world?.radius ?? 4, 4);
+  const radius = Math.max(world?.radius ?? EXPECTED_RADIUS, 4);
   const playerX = playerCity?.x ?? world?.center.x ?? 0;
   const playerY = playerCity?.y ?? world?.center.y ?? 0;
   // Held stable: the map re-records its whole picture when its bounds change.
@@ -54,10 +59,17 @@ export default function WorldScreen() {
   // depend on the world query's phase.
   const viewportQuery = useWorldViewport(mapBounds, world?.world.id);
 
+  const loading = (
+    <MapLoading
+      bounds={mapBounds}
+      playerX={playerX}
+      playerY={playerY}
+      showsCity={playerCity?.is_player_city ?? false}
+    />
+  );
+
   if (!world) {
-    if (!worldQuery.error && !worldQuery.isPaused) {
-      return <SceneMessage tone="working" title={t('world.loading')} />;
-    }
+    if (!worldQuery.error && !worldQuery.isPaused) return loading;
     return (
       <FailureMessage
         error={worldQuery.error}
@@ -129,7 +141,7 @@ export default function WorldScreen() {
             }
           />
         ) : viewportQuery.isPending && !isViewportPaused ? (
-          <SceneMessage tone="working" title={t('world.loading')} />
+          loading
         ) : viewportQuery.isError || isViewportPaused ? (
           <FailureMessage
             error={viewportQuery.error}
@@ -190,6 +202,10 @@ export default function WorldScreen() {
           onRetry={() => void viewportQuery.retry()}
           onReset={() => {
             useCameraStore.getState().resetTo(playerX, playerY);
+          }}
+          onEnterCity={() => {
+            clearSelection();
+            router.navigate('/(tabs)/city');
           }}
         />
 

@@ -105,6 +105,7 @@
     "no_cities": "Nenhum assentamento foi encontrado nesta janela.",
     "refresh": "Atualizar mapa",
     "map_accessibility": "Mapa-múndi interativo",
+    "enter_city": "Entrar na cidade",
     "reset_to_city": "Centralizar cidade",
     "selected_tile": "Terreno selecionado",
     "no_tiles": "Este ponto do mapa ainda não tem dados.",

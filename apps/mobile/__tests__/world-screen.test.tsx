@@ -1,13 +1,24 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
 import WorldScreen from '../app/(tabs)/world';
+import { CASTLE_BLEED } from '../src/features/world/rendering/castle';
 import { useCameraStore } from '../src/features/world/state/cameraStore';
 
 const mockWorldQuery = jest.fn();
 const mockViewportQuery = jest.fn();
 const mockWorldMap = jest.fn();
+const mockNavigate = jest.fn();
 
+jest.mock('expo-router', () => ({ router: { navigate: (path: string) => mockNavigate(path) } }));
+jest.mock('../src/features/world/components/CastleFigure', () => ({
+  CastleFigure: ({ marker }: { marker: string }) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { View } = require('react-native');
+    return <View testID={`castle-${marker}`} />;
+  },
+}));
 jest.mock('../src/shared/utils/useTabQuery', () => ({ useTabQuery: () => mockWorldQuery() }));
 jest.mock('../src/features/world/data/useWorldViewport', () => ({
   useWorldViewport: () => mockViewportQuery(),
@@ -23,10 +34,18 @@ jest.mock('../src/features/world/components/WorldMap', () => ({
   },
 }));
 jest.mock('../src/features/world/components/WorldTileDetailSheet', () => ({
-  WorldTileDetailSheet: ({ open, distance }: { open: boolean; distance: number | null }) => {
+  WorldTileDetailSheet: ({
+    open,
+    distance,
+    onEnterCity,
+  }: {
+    open: boolean;
+    distance: number | null;
+    onEnterCity: () => void;
+  }) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { Text } = require('react-native');
-    return open ? <Text>{`sheet distance ${distance}`}</Text> : null;
+    return open ? <Text onPress={onEnterCity}>{`sheet distance ${distance}`}</Text> : null;
   },
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -72,6 +91,68 @@ describe('world screen', () => {
     const { getByText } = render(<WorldScreen />);
     expect(getByText('world.loading')).toBeTruthy();
     expect(mockWorldMap).not.toHaveBeenCalled();
+  });
+
+  const layout = { x: 0, y: 0, width: 412, height: 803 };
+  const measure = ({ getByTestId }: ReturnType<typeof render>) =>
+    fireEvent(getByTestId('map-loading'), 'layout', { nativeEvent: { layout } });
+
+  it('puts the city where the map will, clear of the message, while terrain loads', () => {
+    viewport({ isPending: true });
+    const view = render(<WorldScreen />);
+    measure(view);
+    const tileSize = 412 / 9;
+    expect(view.getByTestId('castle-player', { includeHiddenElements: true })).toBeTruthy();
+    const city = StyleSheet.flatten(
+      view.getByTestId('map-loading-city', { includeHiddenElements: true }).props['style'],
+    );
+    const message = StyleSheet.flatten(view.getByTestId('map-loading-message').props['style']);
+    expect(city.left).toBeCloseTo(206 - tileSize / 2 - tileSize * CASTLE_BLEED);
+    expect(city.top).toBeCloseTo(401.5 - tileSize / 2 - tileSize * CASTLE_BLEED);
+    expect(message.top).toBeGreaterThan(401.5 + tileSize / 2);
+  });
+
+  it('keeps the scale of the grid when the world answers, with the radius the server sends', () => {
+    const tablet = { x: 0, y: 0, width: 820, height: 1068 };
+    const waiting = { data: undefined, error: null, isPaused: false, isOutdated: false };
+    mockWorldQuery.mockReturnValue(waiting);
+    viewport({ isPending: true });
+    const view = render(<WorldScreen />);
+    const spacing = () => {
+      // The second wait is another instance of the grid, which measures itself again.
+      fireEvent(view.getByTestId('map-loading'), 'layout', { nativeEvent: { layout: tablet } });
+      const grid = view.getByTestId('map-loading-grid', { includeHiddenElements: true });
+      const lefts = grid.children
+        .map((line) => StyleSheet.flatten((line as typeof grid).props['style']))
+        .filter((style) => style?.width === 1)
+        .map((style) => style.left as number);
+      return lefts[1]! - lefts[0]!;
+    };
+    expect(spacing()).toBeCloseTo(820 / 17);
+
+    mockWorldQuery.mockReturnValue({ ...waiting, data: { ...world, radius: 8 } });
+    view.rerender(<WorldScreen />);
+    expect(spacing()).toBeCloseTo(820 / 17);
+    expect(view.getByTestId('castle-player', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('draws the grid with no city, and still announces the wait, before the world is known', () => {
+    mockWorldQuery.mockReturnValue({ data: undefined, error: null, isPaused: false, isOutdated: false });
+    viewport({ isPending: true });
+    const view = render(<WorldScreen />);
+    measure(view);
+    expect(view.getByTestId('map-loading-grid', { includeHiddenElements: true })).toBeTruthy();
+    expect(view.queryByTestId('castle-player', { includeHiddenElements: true })).toBeNull();
+    expect(view.getByRole('alert')).toHaveProp('accessibilityLabel', 'world.loading');
+  });
+
+  it('goes from the sheet to the city tab, leaving nothing selected', () => {
+    viewport(loaded([tile]));
+    const { getByText } = render(<WorldScreen />);
+    act(() => useCameraStore.getState().selectCoordinate(24, 18));
+    fireEvent.press(getByText('sheet distance 0'));
+    expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/city');
+    expect(useCameraStore.getState().selectedX).toBeNull();
   });
 
   it('offers a retry when only the terrain fails', () => {

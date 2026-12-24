@@ -19,7 +19,6 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 import type { WorldTile } from '@castleroyale/contracts';
-import { palette } from '@castleroyale/tooling/design-tokens';
 
 import {
   clampCamera,
@@ -35,14 +34,28 @@ import {
   type MapFrame,
   type MapView,
 } from '@/features/world/rendering/camera';
+import {
+  addCastleFigure,
+  CASTLE_OUTLINE,
+  CASTLE_SEAM,
+  castleInk,
+  mapHairline,
+} from '@/features/world/rendering/castle';
 import { type TileBounds } from '@/features/world/rendering/cull';
 import { buildMapDrawCommands, type MapMarker } from '@/features/world/rendering/commands';
 import { MARK_INK, mapInks } from '@/features/world/rendering/ink';
 import { lodForTileSize } from '@/features/world/rendering/lod';
+import {
+  addRoadBed,
+  addWheelMarks,
+  ROAD_BED_OPACITY,
+  ROAD_BED_WIDTH,
+  type RoadLinks,
+} from '@/features/world/rendering/road';
 import { clampZoom, useCameraStore } from '@/features/world/state/cameraStore';
 import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Button } from '@/shared/components/Button';
-import { useTheme, type AppTheme } from '@/theme';
+import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
 export type MapCanvasProps = {
@@ -63,14 +76,6 @@ export type MapCanvasProps = {
   onTilePress?: (x: number, y: number) => void;
 };
 
-/**
- * The gold of the selection and of the player's city, and the edge around that
- * city. Both sit on terrain, which is the same in both themes, so both come from
- * the dark palette: the light gold is tuned for light surfaces and sinks into it.
- */
-const MAP_GOLD = palette.dark.accent.gold;
-const MAP_GOLD_EDGE = palette.dark.hud.panel;
-
 type Rect = { x: number; y: number; width: number; height: number };
 
 /**
@@ -83,31 +88,24 @@ type Rect = { x: number; y: number; width: number; height: number };
  *
  * Insets are fractions of the tile, never pixels: the tile size is derived
  * from the measured frame at runtime, so a pixel inset would drift.
+ *
+ * Road is not here: its marks depend on the tiles beside it. See `rendering/road.ts`.
  */
-function addTerrainMark(
-  path: SkPath,
-  terrain: WorldTile['terrain'],
-  rect: Rect,
-  runsDown: boolean,
-): void {
+function addTerrainMark(path: SkPath, terrain: WorldTile['terrain'], rect: Rect): void {
   const { x, y, width: w, height: h } = rect;
 
   switch (terrain) {
-    // Plains: Organic wheat and grass tufts across fertile fields.
+    // Plains: one tuft of three blades that bend outwards, and nothing else. It is
+    // the most common terrain, so its mark has to stay the quietest. The blades
+    // curve because straight ones, repeated across the map, read as arrows, and
+    // the middle one stands because two alone read as a tick.
     case 'plains':
-      // Left grass / wheat tuft
-      path.moveTo(x + w * 0.25, y + h * 0.7);
-      path.quadTo(x + w * 0.2, y + h * 0.45, x + w * 0.32, y + h * 0.35);
-      path.moveTo(x + w * 0.25, y + h * 0.7);
-      path.quadTo(x + w * 0.3, y + h * 0.5, x + w * 0.4, y + h * 0.4);
-      // Right grass / wheat tuft
-      path.moveTo(x + w * 0.65, y + h * 0.65);
-      path.quadTo(x + w * 0.6, y + h * 0.4, x + w * 0.72, y + h * 0.3);
-      path.moveTo(x + w * 0.65, y + h * 0.65);
-      path.quadTo(x + w * 0.7, y + h * 0.48, x + w * 0.8, y + h * 0.38);
-      // Subtle field furrow
-      path.moveTo(x + w * 0.15, y + h * 0.8);
-      path.lineTo(x + w * 0.85, y + h * 0.8);
+      path.moveTo(x + w * 0.47, y + h * 0.74);
+      path.quadTo(x + w * 0.45, y + h * 0.5, x + w * 0.3, y + h * 0.42);
+      path.moveTo(x + w * 0.49, y + h * 0.74);
+      path.quadTo(x + w * 0.47, y + h * 0.48, x + w * 0.53, y + h * 0.26);
+      path.moveTo(x + w * 0.51, y + h * 0.74);
+      path.quadTo(x + w * 0.54, y + h * 0.54, x + w * 0.7, y + h * 0.47);
       return;
 
     // Forest: Clustered conifer pines and dense canopies with trunks and foliage.
@@ -183,149 +181,74 @@ function addTerrainMark(
       path.quadTo(x + w * 0.7, y + h * 0.72, x + w * 0.84, y + h * 0.54);
       return;
 
-    // Road: a pair of wheel ruts, along the way it runs.
-    case 'road':
-      for (const rut of [0.34, 0.66]) {
-        if (runsDown) {
-          path.moveTo(x + w * rut, y);
-          path.lineTo(x + w * rut, y + h);
-        } else {
-          path.moveTo(x, y + h * rut);
-          path.lineTo(x + w, y + h * rut);
-        }
-      }
-      return;
-
     default:
       return;
   }
 }
 
-/** Names the cell `down` rows below a tile's own, to look its neighbour up. */
-function cellKey(rect: Rect, down: number): string {
-  return `${Math.round(rect.x / rect.width)}:${Math.round(rect.y / rect.height) + down}`;
+/** Names a tile's cell, or one beside it, to look a neighbour up. */
+function cellKey(rect: Rect, right = 0, down = 0): string {
+  return `${Math.round(rect.x / rect.width) + right}:${Math.round(rect.y / rect.height) + down}`;
 }
 
-/** Draw a medieval citadel/castle for city markers. */
-function addCastleFigure(path: SkPath, marker: 'player' | 'city', rect: Rect): void {
-  const { x, y, width: w, height: h } = rect;
-  const cx = x + w * 0.5;
-  const cw = w * (marker === 'player' ? 0.82 : 0.68);
-  const ch = h * (marker === 'player' ? 0.66 : 0.56);
-  const left = cx - cw * 0.5;
-  const right = cx + cw * 0.5;
-  const bottom = y + h * 0.92;
-  const towerW = cw * 0.26;
-  const towerH = ch * 0.72;
-  const keepW = cw * 0.48;
-  const keepH = ch * 0.92;
-
-  // Left watchtower with battlements
-  path.moveTo(left, bottom);
-  path.lineTo(left, bottom - towerH);
-  path.lineTo(left + towerW * 0.35, bottom - towerH);
-  path.lineTo(left + towerW * 0.35, bottom - towerH + ch * 0.08);
-  path.lineTo(left + towerW * 0.65, bottom - towerH + ch * 0.08);
-  path.lineTo(left + towerW * 0.65, bottom - towerH);
-  path.lineTo(left + towerW, bottom - towerH);
-  path.lineTo(left + towerW, bottom);
-
-  // Right watchtower with battlements
-  path.moveTo(right - towerW, bottom);
-  path.lineTo(right - towerW, bottom - towerH);
-  path.lineTo(right - towerW + towerW * 0.35, bottom - towerH);
-  path.lineTo(right - towerW + towerW * 0.35, bottom - towerH + ch * 0.08);
-  path.lineTo(right - towerW + towerW * 0.65, bottom - towerH + ch * 0.08);
-  path.lineTo(right - towerW + towerW * 0.65, bottom - towerH);
-  path.lineTo(right, bottom - towerH);
-  path.lineTo(right, bottom);
-
-  // Central Great Keep
-  const keepLeft = cx - keepW * 0.5;
-  const keepRight = cx + keepW * 0.5;
-  path.moveTo(keepLeft, bottom);
-  path.lineTo(keepLeft, bottom - keepH);
-  // Crenellations on the keep roof
-  path.lineTo(keepLeft + keepW * 0.25, bottom - keepH);
-  path.lineTo(keepLeft + keepW * 0.25, bottom - keepH + ch * 0.08);
-  path.lineTo(keepLeft + keepW * 0.45, bottom - keepH + ch * 0.08);
-  path.lineTo(keepLeft + keepW * 0.45, bottom - keepH);
-  path.lineTo(keepLeft + keepW * 0.55, bottom - keepH);
-  path.lineTo(keepLeft + keepW * 0.55, bottom - keepH + ch * 0.08);
-  path.lineTo(keepLeft + keepW * 0.75, bottom - keepH + ch * 0.08);
-  path.lineTo(keepLeft + keepW * 0.75, bottom - keepH);
-  path.lineTo(keepRight, bottom - keepH);
-  path.lineTo(keepRight, bottom);
-
-  // Arched Portcullis / Gatehouse
-  const gateW = cw * 0.22;
-  const gateH = ch * 0.32;
-  path.moveTo(cx - gateW * 0.5, bottom);
-  path.lineTo(cx - gateW * 0.5, bottom - gateH * 0.6);
-  path.quadTo(cx, bottom - gateH, cx + gateW * 0.5, bottom - gateH * 0.6);
-  path.lineTo(cx + gateW * 0.5, bottom);
-
-  // What tells the two apart without colour: a crown over the player's own keep,
-  // a banner on a pole over anyone else's.
-  const top = bottom - keepH;
-  if (marker === 'player') {
-    const base = top - ch * 0.1;
-    path.moveTo(cx - keepW * 0.5, base);
-    path.lineTo(cx - keepW * 0.5, base - ch * 0.26);
-    path.lineTo(cx - keepW * 0.22, base - ch * 0.12);
-    path.lineTo(cx, base - ch * 0.3);
-    path.lineTo(cx + keepW * 0.22, base - ch * 0.12);
-    path.lineTo(cx + keepW * 0.5, base - ch * 0.26);
-    path.lineTo(cx + keepW * 0.5, base);
-    path.close();
-  } else {
-    path.moveTo(cx, top);
-    path.lineTo(cx, top - ch * 0.42);
-    path.lineTo(cx + cw * 0.34, top - ch * 0.28);
-    path.lineTo(cx, top - ch * 0.14);
-  }
+/** Which neighbours of a road tile are road too. */
+function linksOf(rect: Rect, cells: ReadonlySet<string>): RoadLinks {
+  return {
+    up: cells.has(cellKey(rect, 0, -1)),
+    down: cells.has(cellKey(rect, 0, 1)),
+    left: cells.has(cellKey(rect, -1, 0)),
+    right: cells.has(cellKey(rect, 1, 0)),
+  };
 }
 
-/** The reticle on the selected tile: four corner brackets and heraldic highlight. */
-function drawSelection(canvas: SkCanvas, theme: AppTheme, rect: Rect, strokeWidth: number): void {
-  const { x, y, width: w, height: h } = rect;
+/** How far outside the selected tile its frame sits: a castle fills the tile. */
+const SELECTION_GAP = 0.14;
 
-  // Luminous golden highlight over the selected tile
-  const fillPath = Skia.Path.Make();
-  fillPath.addRect(Skia.XYWHRect(x, y, w, h));
-  const fillPaint = Skia.Paint();
-  fillPaint.setColor(Skia.Color(MAP_GOLD));
-  fillPaint.setAlphaf(0.18);
-  canvas.drawPath(fillPath, fillPaint);
-
-  const paint = Skia.Paint();
-  paint.setColor(Skia.Color(MAP_GOLD));
-  paint.setStyle(PaintStyle.Stroke);
-  paint.setStrokeWidth(strokeWidth);
+/**
+ * Four corner brackets around the selected tile. Pale over a dark edge: gold would
+ * melt into the player's own castle, and pale alone is under 3:1 on hills, plains
+ * and road.
+ *
+ * It stays inside the map: the camera stops at the map's sides, so a bracket past
+ * the first or last column would be off the screen.
+ */
+function drawSelectionFrame(
+  canvas: SkCanvas,
+  inks: ReturnType<typeof mapInks>,
+  tile: Rect,
+  map: { width: number; height: number },
+  strokeWidth: number,
+): void {
+  const gap = tile.width * SELECTION_GAP;
+  // The dark edge is twice as wide as the frame, so it reaches this far off the line.
+  const left = Math.max(strokeWidth, tile.x - gap);
+  const top = Math.max(strokeWidth, tile.y - gap);
+  const right = Math.min(map.width - strokeWidth, tile.x + tile.width + gap);
+  const bottom = Math.min(map.height - strokeWidth, tile.y + tile.height + gap);
+  const arm = tile.width * 0.34;
 
   const path = Skia.Path.Make();
-  const arm = Math.max(2, Math.min(w, h) * 0.32);
+  path.moveTo(left, top + arm);
+  path.lineTo(left, top);
+  path.lineTo(left + arm, top);
+  path.moveTo(right - arm, top);
+  path.lineTo(right, top);
+  path.lineTo(right, top + arm);
+  path.moveTo(right, bottom - arm);
+  path.lineTo(right, bottom);
+  path.lineTo(right - arm, bottom);
+  path.moveTo(left + arm, bottom);
+  path.lineTo(left, bottom);
+  path.lineTo(left, bottom - arm);
 
-  path.moveTo(x, y + arm);
-  path.lineTo(x, y);
-  path.lineTo(x + arm, y);
-  path.moveTo(x + w - arm, y);
-  path.lineTo(x + w, y);
-  path.lineTo(x + w, y + arm);
-  path.moveTo(x + w, y + h - arm);
-  path.lineTo(x + w, y + h);
-  path.lineTo(x + w - arm, y + h);
-  path.moveTo(x + arm, y + h);
-  path.lineTo(x, y + h);
-  path.lineTo(x, y + h - arm);
-
-  // Gold alone is under 3:1 on hills, plains and road: the dark edge carries it.
-  const edgePaint = Skia.Paint();
-  edgePaint.setColor(Skia.Color(mapInks(theme).dark));
-  edgePaint.setStyle(PaintStyle.Stroke);
-  edgePaint.setStrokeWidth(strokeWidth * 2);
-  edgePaint.setStrokeCap(StrokeCap.Square);
-  canvas.drawPath(path, edgePaint);
+  const paint = Skia.Paint();
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setStrokeCap(StrokeCap.Square);
+  paint.setColor(Skia.Color(inks.dark));
+  paint.setStrokeWidth(strokeWidth * 2);
+  canvas.drawPath(path, paint);
+  paint.setColor(Skia.Color(inks.pale));
+  paint.setStrokeWidth(strokeWidth);
   canvas.drawPath(path, paint);
 }
 
@@ -448,7 +371,7 @@ function MapScene({
     const canvas = recorder.beginRecording(Skia.XYWHRect(0, 0, width, height));
     // At the far tier the marks would collapse into noise a pixel wide.
     const drawsTerrainDetail = lod !== 'far';
-    const hairline = Math.max(1, tileSize * 0.04);
+    const hairline = mapHairline(tileSize);
     const inks = mapInks(theme);
 
     // 1. Draw terrain base fills
@@ -465,10 +388,25 @@ function MapScene({
 
         if (drawsTerrainDetail) {
           const markPath = Skia.Path.Make();
-          const cells = new Set(command.rects.map((rect) => cellKey(rect, 0)));
-          for (const rect of command.rects) {
-            const runsDown = cells.has(cellKey(rect, -1)) || cells.has(cellKey(rect, 1));
-            addTerrainMark(markPath, command.terrain, rect, runsDown);
+          if (command.terrain === 'road') {
+            const bedPath = Skia.Path.Make();
+            const cells = new Set(command.rects.map((rect) => cellKey(rect)));
+            for (const rect of command.rects) {
+              const links = linksOf(rect, cells);
+              addRoadBed(bedPath, rect, links);
+              addWheelMarks(markPath, rect, links);
+            }
+            const bedPaint = Skia.Paint();
+            bedPaint.setColor(Skia.Color(terrain.detail));
+            bedPaint.setAlphaf(ROAD_BED_OPACITY);
+            bedPaint.setStyle(PaintStyle.Stroke);
+            bedPaint.setStrokeWidth(tileSize * ROAD_BED_WIDTH);
+            bedPaint.setStrokeCap(StrokeCap.Round);
+            canvas.drawPath(bedPath, bedPaint);
+          } else {
+            for (const rect of command.rects) {
+              addTerrainMark(markPath, command.terrain, rect);
+            }
           }
           const markPaint = Skia.Paint();
           const { ink, opacity } = MARK_INK[command.terrain];
@@ -498,13 +436,37 @@ function MapScene({
     gridPaint.setStrokeWidth(1);
     canvas.drawPath(gridPath, gridPaint);
 
-    // 3. Cities: a filled castle once a tile is big enough to hold one, a dot below that.
+    // 3. The veil of the selected tile, under its castle: over it, it would dull
+    // the very thing the player picked.
+    const selection =
+      selectedX !== null &&
+      selectedY !== null &&
+      selectedX >= extent.minX &&
+      selectedX <= extent.maxX &&
+      selectedY >= extent.minY &&
+      selectedY <= extent.maxY
+        ? {
+            x: (selectedX - extent.minX) * tileSize,
+            y: (selectedY - extent.minY) * tileSize,
+            width: tileSize,
+            height: tileSize,
+          }
+        : null;
+    if (selection) {
+      const veilPath = Skia.Path.Make();
+      veilPath.addRect(selection);
+      const veilPaint = Skia.Paint();
+      veilPaint.setColor(Skia.Color(inks.pale));
+      veilPaint.setAlphaf(0.2);
+      canvas.drawPath(veilPath, veilPaint);
+    }
+
+    // 4. Cities: a filled castle once a tile is big enough to hold one, a dot below that.
     for (const command of commands) {
       if (command.kind !== 'marker') continue;
-      const isPlayer = command.marker === 'player';
-      const color = isPlayer ? MAP_GOLD : theme.color.text.primary;
+      const ink = castleInk(command.marker, theme);
       const paint = Skia.Paint();
-      paint.setColor(Skia.Color(color));
+      paint.setColor(Skia.Color(ink.fill));
 
       if (command.shape === 'ring' || lod === 'far') {
         if (command.shape === 'ring') {
@@ -526,41 +488,19 @@ function MapScene({
           height: tileSize,
         });
       }
-      // The edge goes under the fill, so a castle stands off any terrain, and
-      // again thinly over it, to keep the towers and the gate apart. It has to
-      // oppose the fill: `hud.panel` does for the other cities, whose fill swaps
-      // with the theme, but on the light theme it is too pale around gold.
       const edgePaint = Skia.Paint();
-      edgePaint.setColor(Skia.Color(isPlayer ? MAP_GOLD_EDGE : theme.color.hud.panel));
+      edgePaint.setColor(Skia.Color(ink.edge));
       edgePaint.setStyle(PaintStyle.Stroke);
-      edgePaint.setStrokeWidth(hairline * 2.5);
+      edgePaint.setStrokeWidth(hairline * CASTLE_OUTLINE);
       canvas.drawPath(castlePath, edgePaint);
       canvas.drawPath(castlePath, paint);
-      edgePaint.setStrokeWidth(hairline * 0.6);
+      edgePaint.setStrokeWidth(hairline * CASTLE_SEAM);
       canvas.drawPath(castlePath, edgePaint);
     }
 
-    // 4. Selection Reticle
-    const hasSelection =
-      selectedX !== null &&
-      selectedY !== null &&
-      selectedX >= extent.minX &&
-      selectedX <= extent.maxX &&
-      selectedY >= extent.minY &&
-      selectedY <= extent.maxY;
-
-    if (hasSelection) {
-      drawSelection(
-        canvas,
-        theme,
-        {
-          x: (selectedX - extent.minX) * tileSize,
-          y: (selectedY - extent.minY) * tileSize,
-          width: tileSize,
-          height: tileSize,
-        },
-        Math.max(1.5, hairline * 1.5),
-      );
+    // 5. The frame of the selected tile, over everything.
+    if (selection) {
+      drawSelectionFrame(canvas, inks, selection, { width, height }, Math.max(1.5, hairline * 1.5));
     }
 
     const nextPicture = recorder.finishRecordingAsPicture();

@@ -105,6 +105,7 @@
     "no_cities": "No se encontraron asentamientos en esta ventana.",
     "refresh": "Actualizar mapa",
     "map_accessibility": "Mapa mundial interactivo",
+    "enter_city": "Entrar en la ciudad",
     "reset_to_city": "Centrar en la ciudad",
     "selected_tile": "Terreno seleccionado",
     "no_tiles": "Este punto del mapa aún no tiene datos.",

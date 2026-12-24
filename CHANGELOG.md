@@ -21,6 +21,10 @@
       de que o treinamento ainda não existe
 - [x] **Aliança** — membros numa lista só, com o líder no topo e o jogador marcado; o
       formulário de fundação mostra as regras e o que falta preencher
+- [x] **Mapa do mundo** — estrada com aspecto de caminho de terra, planície mais discreta,
+      seleção que não encobre o castelo e malha do mapa durante o carregamento
+- [x] **Cidades no mapa** — a folha diz se a cidade é sua ou de outro jogador, e a sua tem
+      "Entrar na cidade"
 - [x] **Militar e Aliança sem conexão** — os dados continuam na tela, com aviso
 - [x] **Perfil e Pesquisa sem conexão** — os dados continuam na tela, com aviso
 - [x] **Sair da conta** — quem joga como convidado confirma antes de sair e pode vincular

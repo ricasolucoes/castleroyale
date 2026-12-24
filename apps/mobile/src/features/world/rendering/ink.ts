@@ -16,16 +16,19 @@ export function mapInks(theme: Pick<AppTheme, 'name' | 'color'>): { pale: string
  * How each terrain's mark is inked over its own fill.
  *
  * `terrainColors.detail` sits between 1.5:1 and 1.9:1 against its base, which
- * leaves the hue to tell terrains apart. These opacities bring every mark to
- * about 3:1 and no further, so the castles stay the strongest thing on the map.
- * Road is the one dark mark: its base is the closest to that of hills.
- * `world-ink.test.ts` holds the ratio in both themes.
+ * leaves the hue to tell terrains apart. These opacities bring a mark to about 3:1
+ * and no further, so the castles stay the strongest thing on the map.
+ *
+ * Plains is held near 2.5:1: it covers most of the map, and at 3:1 its tufts became
+ * a wallpaper the castles had to be found in. Road is the one dark mark, and the
+ * one drawn over a bed instead of the bare fill.
+ * `world-ink.test.ts` holds the ratios in both themes.
  */
 export const MARK_INK: Record<TerrainKey, { ink: 'pale' | 'dark'; opacity: number }> = {
-  plains: { ink: 'pale', opacity: 0.7 },
+  plains: { ink: 'pale', opacity: 0.53 },
   forest: { ink: 'pale', opacity: 0.44 },
   hills: { ink: 'pale', opacity: 0.66 },
   mountains: { ink: 'pale', opacity: 0.54 },
   river: { ink: 'pale', opacity: 0.52 },
-  road: { ink: 'dark', opacity: 0.8 },
+  road: { ink: 'dark', opacity: 0.65 },
 };

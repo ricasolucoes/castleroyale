@@ -22,6 +22,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
     BottomSheetScrollView: View,
   };
 });
+jest.mock('../src/features/world/components/CastleFigure', () => ({ CastleFigure: () => null }));
 jest.mock('../src/features/technology/api/useResearchTechnology', () => ({
   useResearchTechnology: () => ({
     mutate: jest.fn(),
@@ -44,6 +45,7 @@ describe('distance of a tile from the city', () => {
         onClose={jest.fn()}
         onRetry={jest.fn()}
         onReset={jest.fn()}
+        onEnterCity={jest.fn()}
       />,
     );
   }
@@ -65,6 +67,34 @@ describe('distance of a tile from the city', () => {
     mockLanguageTag = locale;
     openTile(0);
     expect(screen.queryByText(/da sua cidade|from your city|de tu ciudad/)).toBeNull();
+  });
+});
+
+describe('a city on the map', () => {
+  it.each([
+    ['pt-BR', 'Sua cidade', 'Cidade de outro jogador', 'Entrar na cidade'],
+    ['en', 'Your city', "Another player's city", 'Enter city'],
+    ['es', 'Tu ciudad', 'Ciudad de otro jugador', 'Entrar en la ciudad'],
+  ])('says whose it is in %s', (locale, own, other, enter) => {
+    mockLanguageTag = locale;
+    const sheet = (isOwn: boolean) => (
+      <WorldTileDetailSheet
+        tile={{ id: 't', region_id: 'r', x: 22, y: 17, terrain: 'hills' } as WorldTile}
+        city={{ id: 'c', name_key: 'city.starter_name', x: 22, y: 17, is_player_city: isOwn }}
+        status="ready"
+        open
+        onClose={jest.fn()}
+        onRetry={jest.fn()}
+        onReset={jest.fn()}
+        onEnterCity={jest.fn()}
+      />
+    );
+    const { rerender } = render(sheet(true));
+    expect(screen.getByRole('header')).toHaveTextContent(own);
+    expect(screen.getByText(enter)).toBeTruthy();
+    rerender(sheet(false));
+    expect(screen.getByRole('header')).toHaveTextContent(other);
+    expect(screen.queryByText(enter)).toBeNull();
   });
 });
 

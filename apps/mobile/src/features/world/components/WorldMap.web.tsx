@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { LoadSkiaWeb } from '@shopify/react-native-skia/lib/module/web';
 
 import type { MapCanvasProps } from './MapCanvas';
+import { MapLoading } from './MapLoading';
 import { UnexpectedResponseError } from '@/api/client';
 import { FailureMessage } from '@/shared/components/FailureMessage';
-import { SceneMessage } from '@/shared/components/SceneMessage';
 import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -52,7 +52,16 @@ export function WorldMap(props: MapCanvasProps) {
   const retry = useQueryRetry(MAP_CANVAS_KEY, map);
 
   if (map.isPending && !isPaused) {
-    return <SceneMessage tone="working" title={t('world.loading')} />;
+    // The same wait the screen shows for the terrain, which this one follows.
+    return (
+      <MapLoading
+        tiles={props.tiles}
+        bounds={props.bounds}
+        playerX={props.playerX}
+        playerY={props.playerY}
+        showsCity={props.cities?.some((city) => city.is_player_city) ?? false}
+      />
+    );
   }
 
   if (!map.data) {

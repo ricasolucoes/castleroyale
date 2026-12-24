@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import type { WorldTile } from '@castleroyale/contracts';
 
+import { CastleFigure } from './CastleFigure';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
 import { SheetHeader } from '@/shared/components/SheetHeader';
@@ -22,6 +23,8 @@ export type WorldTileDetailSheetProps = {
   onClose: () => void;
   onRetry: () => void;
   onReset: () => void;
+  /** Leaves the map for the player's own city. */
+  onEnterCity: () => void;
 };
 
 export function WorldTileDetailSheet({
@@ -34,14 +37,16 @@ export function WorldTileDetailSheet({
   onClose,
   onRetry,
   onReset,
+  onEnterCity,
 }: WorldTileDetailSheetProps) {
   const theme = useTheme();
   const { t } = useTranslation();
 
   if (!open) return null;
 
+  // Whose city it is, not its name: the server gives every city the same one.
   const title = city
-    ? t(city.name_key)
+    ? t(city.is_player_city ? 'world.your_city' : 'world.other_city')
     : status === 'ready' && tile
       ? t(`world.terrain_name_${tile.terrain}`)
       : t('world.selected_tile');
@@ -56,7 +61,21 @@ export function WorldTileDetailSheet({
           paddingBottom: theme.spacing.lg,
         }}
       >
-        <SheetHeader title={title} onClose={onClose} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+          {city && (
+            // The castle is narrower than its tile: this lines it up with the text below.
+            <View style={{ marginLeft: -theme.spacing.xs }}>
+              <CastleFigure
+                marker={city.is_player_city ? 'player' : 'city'}
+                tileSize={theme.minTouchTarget}
+                ground="sheet"
+              />
+            </View>
+          )}
+          <View style={{ flex: 1 }}>
+            <SheetHeader title={title} onClose={onClose} />
+          </View>
+        </View>
         {status === 'loading' && <Text>{t('world.tile_loading')}</Text>}
         {status === 'stale' && (
           <>
@@ -78,12 +97,8 @@ export function WorldTileDetailSheet({
         )}
         {status === 'ready' && tile && (
           <>
-            {city && (
-              <Text variant="label">
-                {t(city.is_player_city ? 'world.your_city' : 'world.other_city')}
-              </Text>
-            )}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
+              {city && <Text variant="label">{t(city.name_key)}</Text>}
               <Text variant="label">{t('world.coordinates', { x: tile.x, y: tile.y })}</Text>
               {distance !== null && distance > 0 && (
                 <Text variant="label">
@@ -97,6 +112,13 @@ export function WorldTileDetailSheet({
               {t(`world.terrain_desc_${tile.terrain}`)}
             </Text>
           </>
+        )}
+        {city?.is_player_city && (
+          <Button
+            title={t('world.enter_city')}
+            style={{ marginTop: theme.spacing.sm }}
+            onPress={onEnterCity}
+          />
         )}
       </View>
     </BottomSheet>

@@ -16,6 +16,14 @@ jest.mock('../src/i18n/useTranslation', () => ({
   }),
 }));
 
+jest.mock('../src/features/world/components/CastleFigure', () => ({
+  CastleFigure: ({ marker }: { marker: string }) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { View } = require('react-native');
+    return <View testID={`castle-${marker}`} />;
+  },
+}));
+
 // Mock bottom sheet
 jest.mock('@gorhom/bottom-sheet', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -55,6 +63,7 @@ describe('WorldTileDetailSheet', () => {
         onClose={jest.fn()}
         onRetry={jest.fn()}
         onReset={jest.fn()}
+        onEnterCity={jest.fn()}
       />,
     );
 
@@ -67,7 +76,8 @@ describe('WorldTileDetailSheet', () => {
     expect(queryByText('world.selected_tile')).toBeNull();
   });
 
-  it('is titled by the city when there is one, and says whose it is', () => {
+  it('is titled by whose city it is, and offers a way in only to your own', () => {
+    const onEnterCity = jest.fn();
     const props = {
       tile: mockTile,
       status: 'ready' as const,
@@ -75,19 +85,26 @@ describe('WorldTileDetailSheet', () => {
       onClose: jest.fn(),
       onRetry: jest.fn(),
       onReset: jest.fn(),
+      onEnterCity,
     };
+    // The server gives every city the same name.
     const city = { id: 'c', name_key: 'city.starter_name', x: 10, y: 20, is_player_city: false };
-    const { getByRole, getByText, queryByText, rerender } = render(
+    const { getByRole, getByTestId, getByText, queryByText, rerender } = render(
       <WorldTileDetailSheet {...props} city={city} distance={4} />,
     );
-    expect(getByRole('header')).toHaveTextContent('city.starter_name');
-    expect(getByText('world.other_city')).toBeTruthy();
+    expect(getByRole('header')).toHaveTextContent('world.other_city');
+    expect(getByTestId('castle-city')).toBeTruthy();
+    expect(getByText('city.starter_name')).toBeTruthy();
+    expect(queryByText('world.enter_city')).toBeNull();
 
     rerender(
       <WorldTileDetailSheet {...props} city={{ ...city, is_player_city: true }} distance={0} />,
     );
-    expect(getByText('world.your_city')).toBeTruthy();
+    expect(getByRole('header')).toHaveTextContent('world.your_city');
+    expect(getByTestId('castle-player')).toBeTruthy();
     expect(queryByText(/world\.distance_from_city/)).toBeNull();
+    fireEvent.press(getByText('world.enter_city'));
+    expect(onEnterCity).toHaveBeenCalledTimes(1);
   });
 
   it('closes from a labelled 44pt button', () => {
@@ -100,6 +117,7 @@ describe('WorldTileDetailSheet', () => {
         onClose={onClose}
         onRetry={jest.fn()}
         onReset={jest.fn()}
+        onEnterCity={jest.fn()}
       />,
     );
     const button = getByLabelText('common.close');
@@ -115,6 +133,7 @@ describe('WorldTileDetailSheet', () => {
       onClose: jest.fn(),
       onRetry: jest.fn(),
       onReset: jest.fn(),
+      onEnterCity: jest.fn(),
     };
     const { getByTestId, queryByTestId, rerender } = render(
       <WorldTileDetailSheet {...props} open={false} />,
@@ -135,6 +154,7 @@ describe('WorldTileDetailSheet', () => {
         onClose={jest.fn()}
         onRetry={jest.fn()}
         onReset={jest.fn()}
+        onEnterCity={jest.fn()}
       />,
     );
 
@@ -153,6 +173,7 @@ describe('WorldTileDetailSheet', () => {
         onClose={jest.fn()}
         onRetry={jest.fn()}
         onReset={onReset}
+        onEnterCity={jest.fn()}
       />,
     );
 
@@ -175,6 +196,7 @@ describe('WorldTileDetailSheet', () => {
         onClose={jest.fn()}
         onRetry={jest.fn()}
         onReset={jest.fn()}
+        onEnterCity={jest.fn()}
       />,
     );
 
@@ -188,6 +210,7 @@ describe('WorldTileDetailSheet', () => {
         onClose={jest.fn()}
         onRetry={jest.fn()}
         onReset={jest.fn()}
+        onEnterCity={jest.fn()}
       />,
     );
 

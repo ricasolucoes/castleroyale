@@ -68,9 +68,12 @@ badge, tab bar, resource bar, city plot and intro.
 - `text.inverse` on `accent.bronze`: 4.77:1 light, 6.58:1 dark.
 - `accent.gold` is not a text colour on the light theme: 3.30:1 on `bg.base` and
   3.82:1 on `surface.raised`.
-- The world map paints the same terrain in both themes, so the selection and the
-  player's city use the dark `accent.gold` in both, and the city's edge the dark
-  `hud.panel`. The light `accent.gold` is not drawn on the map.
+- The world map paints the same terrain in both themes, so the player's city uses
+  the dark `accent.gold` in both, and its edge the dark `hud.panel`. Gold on the
+  map is only that city: the light `accent.gold` is not drawn there.
+- The selection on the map is a pale frame over a dark edge, the two inks of
+  `mapInks`: `text.primary` and `text.inverse`, swapped with the theme so that each
+  keeps its tone. One of the two reaches 3:1 on every terrain.
 - Over artwork that does not follow the theme, text sits on its own opaque plate
   and the scene is pinned to one theme with `ThemeScope`, as the intro does.
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, type RenderAPI } from '@testing-library/react-native';
 import { MapCanvas, type MapCanvasProps } from '../src/features/world/components/MapCanvas';
+import { mapInks } from '../src/features/world/rendering/ink';
 import { ThemeScope } from '../src/theme';
 import { useCameraStore } from '../src/features/world/state/cameraStore';
 import type { WorldTile } from '@castleroyale/contracts';
@@ -9,19 +10,31 @@ import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 const mockBeginRecording = jest.fn();
 const mockAverageTouches = jest.fn();
 const mockSetColor = jest.fn();
+/** The colour of every path and its points, in the order they are drawn. */
+const mockDrawPath = jest.fn();
 
 jest.mock('@shopify/react-native-skia', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require('react-native');
-  const makePaint = () => ({
-    setColor: mockSetColor,
+  const makePaint = () => {
+    const paint = { color: '', ...unusedSetters };
+    return {
+      ...paint,
+      setColor(color: string) {
+        mockSetColor(color);
+        this.color = color;
+      },
+    };
+  };
+  const unusedSetters = {
     setAlphaf: jest.fn(),
     setStyle: jest.fn(),
     setStrokeWidth: jest.fn(),
     setStrokeCap: jest.fn(),
-  });
+  };
   const makeRecordingCanvas = () => ({
-    drawPath: jest.fn(),
+    drawPath: (path: { points: [number, number][] }, paint: { color: string }) =>
+      mockDrawPath(paint.color, path.points),
     drawCircle: jest.fn(),
   });
 
@@ -36,13 +49,17 @@ jest.mock('@shopify/react-native-skia', () => {
     StrokeCap: { Butt: 0, Round: 1, Square: 2 },
     Skia: {
       Path: {
-        Make: () => ({
-          addRect: jest.fn(),
-          moveTo: jest.fn(),
-          lineTo: jest.fn(),
-          quadTo: jest.fn(),
-          close: jest.fn(),
-        }),
+        Make: () => {
+          const points: [number, number][] = [];
+          return {
+            points,
+            addRect: jest.fn(),
+            moveTo: (x: number, y: number) => points.push([x, y]),
+            lineTo: (x: number, y: number) => points.push([x, y]),
+            quadTo: jest.fn(),
+            close: jest.fn(),
+          };
+        },
       },
       Paint: makePaint,
       Color: (color: string) => color,
@@ -252,11 +269,56 @@ describe('MapCanvas Component', () => {
       expect(colors().slice(-2)).toEqual([palette[scheme].text.primary, palette[scheme].hud.panel]);
     });
 
-    it('draws the selection, fill and brackets, in the same gold', () => {
-      draw({ selectedX: 22, selectedY: 17 });
-      expect(colors().filter((color) => color === accent.gold)).toHaveLength(2);
-      expect(colors()).not.toContain(palette.light.accent.gold);
+    it('draws the selection apart from the castle: veil under it, frame over it', () => {
+      mockDrawPath.mockClear();
+      draw({ cities: CITIES, selectedX: 24, selectedY: 18 });
+      const { pale, dark } = mapInks({ name: scheme, color: palette[scheme] });
+      expect(mockDrawPath.mock.calls.map(([color]) => color as string).slice(-6)).toEqual([
+        pale,
+        hud.panel,
+        accent.gold,
+        hud.panel,
+        dark,
+        pale,
+      ]);
     });
+  });
+
+  // 25 tiles of 44pt each way, from (12, 6) to (36, 30).
+  it.each([
+    ['first', 12, 6],
+    ['last', 36, 30],
+  ])('keeps the frame of a tile in the %s column and row inside the map', (_edge, x, y) => {
+    mockDrawPath.mockClear();
+    measure(
+      render(
+        <MapCanvas tiles={TILES} bounds={HOME} playerX={24} playerY={18} selectedX={x} selectedY={y} />,
+      ),
+    );
+    const points = mockDrawPath.mock.lastCall![1] as [number, number][];
+    expect(points).toHaveLength(12);
+    // Half of the dark edge, which is 5.28pt wide on a 44pt tile.
+    const reach = 2.64;
+    for (const at of points.flat()) {
+      expect(at).toBeGreaterThanOrEqual(reach - 0.001);
+      expect(at).toBeLessThanOrEqual(25 * 44 - reach + 0.001);
+    }
+  });
+
+  it('frames a tile away from the edges with the same gap on every side', () => {
+    mockDrawPath.mockClear();
+    measure(
+      render(
+        <MapCanvas tiles={TILES} bounds={HOME} playerX={24} playerY={18} selectedX={22} selectedY={17} />,
+      ),
+    );
+    const points = mockDrawPath.mock.lastCall![1] as [number, number][];
+    const [xs, ys] = [0, 1].map((axis) => points.map((point) => point[axis]!)) as [number[], number[]];
+    const gap = 44 * 0.14;
+    expect(Math.min(...xs)).toBeCloseTo(10 * 44 - gap);
+    expect(Math.max(...xs)).toBeCloseTo(11 * 44 + gap);
+    expect(Math.min(...ys)).toBeCloseTo(11 * 44 - gap);
+    expect(Math.max(...ys)).toBeCloseTo(12 * 44 + gap);
   });
 
   it('takes its corner controls away while a tile is selected', () => {

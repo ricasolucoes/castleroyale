@@ -105,6 +105,7 @@
     "no_cities": "No settlement was found in this window.",
     "refresh": "Refresh map",
     "map_accessibility": "Interactive world map",
+    "enter_city": "Enter city",
     "reset_to_city": "Center on city",
     "selected_tile": "Selected terrain",
     "no_tiles": "This spot on the map has no data yet.",
