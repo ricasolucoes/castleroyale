@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import { render, screen } from '@testing-library/react-native';
-import { palette, typography } from '@castleroyale/tooling/design-tokens';
+import { palette, spacing, typography } from '@castleroyale/tooling/design-tokens';
 
 import { SceneMessage } from '../src/shared/components/SceneMessage';
 
@@ -15,7 +15,22 @@ jest.mock('@expo/vector-icons', () => {
   return { MaterialCommunityIcons: (props: object) => <View testID="icon" {...props} /> };
 });
 
+const PHONE = { width: 412, height: 915, scale: 1, fontScale: 1 };
+const TABLET = { ...PHONE, width: 820, height: 1180 };
+const showOn = (window: typeof PHONE) => Dimensions.set({ window, screen: window });
+const styleOf = (text: string) => StyleSheet.flatten(screen.getByText(text).props['style']);
+const iconSize = () => screen.getByTestId('icon', { includeHiddenElements: true }).props['size'];
+const actionStyle = () =>
+  StyleSheet.flatten(screen.getByTestId('action').parent?.parent?.props['style']);
+const failure = (
+  <SceneMessage tone="problem" title="Falhou" detail="Causa" action={<View testID="action" />} />
+);
+
 describe('SceneMessage', () => {
+  const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+  beforeEach(() => showOn(PHONE));
+  afterAll(() => Dimensions.set(initial));
+
   it('marks a problem with an icon hidden from screen readers, keeping the title readable', () => {
     render(<SceneMessage tone="problem" title="Falhou" />);
 
@@ -41,28 +56,46 @@ describe('SceneMessage', () => {
     expect(screen.queryByTestId('icon', { includeHiddenElements: true })).toBeNull();
   });
 
-  it('puts an action below the message, in the lower half and as wide as the column', () => {
-    render(
-      <SceneMessage
-        tone="problem"
-        title="Falhou"
-        detail="Causa"
-        action={<View testID="action" />}
-      />,
-    );
+  it('keeps message and action as one centred group that scrolls when it does not fit', () => {
+    render(failure);
 
-    // Equal shares of the free height: the action starts past the middle.
-    expect(StyleSheet.flatten(screen.getByLabelText('Falhou').props['style'])).toMatchObject({
-      flex: 1,
-      justifyContent: 'space-evenly',
+    const scene = screen.getByLabelText('Falhou');
+    expect(StyleSheet.flatten(scene.props['contentContainerStyle'])).toMatchObject({
+      flexGrow: 1,
+      justifyContent: 'center',
+      gap: spacing['2xl'],
+      paddingHorizontal: spacing.lg,
     });
-    expect(StyleSheet.flatten(screen.getByTestId('action').parent?.parent?.props['style'])).toEqual({
-      width: '100%',
-      maxWidth: 576,
+    expect(scene.props['alwaysBounceVertical']).toBe(false);
+  });
+
+  it('fills the margins of a phone with the action, at the phone sizes', () => {
+    render(failure);
+
+    expect(actionStyle()).toEqual({ width: '100%', maxWidth: 576 });
+    expect(iconSize()).toBe(spacing['2xl']);
+    expect(styleOf('Falhou').fontSize).toBe(typography.heading.size);
+    expect(styleOf('Causa').fontSize).toBe(typography.body.size);
+  });
+
+  it('goes up one token on a tablet and holds the action to the group', () => {
+    showOn(TABLET);
+    render(failure);
+
+    expect(actionStyle()).toEqual({ width: '100%', maxWidth: 384 });
+    expect(iconSize()).toBe(spacing['3xl']);
+    expect(styleOf('Falhou').fontSize).toBe(typography.title.size);
+    expect(styleOf('Causa')).toMatchObject({
+      fontSize: typography.heading.size,
+      fontWeight: typography.body.weight,
     });
-    expect(StyleSheet.flatten(screen.getByText('Causa').props['style']).fontSize).toBe(
-      typography.body.size,
-    );
+  });
+
+  it('keeps the phone sizes on a phone held sideways', () => {
+    showOn({ ...PHONE, width: 915, height: 412 });
+    render(failure);
+
+    expect(iconSize()).toBe(spacing['2xl']);
   });
 
   it('stays centred, with its detail as a caption, when there is nothing to do', () => {

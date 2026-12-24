@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Text } from '@/shared/components/Text';
@@ -34,59 +34,95 @@ const ICONS = {
  * The spinner runs only while something genuinely is in flight; there is no
  * synthetic progress here, because none of these waits report progress.
  *
- * With an action, the free height is shared equally above the message, between it
- * and the action, and below. That puts the action in the lower half and holds it
- * off the bottom edge by the same share, so it clears the system's own area there
- * without an inset, which the tab bar would already have taken.
+ * With an action, message and action are one centred group with a fixed gap. The
+ * message is the taller part, so the action lands just below the middle, near the
+ * thumb and clear of the bottom edge. The group scrolls when large text or a short
+ * screen leaves it no room.
+ *
+ * On a screen wider than the app's reading column both ways, a tablet, icon and
+ * text go up one token and the action stops at a width that still belongs to the
+ * message. A phone on its side is not one: it has no height to spare.
  *
  * A problem is marked by the icon, not by a red title: `danger` does not reach
  * 4.5:1 as text on the dark theme.
  */
 export function SceneMessage({ tone, title, detail, action }: SceneMessageProps) {
   const theme = useTheme();
+  const { width, height } = useWindowDimensions();
   const hasAction = action !== undefined;
+  const columnWidth = theme.spacing['3xl'] * 12;
+  const isTablet = Math.min(width, height) > columnWidth;
+  const detailVariant = hasAction ? 'body' : 'caption';
+  const tabletDetailVariant = hasAction ? 'heading' : 'label';
 
-  return (
-    <View
-      accessibilityRole="alert"
-      accessibilityLabel={title}
-      style={{
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: hasAction ? 'space-evenly' : 'center',
-        gap: theme.spacing.md,
-        paddingVertical: theme.spacing.xl,
-        // An action lines up with the margins of the screens around it.
-        paddingHorizontal: hasAction ? theme.spacing.lg : theme.spacing.xl,
-        backgroundColor: theme.color.bg.base,
-      }}
-    >
-      <View style={{ alignItems: 'center', gap: theme.spacing.md }}>
-        {tone === 'working' && <ActivityIndicator color={theme.color.accent.bronze} />}
-        {tone !== 'working' && (
-          <MaterialCommunityIcons
-            aria-hidden
-            name={ICONS[tone]}
-            size={theme.spacing['2xl']}
-            color={tone === 'problem' ? theme.color.danger : theme.color.text.secondary}
-          />
-        )}
-        <Text variant="heading" style={{ textAlign: 'center' }}>
-          {title}
+  const message = (
+    <View style={{ alignItems: 'center', gap: theme.spacing.md }}>
+      {tone === 'working' && <ActivityIndicator color={theme.color.accent.bronze} />}
+      {tone !== 'working' && (
+        <MaterialCommunityIcons
+          aria-hidden
+          name={ICONS[tone]}
+          size={theme.spacing[isTablet ? '3xl' : '2xl']}
+          color={tone === 'problem' ? theme.color.danger : theme.color.text.secondary}
+        />
+      )}
+      <Text variant={isTablet ? 'title' : 'heading'} style={{ textAlign: 'center' }}>
+        {title}
+      </Text>
+      {detail !== undefined && (
+        <Text
+          variant={isTablet ? tabletDetailVariant : detailVariant}
+          color={theme.color.text.secondary}
+          // One size up, but still the weight of supporting text.
+          style={{ textAlign: 'center', fontWeight: theme.typography[detailVariant].weight }}
+        >
+          {detail}
         </Text>
-        {detail !== undefined && (
-          <Text
-            variant={hasAction ? 'body' : 'caption'}
-            color={theme.color.text.secondary}
-            style={{ textAlign: 'center' }}
-          >
-            {detail}
-          </Text>
-        )}
-      </View>
-      {hasAction && (
-        <View style={{ width: '100%', maxWidth: theme.spacing['3xl'] * 12 }}>{action}</View>
       )}
     </View>
+  );
+
+  if (!hasAction) {
+    return (
+      <View
+        accessibilityRole="alert"
+        accessibilityLabel={title}
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingVertical: theme.spacing.xl,
+          paddingHorizontal: theme.spacing.xl,
+          backgroundColor: theme.color.bg.base,
+        }}
+      >
+        {message}
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      accessibilityRole="alert"
+      accessibilityLabel={title}
+      // Inside a tab that already scrolls, a pull has to reach that tab's refresh.
+      alwaysBounceVertical={false}
+      keyboardShouldPersistTaps="handled"
+      style={{ backgroundColor: theme.color.bg.base }}
+      contentContainerStyle={{
+        flexGrow: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: theme.spacing['2xl'],
+        paddingVertical: theme.spacing.xl,
+        // The action lines up with the margins of the screens around it.
+        paddingHorizontal: theme.spacing.lg,
+      }}
+    >
+      {message}
+      <View style={{ width: '100%', maxWidth: isTablet ? theme.spacing['3xl'] * 8 : columnWidth }}>
+        {action}
+      </View>
+    </ScrollView>
   );
 }
