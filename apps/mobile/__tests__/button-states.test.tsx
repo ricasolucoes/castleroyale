@@ -45,6 +45,13 @@ describe.each(['light', 'dark'] as const)('Button in the %s theme', (theme) => {
     mockScheme = theme;
   });
 
+  it('renders the primary label at AA', () => {
+    const { color, backgroundColor } = look({ variant: 'primary' });
+
+    expect(backgroundColor).toBe(palette[theme].accent.bronze);
+    expect(contrast(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(VARIANTS)('gives disabled %s its own surface and text, at AA', (variant) => {
     const active = look({ variant });
     const disabled = look({ variant, disabled: true });

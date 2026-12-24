@@ -1,17 +1,21 @@
-import { getGoogleFirebaseIdentityToken, getFirebaseConfig, isFirebaseConfigured } from '../src/features/auth/firebaseAuth';
+import { socialProviders } from '../src/features/auth/firebaseAuth';
 
-describe('Firebase Auth helper', () => {
-  it('reads firebase configuration from environment or extra', () => {
-    const config = getFirebaseConfig();
-    expect(config).toBeDefined();
-    expect(typeof isFirebaseConfigured()).toBe('boolean');
+describe('social providers', () => {
+  const env = { ...process.env };
+  afterEach(() => {
+    process.env = { ...env };
+    jest.resetModules();
   });
 
-  it('resolves fallback identity token in development mode', async () => {
-    const defaultToken = await getGoogleFirebaseIdentityToken();
-    expect(defaultToken).toBe('jogador.google@ricasolucoes.com.br');
+  it('has none, since nothing obtains a token yet', () => {
+    expect(socialProviders).toEqual([]);
+  });
 
-    const emailToken = await getGoogleFirebaseIdentityToken('custom.player@ricasolucoes.com.br');
-    expect(emailToken).toBe('custom.player@ricasolucoes.com.br');
+  it('is not switched on by Firebase keys alone', () => {
+    process.env['EXPO_PUBLIC_FIREBASE_API_KEY'] = 'chave-ficticia';
+    process.env['EXPO_PUBLIC_FIREBASE_PROJECT_ID'] = 'projeto-ficticio';
+    jest.resetModules();
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    expect(require('../src/features/auth/firebaseAuth').socialProviders).toEqual([]);
   });
 });

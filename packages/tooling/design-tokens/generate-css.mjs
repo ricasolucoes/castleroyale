@@ -34,7 +34,7 @@ const themeBlock = (themeName, theme) => [
   themeName === 'light' ? ':root {' : "[data-theme='" + themeName + "'] {",
   themeName === 'light' ? '    color-scheme: light;' : '    color-scheme: dark;',
   ...flatten(theme).map(([path, value]) => '    ' + cssName(path) + ': ' + value + ';'),
-  ...flatten(resourceColors, ['resource']).map(([path, value]) => '    ' + cssName(path) + ': ' + value + ';'),
+  ...flatten(resourceColors[themeName], ['resource']).map(([path, value]) => '    ' + cssName(path) + ': ' + value + ';'),
   ...flatten(spacing, ['spacing']).map(([path, value]) => '    ' + cssName(path) + ': ' + unit(path, value) + ';'),
   ...flatten(radius, ['radius']).map(([path, value]) => '    ' + cssName(path) + ': ' + unit(path, value) + ';'),
   ...flatten(typography, ['typography']).map(([path, value]) => '    ' + cssName(path) + ': ' + unit(path, value) + ';'),

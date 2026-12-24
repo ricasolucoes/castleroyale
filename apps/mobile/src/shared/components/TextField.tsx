@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -21,9 +21,23 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'accessibilityLabel'
  *
  * The error is `text.primary` beside a `danger` icon: `danger` itself does not
  * reach 4.5:1 as text on the dark theme.
+ *
+ * The outline is `text.secondary`, as in a `secondary` Button: `border.*` stays
+ * under 3:1 on every surface a field sits on. Focus doubles its width and takes
+ * the same amount off the margin, so nothing around it moves.
  */
-export function TextField({ label, hint, error, trailing, ...input }: TextFieldProps) {
+export function TextField({
+  label,
+  hint,
+  error,
+  trailing,
+  onFocus,
+  onBlur,
+  ...input
+}: TextFieldProps) {
   const theme = useTheme();
+  const [isFocused, setIsFocused] = useState(false);
+  const outline = isFocused ? theme.color.text.primary : theme.color.text.secondary;
 
   return (
     <View style={{ gap: theme.spacing.xs }}>
@@ -32,8 +46,9 @@ export function TextField({ label, hint, error, trailing, ...input }: TextFieldP
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          borderWidth: 1,
-          borderColor: error ? theme.color.danger : theme.color.border.strong,
+          borderWidth: isFocused ? 2 : 1,
+          margin: isFocused ? -1 : 0,
+          borderColor: error ? theme.color.danger : outline,
           borderRadius: theme.radius.md,
           backgroundColor: theme.color.surface.raised,
         }}
@@ -43,10 +58,23 @@ export function TextField({ label, hint, error, trailing, ...input }: TextFieldP
           accessibilityHint={error ?? hint}
           placeholderTextColor={theme.color.text.secondary}
           {...input}
+          onFocus={(event) => {
+            setIsFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setIsFocused(false);
+            onBlur?.(event);
+          }}
           style={{
             flex: 1,
             // Without it a web input keeps its intrinsic width and pushes `trailing` out.
             minWidth: 0,
+            // The frame shows the focus; the browser would draw a second one inside it.
+            // Firefox ignores the width while the style is its default `auto`, and
+            // React Native has no `none`.
+            outlineStyle: 'solid',
+            outlineWidth: 0,
             minHeight: theme.minTouchTarget,
             paddingHorizontal: theme.spacing.md,
             color: theme.color.text.primary,

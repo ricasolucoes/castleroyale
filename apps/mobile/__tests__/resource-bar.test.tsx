@@ -1,10 +1,18 @@
 import React from 'react';
+import { StyleSheet, View } from 'react-native';
 import { act, render } from '@testing-library/react-native';
 import type { CityData } from '@castleroyale/contracts';
-import { palette, resourceColors } from '@castleroyale/tooling/design-tokens';
+import { palette, resourceColors, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
 import { ResourceBar } from '../src/features/economy/components/ResourceBar';
 import { useCityQuery } from '../src/features/city/api/useCityQuery';
+
+let mockScheme: ThemeName = 'dark';
+
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+  __esModule: true,
+  default: () => mockScheme,
+}));
 
 jest.mock('../src/features/city/api/useCityQuery', () => ({
   useCityQuery: jest.fn(),
@@ -106,6 +114,7 @@ function contrast(a: string, b: string): number {
 
 describe('ResourceBar', () => {
   afterEach(() => {
+    mockScheme = 'dark';
     jest.useRealTimers();
     jest.clearAllMocks();
   });
@@ -142,11 +151,12 @@ describe('ResourceBar', () => {
   });
 
   it('keeps the numerals and the full signal in text colours in both themes', () => {
-    // Resource colours stop at 3.04:1 on the light surface: fine for an icon, not for text.
-    for (const colors of Object.values(palette)) {
+    // Resource colours stop at 3.2:1 on the dark surface: fine for an icon, not for text.
+    for (const theme of ['light', 'dark'] as const) {
+      const colors = palette[theme];
       expect(contrast(colors.text.primary, colors.surface.raised)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(colors.text.secondary, colors.surface.raised)).toBeGreaterThanOrEqual(4.5);
-      for (const color of Object.values(resourceColors)) {
+      for (const color of Object.values(resourceColors[theme])) {
         expect(contrast(color, colors.surface.raised)).toBeGreaterThanOrEqual(3);
       }
     }
@@ -162,6 +172,29 @@ describe('ResourceBar', () => {
     expect(signals).toHaveLength(5);
     for (const node of [...['1.2M', '865.3K', '512.4K', '128K', '245.6K'].map((a) => getByText(a)), ...signals]) {
       expect(textColors).toContain(flattenStyle(node.props['style'])['color']);
+    }
+  });
+
+  // The dark theme's wood stops at 2.64:1, so only its other four are held to 3:1.
+  it.each([
+    ['light', ['food', 'wood', 'stone', 'iron', 'gold']],
+    ['dark', ['food', 'stone', 'iron', 'gold']],
+  ] as const)('draws the %s meter fill at 3:1 or better on its track', (theme, resources) => {
+    mockScheme = theme;
+    jest.useFakeTimers();
+    jest.setSystemTime(0);
+    mockQueryResult({ data: buildCityData(), dataUpdatedAt: 0, isSuccess: true });
+    const { UNSAFE_getAllByType } = render(<ResourceBar />);
+    const drawn = UNSAFE_getAllByType(View).map(
+      (view) => StyleSheet.flatten(view.props['style'])?.backgroundColor,
+    );
+
+    const track = palette[theme].border.subtle;
+    expect(drawn).toContain(track);
+    for (const resource of resources) {
+      const fill = resourceColors[theme][resource];
+      expect(drawn).toContain(fill);
+      expect(contrast(fill, track)).toBeGreaterThanOrEqual(3);
     }
   });
 

@@ -24,6 +24,11 @@ export type ThemeColors = {
   surface: { raised: string; overlay: string };
   border: { subtle: string; strong: string };
   text: { primary: string; secondary: string; inverse: string };
+  /**
+   * `gold` is for icons, outlines and fills, never for text: on the light theme
+   * it is under 4.5:1 on every surface. The map draws the dark theme's `gold` in
+   * both themes, so the light one is not bound by the terrain around it.
+   */
   accent: { bronze: string; gold: string; steel: string };
   /**
    * The HUD's own surface, over the live world.
@@ -45,11 +50,11 @@ export const palette: Record<ThemeName, ThemeColors> = {
     surface: { raised: '#FFFFFF', overlay: '#FFFFFF' },
     border: { subtle: '#D8CDB6', strong: '#B9A984' },
     text: { primary: '#1A1712', secondary: '#5B5344', inverse: '#F4EEE2' },
-    accent: { bronze: '#B4762E', gold: '#C08A2E', steel: '#2B4B7A' },
+    accent: { bronze: '#905E25', gold: '#A97A29', steel: '#2B4B7A' },
     hud: { panel: '#FBF7EE', edge: '#C6B896' },
     danger: '#A4212B',
     success: '#3F7A4F',
-    warning: '#C08A2E',
+    warning: '#8B6421',
   },
   dark: {
     bg: { base: '#0E1116', sunken: '#080A0E' },
@@ -64,14 +69,29 @@ export const palette: Record<ThemeName, ThemeColors> = {
   },
 };
 
-/** Resource colours are their own group so a counter is recognisable at a glance. */
-export const resourceColors = {
-  food: '#7A9A4F',
-  wood: '#8A6236',
-  stone: '#8C8C87',
-  iron: '#6E7B8B',
-  gold: '#C08A2E',
-} as const;
+export type ResourceKey = 'food' | 'wood' | 'stone' | 'iron' | 'gold';
+
+/**
+ * Resource colours are their own group so a counter is recognisable at a glance.
+ * Same hues in both themes; the light ones are darker so the capacity meter
+ * reaches 3:1 against its `border.subtle` track.
+ */
+export const resourceColors: Record<ThemeName, Record<ResourceKey, string>> = {
+  light: {
+    food: '#60793E',
+    wood: '#8A6236',
+    stone: '#71716D',
+    iron: '#667281',
+    gold: '#936923',
+  },
+  dark: {
+    food: '#7A9A4F',
+    wood: '#8A6236',
+    stone: '#8C8C87',
+    iron: '#6E7B8B',
+    gold: '#C08A2E',
+  },
+};
 
 /**
  * Rarity colours. Rarity is never communicated by colour alone — always pair
@@ -163,7 +183,6 @@ export const motion = {
 export const MIN_TOUCH_TARGET = 44;
 
 export type Theme = ThemeColors;
-export type ResourceKey = keyof typeof resourceColors;
 export type RarityKey = keyof typeof rarityColors;
 export type TerrainKey = keyof typeof terrainColors;
 

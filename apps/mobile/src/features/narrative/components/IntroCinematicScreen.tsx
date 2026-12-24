@@ -8,11 +8,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 
 import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Button } from '@/shared/components/Button';
 import { Text } from '@/shared/components/Text';
-import { useTheme } from '@/theme';
+import { ThemeScope, useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
 type StoryChapter = {
@@ -65,7 +66,17 @@ export type IntroCinematicScreenProps = {
   onComplete?: () => void;
 };
 
-export function IntroCinematicScreen({ onComplete }: IntroCinematicScreenProps) {
+/** The backdrop is darkened art in both themes, so the whole screen stays dark. */
+export function IntroCinematicScreen(props: IntroCinematicScreenProps) {
+  return (
+    <ThemeScope value="dark">
+      <StatusBar style="light" />
+      <IntroChapters {...props} />
+    </ThemeScope>
+  );
+}
+
+function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
@@ -127,7 +138,7 @@ export function IntroCinematicScreen({ onComplete }: IntroCinematicScreenProps) 
   const styles = StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: '#090B0E',
+      backgroundColor: theme.color.bg.base,
     },
     artworkContainer: {
       ...StyleSheet.absoluteFill,
@@ -139,49 +150,51 @@ export function IntroCinematicScreen({ onComplete }: IntroCinematicScreenProps) 
     },
     vignetteOverlay: {
       ...StyleSheet.absoluteFill,
-      backgroundColor: 'rgba(9, 11, 14, 0.45)',
+      backgroundColor: theme.color.bg.base,
+      opacity: 0.45,
     },
-    gradientBottom: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
-      height: '65%',
-      backgroundColor: 'rgba(9, 11, 14, 0.88)',
-    },
-    safeArea: {
-      flex: 1,
-      justifyContent: 'space-between',
-    },
+    // Text never sits on the art itself: the sky of chapter 1 is nearly white.
     header: {
       paddingHorizontal: theme.spacing.lg,
       paddingTop: theme.spacing.md,
-      gap: theme.spacing.md,
+      paddingBottom: theme.spacing.xs,
+      gap: theme.spacing.xs,
+      backgroundColor: theme.color.bg.base,
     },
     progressRow: {
       flexDirection: 'row',
+      alignItems: 'center',
+      height: theme.spacing.sm,
       gap: theme.spacing.xs,
     },
-    progressBarBackground: {
+    // Read: solid. Current: twice as tall. To come: an empty outline.
+    segment: {
       flex: 1,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: 'rgba(255, 255, 255, 0.2)',
-      overflow: 'hidden',
+      height: theme.spacing.xs,
+      borderRadius: theme.radius.full,
+      borderWidth: 1,
+      borderColor: theme.color.text.secondary,
     },
-    progressBarFill: {
-      height: '100%',
-      borderRadius: 2,
+    segmentRead: {
+      backgroundColor: theme.color.text.secondary,
+    },
+    segmentCurrent: {
+      height: theme.spacing.sm,
+      borderColor: theme.color.accent.gold,
       backgroundColor: theme.color.accent.gold,
     },
     headerNav: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
+      gap: theme.spacing.md,
     },
-    skipText: {
-      paddingVertical: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.sm,
+    skipButton: {
+      flexShrink: 1,
+      minWidth: theme.minTouchTarget,
+      minHeight: theme.minTouchTarget,
+      justifyContent: 'center',
+      paddingLeft: theme.spacing.sm,
     },
     touchSteppingArea: {
       flex: 1,
@@ -193,15 +206,14 @@ export function IntroCinematicScreen({ onComplete }: IntroCinematicScreenProps) 
     touchStepRight: {
       flex: 2,
     },
-    contentBox: {
+    // As tall as its text, at any font size, so no line can reach the art.
+    contentPanel: {
       paddingHorizontal: theme.spacing.xl,
-      paddingBottom: theme.spacing.xl,
-      gap: theme.spacing.md,
+      paddingVertical: theme.spacing.xl,
+      backgroundColor: theme.color.bg.base,
     },
-    chapterTag: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.xs,
+    contentBox: {
+      gap: theme.spacing.md,
     },
     bodyText: {
       lineHeight: theme.typography.body.size * 1.5,
@@ -241,86 +253,76 @@ export function IntroCinematicScreen({ onComplete }: IntroCinematicScreenProps) 
           />
         </Animated.View>
         <View style={styles.vignetteOverlay} />
-        <View style={styles.gradientBottom} />
       </View>
 
-      <SafeAreaView style={styles.safeArea}>
-        {/* Progress Bar & Skip */}
-        <View style={styles.header}>
-          <View style={styles.progressRow} accessibilityRole="progressbar">
-            {CHAPTERS.map((ch, idx) => (
-              <View key={ch.id} style={styles.progressBarBackground}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width:
-                        idx < currentChapterIndex
-                          ? '100%'
-                          : idx === currentChapterIndex
-                            ? '100%'
-                            : '0%',
-                      opacity: idx <= currentChapterIndex ? 1 : 0,
-                    },
-                  ]}
-                />
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.headerNav}>
-            <Text variant="caption" color={theme.color.accent.gold}>
-              {t('intro.chapter_count', {
-                current: currentChapterIndex + 1,
-                total: CHAPTERS.length,
-              })}
-            </Text>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('intro.skip')}
-              onPress={handleFinish}
-              style={styles.skipText}
-              hitSlop={12}
-            >
-              <Text variant="label" color={theme.color.text.secondary}>
-                {t('intro.skip')} ✕
-              </Text>
-            </Pressable>
-          </View>
+      {/* Progress Bar & Skip */}
+      <SafeAreaView testID="intro-header" edges={['top', 'left', 'right']} style={styles.header}>
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: CHAPTERS.length, now: currentChapterIndex + 1 }}
+          style={styles.progressRow}
+        >
+          {CHAPTERS.map((chapter, index) => (
+            <View
+              key={chapter.id}
+              testID={`intro-segment-${chapter.id}`}
+              style={[
+                styles.segment,
+                index < currentChapterIndex && styles.segmentRead,
+                index === currentChapterIndex && styles.segmentCurrent,
+              ]}
+            />
+          ))}
         </View>
 
-        {/* Tap areas for navigation */}
-        <View style={styles.touchSteppingArea}>
-          <Pressable
-            style={styles.touchStepLeft}
-            onPress={handlePrevious}
-            accessibilityLabel={t('intro.previous')}
-          />
-          <Pressable
-            style={styles.touchStepRight}
-            onPress={handleNext}
-            accessibilityLabel={isLastChapter ? t('intro.start_journey') : t('intro.next')}
-          />
-        </View>
-
-        {/* Narrative Content */}
-        <Animated.View style={[styles.contentBox, { opacity: fadeAnim }]}>
-          <View style={styles.chapterTag}>
-            <Text variant="label" color={theme.color.accent.gold}>
-              ✦ {t(currentChapter.subtitleKey)}
-            </Text>
-          </View>
-
-          <Text variant="display" color={theme.color.text.primary}>
-            {t(currentChapter.titleKey)}
+        <View style={styles.headerNav}>
+          <Text variant="caption">
+            {t('intro.chapter_count', {
+              current: currentChapterIndex + 1,
+              total: CHAPTERS.length,
+            })}
           </Text>
 
-          <Text
-            variant="body"
-            color={theme.color.text.secondary}
-            style={styles.bodyText}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('intro.skip')}
+            onPress={handleFinish}
+            style={styles.skipButton}
           >
+            <Text variant="label">{t('intro.skip')} ✕</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+
+      {/* Tap areas for navigation */}
+      <View style={styles.touchSteppingArea}>
+        <Pressable
+          style={styles.touchStepLeft}
+          onPress={handlePrevious}
+          accessibilityLabel={t('intro.previous')}
+        />
+        <Pressable
+          style={styles.touchStepRight}
+          onPress={handleNext}
+          accessibilityLabel={isLastChapter ? t('intro.start_journey') : t('intro.next')}
+        />
+      </View>
+
+      {/* Narrative Content */}
+      <SafeAreaView
+        testID="intro-panel"
+        edges={['bottom', 'left', 'right']}
+        style={styles.contentPanel}
+      >
+        <Animated.View style={[styles.contentBox, { opacity: fadeAnim }]}>
+          <Text variant="label" color={theme.color.accent.gold}>
+            {t(currentChapter.subtitleKey)}
+          </Text>
+
+          <Text variant="display">{t(currentChapter.titleKey)}</Text>
+
+          <Text variant="body" color={theme.color.text.secondary} style={styles.bodyText}>
             {t(currentChapter.bodyKey)}
           </Text>
 

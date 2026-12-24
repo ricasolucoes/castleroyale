@@ -113,9 +113,7 @@ export function WorldArtGallery({ open = true, onClose }: WorldArtGalleryProps) 
       <View style={styles.modal}>
         <View style={styles.header}>
           <View style={styles.titleGroup}>
-            <Text variant="heading" color={theme.color.accent.gold}>
-              {t('world.art_title')}
-            </Text>
+            <Text variant="heading">{t('world.art_title')}</Text>
             <Text variant="caption" color={theme.color.text.secondary}>
               {t('world.art_copy')}
             </Text>

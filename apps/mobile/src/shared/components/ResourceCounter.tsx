@@ -65,7 +65,7 @@ export function useResourceCounterHeight(): number {
  * The icon and the full-storage signal share the first line, and the numeral has
  * the second to itself: five counters fit a 360pt screen, and a full one is no
  * taller than the rest. The resource's colour stays on the icon and the meter,
- * since most of them do not reach 4.5:1 as text.
+ * since not all of them reach 4.5:1 as text in both themes.
  */
 export function ResourceCounter({
   resource,

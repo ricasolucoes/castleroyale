@@ -15,6 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ApiError, apiRequest } from '@/api/client';
 import { getAccountKind, saveAccountKind } from '@/features/auth/SecureStorage';
 import { Button } from '@/shared/components/Button';
+import { PasswordField } from '@/shared/components/PasswordField';
 import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
@@ -87,7 +88,6 @@ export function GuestUpgradeScreen() {
   const passwordInput = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [status, setStatus] = useState<'editing' | 'pending' | 'done' | 'linked'>('editing');
   const [errors, setErrors] = useState<FormErrors>({});
   const isPending = status === 'pending';
@@ -234,14 +234,12 @@ export function GuestUpgradeScreen() {
               textContentType="emailAddress"
               value={email}
             />
-            <TextField
+            <PasswordField
               ref={passwordInput}
               label={t('auth.password_label')}
               hint={t('auth.password_hint')}
               error={errors.password && t(errors.password)}
-              autoCapitalize="none"
               autoComplete="new-password"
-              autoCorrect={false}
               editable={!isPending}
               onChangeText={(value) => {
                 setPassword(value);
@@ -249,24 +247,7 @@ export function GuestUpgradeScreen() {
               }}
               onSubmitEditing={() => void upgrade()}
               returnKeyType="done"
-              secureTextEntry={!isPasswordVisible}
               textContentType="newPassword"
-              trailing={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t(
-                    isPasswordVisible ? 'auth.hide_password' : 'auth.show_password',
-                  )}
-                  onPress={() => setIsPasswordVisible((visible) => !visible)}
-                  style={styles.iconButton}
-                >
-                  <MaterialCommunityIcons
-                    name={isPasswordVisible ? 'eye-off' : 'eye'}
-                    size={theme.spacing.xl}
-                    color={theme.color.text.secondary}
-                  />
-                </Pressable>
-              }
               value={password}
             />
             {errors.form && (

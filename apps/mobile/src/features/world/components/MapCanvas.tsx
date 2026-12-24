@@ -19,6 +19,7 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 import type { WorldTile } from '@castleroyale/contracts';
+import { palette } from '@castleroyale/tooling/design-tokens';
 
 import {
   clampCamera,
@@ -61,6 +62,14 @@ export type MapCanvasProps = {
   actions?: ReactNode;
   onTilePress?: (x: number, y: number) => void;
 };
+
+/**
+ * The gold of the selection and of the player's city, and the edge around that
+ * city. Both sit on terrain, which is the same in both themes, so both come from
+ * the dark palette: the light gold is tuned for light surfaces and sinks into it.
+ */
+const MAP_GOLD = palette.dark.accent.gold;
+const MAP_GOLD_EDGE = palette.dark.hud.panel;
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -285,12 +294,12 @@ function drawSelection(canvas: SkCanvas, theme: AppTheme, rect: Rect, strokeWidt
   const fillPath = Skia.Path.Make();
   fillPath.addRect(Skia.XYWHRect(x, y, w, h));
   const fillPaint = Skia.Paint();
-  fillPaint.setColor(Skia.Color(theme.color.accent.gold));
+  fillPaint.setColor(Skia.Color(MAP_GOLD));
   fillPaint.setAlphaf(0.18);
   canvas.drawPath(fillPath, fillPaint);
 
   const paint = Skia.Paint();
-  paint.setColor(Skia.Color(theme.color.accent.gold));
+  paint.setColor(Skia.Color(MAP_GOLD));
   paint.setStyle(PaintStyle.Stroke);
   paint.setStrokeWidth(strokeWidth);
 
@@ -492,8 +501,8 @@ function MapScene({
     // 3. Cities: a filled castle once a tile is big enough to hold one, a dot below that.
     for (const command of commands) {
       if (command.kind !== 'marker') continue;
-      const color =
-        command.marker === 'player' ? theme.color.accent.gold : theme.color.text.primary;
+      const isPlayer = command.marker === 'player';
+      const color = isPlayer ? MAP_GOLD : theme.color.text.primary;
       const paint = Skia.Paint();
       paint.setColor(Skia.Color(color));
 
@@ -517,10 +526,12 @@ function MapScene({
           height: tileSize,
         });
       }
-      // The dark edge goes under the fill, so a castle stands off any terrain,
-      // and again thinly over it, to keep the towers and the gate apart.
+      // The edge goes under the fill, so a castle stands off any terrain, and
+      // again thinly over it, to keep the towers and the gate apart. It has to
+      // oppose the fill: `hud.panel` does for the other cities, whose fill swaps
+      // with the theme, but on the light theme it is too pale around gold.
       const edgePaint = Skia.Paint();
-      edgePaint.setColor(Skia.Color(theme.color.hud.panel));
+      edgePaint.setColor(Skia.Color(isPlayer ? MAP_GOLD_EDGE : theme.color.hud.panel));
       edgePaint.setStyle(PaintStyle.Stroke);
       edgePaint.setStrokeWidth(hairline * 2.5);
       canvas.drawPath(castlePath, edgePaint);

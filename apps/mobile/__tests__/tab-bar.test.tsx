@@ -2,15 +2,24 @@ import React from 'react';
 import { Platform } from 'react-native';
 import { render } from '@testing-library/react-native';
 import { CATALOGUES } from '@castleroyale/localization';
-import { MIN_TOUCH_TARGET, typography } from '@castleroyale/tooling/design-tokens';
+import { MIN_TOUCH_TARGET, palette, typography, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
 import TabLayout from '../app/(tabs)/_layout';
 
 type ScreenOptions = {
-  tabBarStyle: { height: number };
+  tabBarStyle: { height: number; backgroundColor: string };
+  tabBarActiveTintColor: string;
+  tabBarInactiveTintColor: string;
   tabBarItemStyle: { paddingTop: number };
   tabBarLabelStyle: { fontSize: number; lineHeight: number };
 };
+
+let mockScheme: ThemeName = 'dark';
+
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+  __esModule: true,
+  default: () => mockScheme,
+}));
 
 let mockBottomInset = 0;
 let mockFontScale = 1;
@@ -43,6 +52,18 @@ jest.mock('../src/features/economy/components/ResourceBar', () => ({ ResourceBar
  */
 const NAVIGATOR_CHROME = 1 + 5 + 28 + 5;
 
+/** WCAG 2.x contrast ratio between two `#RRGGBB` colours. */
+function contrast(a: string, b: string): number {
+  const luminance = (hex: string) =>
+    [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+      const channel = parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16) / 255;
+      const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      return sum + weight * linear;
+    }, 0);
+  const [first, second] = [luminance(a), luminance(b)];
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
 function options(bottomInset: number, fontScale = 1): ScreenOptions {
   mockBottomInset = bottomInset;
   mockFontScale = fontScale;
@@ -56,6 +77,18 @@ describe('Tab bar', () => {
 
   afterEach(() => {
     Platform.OS = originalOS;
+    mockScheme = 'dark';
+  });
+
+  it.each(['light', 'dark'] as const)('labels every tab at AA in the %s theme', (theme) => {
+    mockScheme = theme;
+    const { tabBarStyle, tabBarActiveTintColor, tabBarInactiveTintColor } = options(0);
+
+    expect(tabBarStyle.backgroundColor).toBe(palette[theme].surface.raised);
+    expect(tabBarActiveTintColor).not.toBe(tabBarInactiveTintColor);
+    for (const tint of [tabBarActiveTintColor, tabBarInactiveTintColor]) {
+      expect(contrast(tint, tabBarStyle.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it.each([0, 24, 34])('fits a whole label line above a %i bottom inset', (inset) => {

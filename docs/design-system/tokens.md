@@ -31,18 +31,28 @@ Semantic names, never literal ones. A component asks for `surface.raised`, never
 | `text.primary` | `#1A1712` | `#ECE6DA` | Body |
 | `text.secondary` | `#5B5344` | `#9AA3B0` | Supporting |
 | `text.inverse` | `#F4EEE2` | `#0E1116` | On accent fills |
-| `accent.bronze` | `#B4762E` | `#C98C3E` | Primary action |
-| `accent.gold` | `#C08A2E` | `#DBA748` | Rarity, highlight |
+| `accent.bronze` | `#905E25` | `#C98C3E` | Primary action, active tab |
+| `accent.gold` | `#A97A29` | `#DBA748` | Rarity, highlight. Icons and outlines, not text |
 | `accent.steel` | `#2B4B7A` | `#3D6299` | Info, links |
 | `danger` | `#A4212B` | `#C4323D` | Destructive, defeat |
 | `success` | `#3F7A4F` | `#4F9463` | Confirmation, victory |
-| `warning` | `#C08A2E` | `#DBA748` | Caution |
+| `warning` | `#8B6421` | `#DBA748` | Caution |
 
-Resource colours (`food`, `wood`, `stone`, `iron`, `gold`) are their own token
-group so a counter is recognisable at a glance. They colour the icon and the
-capacity meter only. Amounts use `text.primary`: on `surface.raised` the resource
-colours go down to 3.04:1 (light `gold`) and 3.20:1 (dark `wood`), enough for an
-icon and not for text.
+Resource colours are their own token group so a counter is recognisable at a
+glance:
+
+| Resource | Light | Dark |
+|----------|-------|------|
+| `food` | `#60793E` | `#7A9A4F` |
+| `wood` | `#8A6236` | `#8A6236` |
+| `stone` | `#71716D` | `#8C8C87` |
+| `iron` | `#667281` | `#6E7B8B` |
+| `gold` | `#936923` | `#C08A2E` |
+
+They colour the icon and the capacity meter only. Amounts use `text.primary`: on
+`surface.raised` the dark `wood` stops at 3.20:1, enough for an icon and not for
+text. Against the meter's `border.subtle` track the light fills reach 3.1:1 or
+better; the dark `wood` stops at 2.64:1.
 
 Rarity colours (`common`, `uncommon`, `rare`, `epic`, `legendary`) likewise — and
 rarity is **never communicated by colour alone**, always with a shape or label too
@@ -50,9 +60,19 @@ rarity is **never communicated by colour alone**, always with a shape or label t
 
 ## Contrast
 
-Every text token against every background it may sit on meets **WCAG AA**. This is
-validated at the token level by a test, so a new component inherits compliance
-rather than being audited separately.
+Text meets **WCAG AA** (4.5:1) and icons, outlines and state marks reach 3:1
+against the backgrounds the app draws them on. `tokens.test.ts` holds the accent
+and status colours to that in both themes, and component tests hold the button,
+badge, tab bar, resource bar, city plot and intro.
+
+- `text.inverse` on `accent.bronze`: 4.77:1 light, 6.58:1 dark.
+- `accent.gold` is not a text colour on the light theme: 3.30:1 on `bg.base` and
+  3.82:1 on `surface.raised`.
+- The world map paints the same terrain in both themes, so the selection and the
+  player's city use the dark `accent.gold` in both, and the city's edge the dark
+  `hud.panel`. The light `accent.gold` is not drawn on the map.
+- Over artwork that does not follow the theme, text sits on its own opaque plate
+  and the scene is pinned to one theme with `ThemeScope`, as the intro does.
 
 ## Spacing
 

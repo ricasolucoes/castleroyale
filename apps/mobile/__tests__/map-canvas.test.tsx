@@ -1,18 +1,20 @@
 import React from 'react';
 import { act, fireEvent, render, type RenderAPI } from '@testing-library/react-native';
-import { MapCanvas } from '../src/features/world/components/MapCanvas';
+import { MapCanvas, type MapCanvasProps } from '../src/features/world/components/MapCanvas';
+import { ThemeScope } from '../src/theme';
 import { useCameraStore } from '../src/features/world/state/cameraStore';
 import type { WorldTile } from '@castleroyale/contracts';
-import { MIN_TOUCH_TARGET } from '@castleroyale/tooling/design-tokens';
+import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 
 const mockBeginRecording = jest.fn();
 const mockAverageTouches = jest.fn();
+const mockSetColor = jest.fn();
 
 jest.mock('@shopify/react-native-skia', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require('react-native');
   const makePaint = () => ({
-    setColor: jest.fn(),
+    setColor: mockSetColor,
     setAlphaf: jest.fn(),
     setStyle: jest.fn(),
     setStrokeWidth: jest.fn(),
@@ -222,6 +224,39 @@ describe('MapCanvas Component', () => {
     act(() => useCameraStore.getState().resetTo(24, 18));
     view.rerender(<MapCanvas {...props} coveredBottom={180} />);
     expect(mockBeginRecording).toHaveBeenCalledTimes(recorded);
+  });
+
+  describe.each(['light', 'dark'] as const)('gold in the %s theme', (scheme) => {
+    beforeEach(() => mockSetColor.mockClear());
+
+    const { accent, hud } = palette.dark;
+    const props = { tiles: TILES, bounds: HOME, playerX: 24, playerY: 18 };
+    const draw = (extra: Partial<MapCanvasProps>) =>
+      measure(
+        render(
+          <ThemeScope value={scheme}>
+            <MapCanvas {...props} {...extra} />
+          </ThemeScope>,
+        ),
+      );
+    const colors = () => mockSetColor.mock.calls.map(([color]) => color as string);
+
+    it('draws the player city in the dark palette, fill and edge', () => {
+      draw({ cities: CITIES });
+      expect(colors().slice(-2)).toEqual([accent.gold, hud.panel]);
+      expect(colors()).not.toContain(palette.light.accent.gold);
+    });
+
+    it('leaves the other cities on the theme', () => {
+      draw({ cities: [{ x: 23, y: 18, is_player_city: false }] });
+      expect(colors().slice(-2)).toEqual([palette[scheme].text.primary, palette[scheme].hud.panel]);
+    });
+
+    it('draws the selection, fill and brackets, in the same gold', () => {
+      draw({ selectedX: 22, selectedY: 17 });
+      expect(colors().filter((color) => color === accent.gold)).toHaveLength(2);
+      expect(colors()).not.toContain(palette.light.accent.gold);
+    });
   });
 
   it('takes its corner controls away while a tile is selected', () => {

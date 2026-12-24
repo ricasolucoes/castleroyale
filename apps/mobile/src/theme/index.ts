@@ -5,7 +5,7 @@
  * magic number directly — see docs/design-system/tokens.md.
  */
 
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 import {
   palette,
@@ -20,6 +20,7 @@ import {
   MIN_TOUCH_TARGET,
   type ThemeName,
   type ThemeColors,
+  type ResourceKey,
 } from '@castleroyale/tooling/design-tokens';
 
 export type AppTheme = {
@@ -30,15 +31,24 @@ export type AppTheme = {
   typography: typeof typography;
   motion: typeof motion;
   elevation: typeof elevation;
-  resourceColors: typeof resourceColors;
+  resourceColors: Record<ResourceKey, string>;
   rarityColors: typeof rarityColors;
   terrainColors: typeof terrainColors;
   minTouchTarget: number;
 };
 
+const FixedTheme = createContext<ThemeName | null>(null);
+
+/**
+ * Pins everything below it to one theme, whatever the system says. For a scene
+ * whose backdrop does not follow the theme, such as the intro's darkened art.
+ */
+export const ThemeScope = FixedTheme.Provider;
+
 export function useTheme(): AppTheme {
   const scheme = useColorScheme();
-  const name: ThemeName = scheme === 'light' ? 'light' : 'dark';
+  const fixed = useContext(FixedTheme);
+  const name: ThemeName = fixed ?? (scheme === 'light' ? 'light' : 'dark');
 
   // Memoised on the theme name, and that matters well beyond avoiding an
   // object allocation: this value is a dependency of the `useMemo` that
@@ -56,7 +66,7 @@ export function useTheme(): AppTheme {
       typography,
       motion,
       elevation,
-      resourceColors,
+      resourceColors: resourceColors[name],
       rarityColors,
       terrainColors,
       minTouchTarget: MIN_TOUCH_TARGET,

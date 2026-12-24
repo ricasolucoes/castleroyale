@@ -1,11 +1,12 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { act, configure, fireEvent, render, within } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CityData } from '@castleroyale/contracts';
-import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
+import { MIN_TOUCH_TARGET, palette, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
+import { CitySlot } from '../src/features/city/components/CitySlot';
 import { CityScene } from '../src/features/city/components/CityScene';
 import { useCitySelectionStore } from '../src/features/city/state/citySelectionStore';
 
@@ -16,6 +17,13 @@ import { useCitySelectionStore } from '../src/features/city/state/citySelectionS
 // gorhom sheet does not have this artifact; this is a mock-only interaction,
 // so queries opt back into the full tree.
 configure({ defaultIncludeHiddenElements: true });
+
+let mockScheme: ThemeName = 'dark';
+
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+  __esModule: true,
+  default: () => mockScheme,
+}));
 
 // Mock translation — echoes the key plus JSON params, exactly like
 // world-tile-detail-sheet.test.tsx.
@@ -73,6 +81,18 @@ jest.mock('@expo/vector-icons', () => {
     ),
   };
 });
+
+/** WCAG 2.x contrast ratio between two `#RRGGBB` colours. */
+function contrast(a: string, b: string): number {
+  const luminance = (hex: string) =>
+    [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+      const channel = parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16) / 255;
+      const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      return sum + weight * linear;
+    }, 0);
+  const [first, second] = [luminance(a), luminance(b)];
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
 
 function buildCity(): CityData {
   const occupied: Record<string, { code: string; category: string }> = {
@@ -421,6 +441,79 @@ describe('CityScene', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('CitySlot selection', () => {
+  afterEach(() => {
+    mockScheme = 'dark';
+  });
+
+  /** `city_ground.png` at 256x256: 95% of it is at or below this luminance (0.29). */
+  const LIGHTEST_GROUND = '#939393';
+  const city = buildCity();
+  const occupied = city.slots.find((slot) => slot.building !== null)!;
+  const empty = city.slots.find((slot) => slot.building === null)!;
+
+  function draw(slot: CityData['slots'][number], isSelected: boolean) {
+    const view = render(
+      <CitySlot
+        slot={slot}
+        size={96}
+        isBuilding={false}
+        constructionFinishTimestamp={null}
+        isSelected={isSelected}
+        onPress={jest.fn()}
+      />,
+    );
+    const button = view.getByRole('button');
+    const outer = StyleSheet.flatten(button.props['style']);
+    const card = button.children[0] as unknown as { props: { style: object } };
+    const inner = StyleSheet.flatten(card.props.style) as Record<string, unknown>;
+    const image = StyleSheet.flatten(view.UNSAFE_getAllByType(Image)[0]!.props['style']);
+    view.unmount();
+    return { outer, inner, image };
+  }
+
+  it.each([
+    ['occupied', occupied],
+    ['empty', empty],
+  ])('outlines a selected %s plot in two strokes in the light theme', (_name, slot) => {
+    mockScheme = 'light';
+    const rest = draw(slot, false);
+    const { outer, inner } = draw(slot, true);
+    const colors = palette.light;
+    const outerColor = outer.borderColor as string;
+    const innerColor = inner['borderColor'] as string;
+
+    expect(outer.borderWidth).toBeGreaterThanOrEqual(2);
+    expect(inner['borderWidth']).toBeGreaterThanOrEqual(2);
+    expect(inner['borderStyle']).toBe('solid');
+    expect(contrast(outerColor, LIGHTEST_GROUND)).toBeGreaterThanOrEqual(3);
+    for (const against of [outerColor, colors.bg.sunken, colors.hud.panel]) {
+      expect(contrast(innerColor, against)).toBeGreaterThanOrEqual(3);
+    }
+
+    // The outer stroke replaces the padding: same plot, same card.
+    expect(outer.width).toBe(rest.outer.width);
+    expect(Number(outer.borderWidth) + Number(outer.padding)).toBe(
+      Number(rest.outer.borderWidth) + Number(rest.outer.padding),
+    );
+  });
+
+  it('keeps the single gold stroke in the dark theme', () => {
+    const { outer, inner } = draw(occupied, true);
+
+    expect(outer.borderWidth).toBe(0);
+    expect(inner).toMatchObject({ borderWidth: 1, borderColor: palette.dark.accent.gold });
+  });
+
+  it('marks an empty plot at 3:1 or better on the ground in the light theme', () => {
+    mockScheme = 'light';
+    const { image } = draw(empty, false);
+
+    expect(image.opacity).toBe(1);
+    expect(contrast(image.tintColor as string, LIGHTEST_GROUND)).toBeGreaterThanOrEqual(3);
   });
 });
 

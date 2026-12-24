@@ -32,6 +32,26 @@ describe.each(['dark', 'light'] as const)('map inks in the %s theme', (name) => 
   });
 
   it('edges the selection frame in something it stands out from', () => {
-    expect(contrast(rgb(palette[name].accent.gold), rgb(inks.dark))).toBeGreaterThan(4.5);
+    expect(contrast(rgb(palette.dark.accent.gold), rgb(inks.dark))).toBeGreaterThan(4.5);
+  });
+});
+
+// Terrain does not follow the theme, so the map draws this pair on both.
+describe('the gold of the map', () => {
+  const gold = rgb(palette.dark.accent.gold);
+  const edge = rgb(palette.dark.hud.panel);
+
+  it('keeps the towers and the gate of the player city apart', () => {
+    expect(contrast(gold, edge)).toBeGreaterThan(4.5);
+  });
+
+  it.each(TERRAINS)('stands off %s by its fill or by its edge', (terrain) => {
+    const base = rgb(terrainColors[terrain].base);
+    expect(Math.max(contrast(gold, base), contrast(edge, base))).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(TERRAINS)('is brighter over %s than the light gold', (terrain) => {
+    const base = rgb(terrainColors[terrain].base);
+    expect(contrast(gold, base)).toBeGreaterThan(contrast(rgb(palette.light.accent.gold), base));
   });
 });

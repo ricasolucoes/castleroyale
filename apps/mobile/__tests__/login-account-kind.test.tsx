@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { LoginScreen } from '../src/features/auth/components/LoginScreen';
 
 const mockSaveAccountKind = jest.fn();
+const mockRequests = jest.fn();
 
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
 jest.mock('expo-router', () => ({ router: { replace: jest.fn(), push: jest.fn() } }));
@@ -12,7 +13,10 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
 jest.mock('../src/features/auth/firebaseAuth', () => ({
-  getGoogleFirebaseIdentityToken: async () => 'token',
+  socialProviders: ['google', 'apple'].map((name) => ({
+    name,
+    getIdentityToken: async () => `${name}-token`,
+  })),
 }));
 jest.mock('../src/features/auth/SecureStorage', () => ({
   saveTokens: jest.fn(),
@@ -21,12 +25,17 @@ jest.mock('../src/features/auth/SecureStorage', () => ({
 }));
 jest.mock('../src/api/client', () => ({
   ...jest.requireActual('../src/api/client'),
-  apiRequest: async (path: string) =>
-    path === '/game/worlds' ? { worlds: [] } : { access_token: 'a', refresh_token: 'r' },
+  apiRequest: async (path: string, options: { body?: string }) => {
+    mockRequests(path, options.body && JSON.parse(options.body));
+    return path === '/game/worlds' ? { worlds: [] } : { access_token: 'a', refresh_token: 'r' };
+  },
 }));
 
 describe('login records how the account signs in', () => {
-  beforeEach(() => mockSaveAccountKind.mockReset());
+  beforeEach(() => {
+    mockSaveAccountKind.mockReset();
+    mockRequests.mockReset();
+  });
 
   it.each([
     ['Jogar como convidado', 'guest'],
@@ -44,5 +53,21 @@ describe('login records how the account signs in', () => {
     fireEvent.changeText(screen.getByLabelText('Senha'), 'senha-ficticia');
     fireEvent.press(screen.getByText('Entrar com e-mail'));
     await waitFor(() => expect(mockSaveAccountKind.mock.calls).toEqual([['email']]));
+  });
+
+  it.each([
+    ['Entrar com Google', 'google'],
+    ['Entrar com Apple', 'apple'],
+  ])('%s sends the token of the provider, never the typed email', async (label, provider) => {
+    render(<LoginScreen />);
+    fireEvent.changeText(screen.getByLabelText('E-mail'), 'gov@exemplo.com');
+    fireEvent.press(screen.getByText(label));
+    await waitFor(() =>
+      expect(mockRequests).toHaveBeenCalledWith('/auth/social', {
+        provider,
+        identity_token: `${provider}-token`,
+      }),
+    );
+    expect(JSON.stringify(mockRequests.mock.calls)).not.toContain('@');
   });
 });

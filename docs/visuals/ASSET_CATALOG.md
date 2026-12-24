@@ -97,7 +97,7 @@ Arquivos e onde aparecem:
 | Arquivo | Origem | Uso |
 |---------|--------|-----|
 | `assets/castelo_principal.jpg` | original | nenhum uso direto |
-| `apps/mobile/assets/game/castle-hero.jpg` | cópia idêntica | `LoginScreen.tsx:145`, `IntroCinematicScreen.tsx:36` |
+| `apps/mobile/assets/game/castle-hero.jpg` | cópia idêntica | `LoginScreen.tsx` (fundo), `IntroCinematicScreen.tsx:36` |
 | `apps/api/public/images/hero-castle.jpg` | cópia idêntica | nenhum uso direto |
 | `apps/api/public/images/hero-castle.webp` | conversão, 1024×1024 | `home.blade.php:46,101`, `og:image`, `twitter:image` e JSON-LD em `layouts/institutional.blade.php:19,26,47`, `resources/css/app.css:291`, `lang/*/institutional.php:98` |
-| `apps/mobile/assets/logo.png` | gerado com referência que tinha marca d'água e assinatura (`logo.prompt.md`) | `LoginScreen.tsx:155` |
+| `apps/mobile/assets/logo.png` | gerado com referência que tinha marca d'água e assinatura (`logo.prompt.md`) | `LoginScreen.tsx` (emblema) |

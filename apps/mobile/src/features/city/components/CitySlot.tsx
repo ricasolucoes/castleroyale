@@ -54,6 +54,16 @@ export function CitySlot({
   const artwork = building === null ? null : getBuildingAsset(building.code, building.level);
   const showsCaption = size >= CAPTION_MIN_TILE;
 
+  // The ground is the same mid-brown art in both themes, and no light-theme
+  // accent stands off it. There a selected plot gets two strokes: white against
+  // the ground and bronze against the card. The outer one takes the place of the
+  // padding, so the plot keeps its size.
+  const isLight = theme.name === 'light';
+  const edge = theme.spacing.xs / 2;
+  const hasOuterStroke = isLight && isSelected;
+  const innerStroke = hasOuterStroke ? edge : 1;
+  const selectedColor = isLight ? theme.color.accent.bronze : theme.color.accent.gold;
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -69,7 +79,10 @@ export function CitySlot({
         height: size,
         alignItems: 'center',
         justifyContent: 'center',
-        padding: theme.spacing.xs / 2,
+        padding: hasOuterStroke ? 0 : edge,
+        borderWidth: hasOuterStroke ? edge : 0,
+        borderColor: theme.color.surface.raised,
+        borderRadius: theme.radius.md + edge,
       }}
     >
       {({ pressed }) => (
@@ -85,9 +98,9 @@ export function CitySlot({
             // terrain. An occupied one is a plinth the building stands on.
             // Neither is an opaque card any more — the generated ground the
             // scene draws underneath used to be completely hidden by these.
-            borderWidth: building === null || isSelected ? 1 : 0,
-            borderStyle: building === null ? 'dashed' : 'solid',
-            borderColor: isSelected ? theme.color.accent.gold : theme.color.border.subtle,
+            borderWidth: building === null || isSelected ? innerStroke : 0,
+            borderStyle: building === null && !hasOuterStroke ? 'dashed' : 'solid',
+            borderColor: isSelected ? selectedColor : theme.color.border.subtle,
             backgroundColor: building === null ? 'transparent' : theme.color.bg.sunken,
             opacity: pressed ? 0.75 : 1,
           }}
@@ -99,8 +112,8 @@ export function CitySlot({
               style={{
                 width: theme.spacing.xl,
                 height: theme.spacing.xl,
-                tintColor: theme.color.accent.gold,
-                opacity: 0.7,
+                tintColor: isLight ? theme.color.surface.raised : theme.color.accent.gold,
+                opacity: isLight ? 1 : 0.7,
               }}
               resizeMode="contain"
             />

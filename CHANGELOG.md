@@ -11,6 +11,12 @@
 
 ### 🎨 Melhorias
 
+- [x] **Entrada** — jogar como convidado é a ação principal, com o formulário de e-mail
+      logo abaixo para quem já tem conta
+- [x] **Abertura da história** — texto sobre fundo sólido, sem ficar em cima da arte, e
+      barra que separa capítulos lidos, atual e seguintes
+- [x] **Tema claro** — cores de ação, aviso e recursos mais escuras, legíveis sobre os
+      fundos claros
 - [x] **Militar** — poder e tropas no alto da tela, números com separador de milhar e aviso
       de que o treinamento ainda não existe
 - [x] **Aliança** — membros numa lista só, com o líder no topo e o jogador marcado; o
@@ -32,6 +38,11 @@
 
 ### 🐛 Correções
 
+- [x] **Entrar com Google e Apple** — os botões só aparecem quando o login pelo provedor
+      está ligado no app; antes enviavam um e-mail no lugar da credencial
+- [x] **Campos de texto** — contorno visível nos dois temas e um só destaque de foco,
+      também no Firefox
+- [x] **Cidade no tema claro** — lote vazio e lote selecionado se destacam do terreno
 - [x] **Tentar novamente** — volta a consultar o servidor mesmo com a primeira carga
       parada por falta de conexão, inclusive no mapa do Mundo
 - [x] **Troca de conta** — dados e terreno selecionado de uma conta não aparecem na
