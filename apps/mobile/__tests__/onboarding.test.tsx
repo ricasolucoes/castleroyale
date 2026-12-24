@@ -1,7 +1,8 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { ScrollView } from 'react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ErrorCode, WorldOption } from '@castleroyale/contracts';
 import { palette } from '@castleroyale/tooling/design-tokens';
@@ -13,6 +14,15 @@ const mockApiRequest = jest.fn();
 const mockReplace = jest.fn();
 
 let mockLanguageTag = 'pt-BR';
+
+const PHONE = { width: 360, height: 800, scale: 2, fontScale: 1 };
+const TABLET = { width: 820, height: 1180, scale: 2, fontScale: 1 };
+let mockWindow = PHONE;
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
 
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: mockLanguageTag }] }));
 jest.mock('expo-router', () => ({ router: { replace: (path: string) => mockReplace(path) } }));
@@ -272,5 +282,59 @@ describe('onboarding', () => {
     fireEvent.press(enter());
     await waitFor(() => expect(icon('alert-circle-outline')).toBeTruthy());
     expect(icon('cloud-off-outline')).toBeNull();
+  });
+});
+
+describe('onboarding, phone and tablet', () => {
+  const scrolled = () => within(screen.UNSAFE_getByType(ScrollView));
+
+  beforeEach(() => {
+    mockApiRequest.mockReset();
+  });
+  afterEach(() => {
+    client.clear();
+    mockWindow = PHONE;
+  });
+
+  it('keeps the button of a phone in the footer, out of what scrolls', async () => {
+    mockApiRequest.mockResolvedValue({ worlds: [world('Aurora')] });
+    open();
+    await screen.findByText('Aurora');
+    expect(scrolled().getByText('Aurora')).toHaveStyle({ fontSize: 18 });
+    expect(scrolled().queryByText('Entrar no mundo')).toBeNull();
+    expect(screen.getByText('Entrar no mundo')).toHaveStyle({ fontSize: 14 });
+    expect(screen.getByLabelText('Nome do governador')).toHaveStyle({ fontSize: 16 });
+  });
+
+  it('puts the worlds, what is missing and the button of a tablet in one group', async () => {
+    mockWindow = TABLET;
+    mockApiRequest.mockResolvedValue({ worlds: [world('Aurora'), world('Boreal', 'full')] });
+    open();
+    await screen.findByText('Aurora');
+    expect(scrolled().getByText('Aurora')).toHaveStyle({ fontSize: 24, fontWeight: '600' });
+    expect(scrolled().getByText('Entrar no mundo')).toHaveStyle({ fontSize: 18 });
+    expect(scrolled().getByText('Digite o nome do governador.')).toHaveStyle({ fontSize: 18 });
+    expect(scrolled().getByText('Lotado')).toHaveStyle({ fontSize: 16 });
+    expect(JSON.stringify(screen.toJSON())).not.toContain('borderTopWidth');
+
+    typeName('Aureliano');
+    expect(screen.queryByText('Digite o nome do governador.')).toBeNull();
+    // Its line stays, so the button does not move.
+    expect(JSON.stringify(screen.toJSON())).toContain('"minHeight":32,"justifyContent":"flex-end"');
+
+    mockApiRequest.mockRejectedValue(apiError(500, 'SERVER_ERROR'));
+    fireEvent.press(enter());
+    expect(
+      await scrolled().findByText('Erro no servidor. Tente novamente em instantes.'),
+    ).toBeTruthy();
+  });
+
+  it('keeps the retry of a tablet in the group when no world is open', async () => {
+    mockWindow = TABLET;
+    mockApiRequest.mockResolvedValue({ worlds: [world('Boreal', 'full')] });
+    open();
+    await screen.findByText('Nenhum mundo aberto no momento.');
+    expect(scrolled().getByText('Nenhum mundo aberto no momento.')).toBeTruthy();
+    expect(scrolled().getByText('Tentar novamente')).toHaveStyle({ fontSize: 18 });
   });
 });

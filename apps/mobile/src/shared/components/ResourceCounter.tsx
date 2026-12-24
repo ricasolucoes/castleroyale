@@ -5,6 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { resolveLocale, type Locale } from '@castleroyale/localization';
 import { Text } from './Text';
 import { RESOURCE_KEYS, STORAGE_FULL_ICON } from './resourceIcons';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import type { ResourceKey } from '@castleroyale/tooling/design-tokens';
 
@@ -58,18 +59,56 @@ export function formatResourceCost(
     .join(' · ');
 }
 
-/** One caption line, at the player's own font size. */
-function useCaptionLine(): number {
-  const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  return theme.typography.caption.lineHeight * fontScale;
+type CounterLayout = {
+  /** Icon, numeral and signal share one line, on a tablet. */
+  isInline: boolean;
+  numeral: 'numeric' | 'heading' | 'title';
+  /** The signal's own size. */
+  signal: 'caption' | 'label';
+  /** Height of the line that holds the icon. */
+  iconLine: number;
+  /** Height of everything above the meter. */
+  reading: number;
+};
+
+/**
+ * On a tablet, one line with the largest numeral that leaves room for the signal
+ * beside the longest amount when the five counters share the width of the window.
+ * A narrower window, or text enlarged past that, gets the two lines of a phone.
+ * The amounts themselves are not measured, so that all five counters match.
+ */
+function useCounterLayout(): CounterLayout {
+  const { spacing, typography } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const isTablet = useIsTablet();
+  const lineOf = (variant: 'caption' | 'label' | CounterLayout['numeral']) =>
+    typography[variant].lineHeight * fontScale;
+
+  if (!isTablet) {
+    const iconLine = lineOf('caption');
+    const reading = iconLine + lineOf('numeric');
+    return { isInline: false, numeral: 'numeric', signal: 'caption', iconLine, reading };
+  }
+
+  // What is left of a counter's share after its icon, its gaps and the bar's.
+  const room = width / RESOURCE_KEYS.length - spacing.xl - spacing.lg;
+  // The longest amounts, "999.9K" and "999.9M", are up to 3.7 times their font size
+  // wide, and "MAX" 2.3 times.
+  const hasRoomFor = (numeral: 'heading' | 'title', scale: number) =>
+    room >= (typography[numeral].size * 3.7 + typography.label.size * 2.3) * scale;
+
+  // Chosen before the player's font size, so that a larger one never picks a smaller numeral.
+  const numeral = hasRoomFor('title', 1) ? 'title' : 'heading';
+  const isInline = hasRoomFor(numeral, fontScale);
+  const iconLine = Math.max(spacing.xl, lineOf(isInline ? numeral : 'label'));
+  const reading = isInline ? iconLine : iconLine + lineOf(numeral);
+  return { isInline, numeral, signal: 'label', iconLine, reading };
 }
 
 /** Height of a metered counter, for the skeleton that stands in for it. */
 export function useResourceCounterHeight(): number {
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  return useCaptionLine() + theme.typography.numeric.lineHeight * fontScale + theme.spacing.xs * 2;
+  return useCounterLayout().reading + theme.spacing.xs * 2;
 }
 
 /**
@@ -77,6 +116,9 @@ export function useResourceCounterHeight(): number {
  * the second to itself: five counters fit a 360pt screen, and a full one is no
  * taller than the rest. The resource's colour stays on the icon and the meter,
  * since not all of them reach 4.5:1 as text in both themes.
+ *
+ * On a tablet all three share one line and the word alone is the signal. The
+ * numeral keeps its size, and the signal gives way when both do not fit.
  */
 export function ResourceCounter({
   resource,
@@ -89,56 +131,101 @@ export function ResourceCounter({
   ...rest
 }: ResourceCounterProps) {
   const theme = useTheme();
-  const captionLine = useCaptionLine();
+  const { isInline, numeral, signal, iconLine } = useCounterLayout();
   const hasMeter = typeof capacity === 'number';
-  const percent = hasMeter && capacity > 0 ? Math.min(100, Math.max(0, (amount / capacity) * 100)) : 0;
+  const percent =
+    hasMeter && capacity > 0 ? Math.min(100, Math.max(0, (amount / capacity) * 100)) : 0;
+
+  const amountText = (
+    <Text
+      variant={numeral}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      style={[
+        numeral !== 'numeric' && {
+          fontWeight: theme.typography.numeric.weight,
+          fontVariant: [theme.typography.numeric.variant],
+        },
+        isInline && { flexShrink: 0, maxWidth: '100%' },
+      ]}
+    >
+      {formatResourceAmount(amount)}
+    </Text>
+  );
+  const signalText = isFull && fullLabel && (
+    <Text
+      variant={signal}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      color={theme.color.text.secondary}
+      style={{ flexShrink: 1 }}
+    >
+      {fullLabel}
+    </Text>
+  );
+
+  const inlineReading = (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        height: iconLine,
+        gap: theme.spacing.xs,
+      }}
+    >
+      {icon}
+      <View
+        style={{
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'baseline',
+          gap: theme.spacing.xs,
+        }}
+      >
+        {amountText}
+        {signalText}
+      </View>
+    </View>
+  );
+
+  const stackedReading = (
+    <View>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          // Exact, not a minimum: an icon's own line box is taller than its glyph.
+          height: iconLine,
+          gap: theme.spacing.xs,
+        }}
+      >
+        {icon}
+        {isFull && (
+          // Tighter than the gap to the next counter, so the signal reads as this one's.
+          <View
+            style={{
+              flex: 1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: theme.spacing.xs / 2,
+            }}
+          >
+            <MaterialCommunityIcons
+              name={STORAGE_FULL_ICON}
+              size={12}
+              color={theme.color.text.secondary}
+            />
+            {signalText}
+          </View>
+        )}
+      </View>
+      {amountText}
+    </View>
+  );
 
   return (
     <View style={[{ gap: theme.spacing.xs }, style]} {...rest}>
-      <View>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            // Exact, not a minimum: an icon's own line box is taller than its glyph.
-            height: captionLine,
-            gap: theme.spacing.xs,
-          }}
-        >
-          {icon}
-          {isFull && (
-            // Tighter than the gap to the next counter, so the signal reads as this one's.
-            <View
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: theme.spacing.xs / 2,
-              }}
-            >
-              <MaterialCommunityIcons
-                name={STORAGE_FULL_ICON}
-                size={12}
-                color={theme.color.text.secondary}
-              />
-              {fullLabel && (
-                <Text
-                  variant="caption"
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  color={theme.color.text.secondary}
-                  style={{ flexShrink: 1 }}
-                >
-                  {fullLabel}
-                </Text>
-              )}
-            </View>
-          )}
-        </View>
-        <Text variant="numeric" numberOfLines={1} adjustsFontSizeToFit>
-          {formatResourceAmount(amount)}
-        </Text>
-      </View>
+      {isInline ? inlineReading : stackedReading}
       {hasMeter && (
         <View
           style={{

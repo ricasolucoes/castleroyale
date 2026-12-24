@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ErrorCode } from '@castleroyale/contracts';
 import { CATALOGUES } from '@castleroyale/localization';
@@ -17,6 +17,15 @@ const mockRouter = {
   dismissTo: jest.fn(),
   canGoBack: jest.fn(),
 };
+
+const PHONE = { width: 360, height: 800, scale: 2, fontScale: 1 };
+const TABLET = { width: 820, height: 1180, scale: 2, fontScale: 1 };
+let mockWindow = PHONE;
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
 
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
 jest.mock('expo-router', () => ({
@@ -282,5 +291,52 @@ describe('linking an email to a guest account', () => {
     submit();
     await waitFor(() => expect(icon('alert-circle-outline')).toBeTruthy());
     expect(icon('cloud-off-outline')).toBeNull();
+  });
+});
+
+describe('linking an email on a tablet', () => {
+  const scrolled = () => within(screen.UNSAFE_getByType(ScrollView));
+  const button = (name: string) => scrolled().getByRole('button', { name });
+
+  beforeEach(() => {
+    mockWindow = TABLET;
+    mockApiRequest.mockReset().mockResolvedValue({});
+    mockSaveAccountKind.mockReset().mockResolvedValue(undefined);
+    mockGetAccountKind.mockReset().mockResolvedValue('guest');
+    render(<GuestUpgradeScreen />);
+  });
+  afterEach(() => {
+    mockWindow = PHONE;
+  });
+
+  it('centres fields and button in one group that scrolls, with larger text', () => {
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    expect(StyleSheet.flatten(scroll.props['contentContainerStyle'])).toMatchObject({ flexGrow: 1 });
+    expect(button(CTA)).toBeTruthy();
+    expect(scrolled().getByText(CTA)).toHaveStyle({ fontSize: 18 });
+    expect(screen.getByText('Proteja seu progresso')).toHaveStyle({ fontSize: 32 });
+    expect(screen.getByText('E-mail')).toHaveStyle({ fontSize: 18, fontWeight: '500' });
+    expect(screen.getByLabelText('Senha')).toHaveStyle({ fontSize: 18, minHeight: 48 });
+    expect(JSON.stringify(screen.toJSON())).not.toContain('borderTopWidth');
+  });
+
+  it('keeps the line of a failure before there is one', async () => {
+    const message = 'Erro no servidor. Tente novamente em instantes.';
+    const hasReservedLine = () =>
+      JSON.stringify(screen.toJSON()).includes('"minHeight":32,"justifyContent":"flex-end"');
+    expect(hasReservedLine()).toBe(true);
+
+    mockApiRequest.mockRejectedValue(apiError(500, 'SERVER_ERROR'));
+    submit();
+    expect(await scrolled().findByText(message)).toHaveStyle({ fontSize: 18, fontWeight: '400' });
+    expect(hasReservedLine()).toBe(true);
+    const tree = JSON.stringify(screen.toJSON());
+    expect(tree.lastIndexOf(message)).toBeLessThan(tree.lastIndexOf(`"${CTA}"`));
+  });
+
+  it('keeps the way back in the group once the account is protected', async () => {
+    submit();
+    expect(await scrolled().findByText('Sua conta está protegida.')).toHaveStyle({ fontSize: 32 });
+    expect(button('Voltar ao perfil')).toBeTruthy();
   });
 });

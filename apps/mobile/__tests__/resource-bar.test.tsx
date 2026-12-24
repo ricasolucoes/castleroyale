@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { act, render } from '@testing-library/react-native';
+import type { ReactTestInstance } from 'react-test-renderer';
 import { onlineManager } from '@tanstack/react-query';
 import type { CityData } from '@castleroyale/contracts';
 import { palette, resourceColors, type ThemeName } from '@castleroyale/tooling/design-tokens';
@@ -11,6 +12,15 @@ import { formatResourceAmount, formatResourceCost } from '../src/shared/componen
 
 let mockScheme: ThemeName = 'dark';
 let mockLanguageTag = 'en';
+
+const PHONE = { width: 360, height: 800, scale: 2, fontScale: 1 };
+const TABLET = { width: 820, height: 1180, scale: 2, fontScale: 1 };
+let mockWindow = PHONE;
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
 
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: mockLanguageTag }] }));
 
@@ -45,8 +55,8 @@ jest.mock('@expo/vector-icons', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ReactNativeMock = require('react-native');
   return {
-    MaterialCommunityIcons: (props: { name: string }) => (
-      <ReactNativeMock.View testID={`icon-${props.name}`} />
+    MaterialCommunityIcons: (props: { name: string; size: number }) => (
+      <ReactNativeMock.View testID={`icon-${props.name}`} style={{ width: props.size }} />
     ),
   };
 });
@@ -58,7 +68,9 @@ jest.mock('../src/shared/components/Skeleton', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ReactNativeMock = require('react-native');
   return {
-    Skeleton: () => <ReactNativeMock.View testID="skeleton-pill" />,
+    Skeleton: ({ height }: { height: number }) => (
+      <ReactNativeMock.View testID="skeleton-pill" style={{ height }} />
+    ),
   };
 });
 
@@ -407,5 +419,136 @@ describe('ResourceBar', () => {
     const { getByLabelText } = render(<ResourceBar />);
 
     expect(getByLabelText('resources.bar_accessibility')).toBeTruthy();
+  });
+});
+
+describe('ResourceBar on a tablet', () => {
+  const SIGNAL = 'resources.storage_full_short';
+
+  afterEach(() => {
+    mockWindow = PHONE;
+    act(() => onlineManager.setOnline(true));
+    jest.useRealTimers();
+    jest.clearAllMocks();
+  });
+
+  function renderBar(window: typeof PHONE, amount = 1_200_000) {
+    mockWindow = window;
+    jest.useFakeTimers();
+    jest.setSystemTime(0);
+    const current = { food: amount };
+    mockQueryResult({ data: buildCityData({ current, capacity: current }), isSuccess: true });
+    return render(<ResourceBar />);
+  }
+
+  function hostParent(node: ReactTestInstance): ReactTestInstance {
+    let parent = node.parent;
+    while (parent && typeof parent.type !== 'string') parent = parent.parent;
+    if (!parent) throw new Error('no host parent');
+    return parent;
+  }
+
+  it.each([
+    ['820 wide', TABLET, 24],
+    ['810 wide', { ...TABLET, width: 810, height: 1080 }, 24],
+    ['768 wide', { ...TABLET, width: 768, height: 1024 }, 18],
+    ['744 wide', { ...TABLET, width: 744, height: 1133 }, 18],
+    ['on its side', { ...TABLET, width: 1180, height: 820 }, 24],
+  ])('keeps icon, numeral and signal on one line, %s', (_name, window, size) => {
+    const view = renderBar(window);
+
+    expect(view.getByTestId('icon-barley')).toHaveStyle({ width: 24 });
+    const amount = view.getByText('1.2M');
+    expect(amount).toHaveStyle({ fontSize: size, fontWeight: '600', flexShrink: 0 });
+    expect(view.getByText(SIGNAL)).toHaveStyle({ fontSize: 14 });
+    const text = hostParent(amount);
+    // Compared outside of `expect`, which would print the whole tree on a failure.
+    expect(text === hostParent(view.getByText(SIGNAL))).toBe(true);
+    expect(hostParent(text) === hostParent(view.getByTestId('icon-barley'))).toBe(true);
+    expect(hostParent(text)).toHaveStyle({ flexDirection: 'row' });
+    expect(view.queryByTestId('icon-tray-alert')).toBeNull();
+  });
+
+  it('gives the numeral a line of its own, 600 wide', () => {
+    const view = renderBar({ ...TABLET, width: 600, height: 960 }, 865_300);
+
+    expect(view.getByTestId('icon-barley')).toHaveStyle({ width: 24 });
+    const amount = view.getByText('865.3K');
+    expect(amount).toHaveStyle({ fontSize: 18, fontWeight: '600' });
+    const signal = view.getByText(SIGNAL);
+    expect(signal).toHaveStyle({ fontSize: 14 });
+    expect(hostParent(amount) === hostParent(signal)).toBe(false);
+    expect(view.getByTestId('icon-tray-alert')).toBeTruthy();
+  });
+
+  it.each([600, 744, 768, 820])('leaves room for the longest amount beside the signal, %d wide', (width) => {
+    const view = renderBar({ ...TABLET, width }, 999_900);
+    const amount = view.getByText('999.9K');
+    const signal = view.getByText(SIGNAL);
+    const size = (node: ReactTestInstance) =>
+      StyleSheet.flatten(node.props['style']).fontSize as number;
+
+    // The bar's padding and gaps, then the counter's share of the rest.
+    const counter = (width - 2 * 8 - 4 * 4) / 5;
+    // Measured in the system font: 3.6 and 2.32 times the font size at the widest.
+    const isInline = hostParent(amount) === hostParent(signal);
+    const needed = isInline
+      ? 24 + 4 + size(amount) * 3.6 + 4 + size(signal) * 2.32
+      : Math.max(size(amount) * 3.6, 24 + 4 + 12 + 2 + size(signal) * 2.32);
+    expect(needed).toBeLessThan(counter);
+  });
+
+  it('arranges every counter alike, whatever the length of its amount', () => {
+    mockWindow = { ...TABLET, width: 744, height: 1133 };
+    jest.useFakeTimers();
+    jest.setSystemTime(0);
+    const full = { food: 1_200_000, wood: 865_300, stone: 512_400, iron: 128_000, gold: 7 };
+    mockQueryResult({ data: buildCityData({ current: full, capacity: full }), isSuccess: true });
+    const view = render(<ResourceBar />);
+
+    for (const amount of ['1.2M', '865.3K', '512.4K', '128K', '7']) {
+      expect(view.getByText(amount)).toHaveStyle({ fontSize: 18, flexShrink: 0 });
+    }
+  });
+
+  it.each([
+    [600, 24, 24],
+    [744, 24, 0],
+    [768, 24, 0],
+    [820, 32, 0],
+  ])('gives the skeleton the height of the counter, %d wide', (width, iconLine, numeralLine) => {
+    const view = renderBar({ ...TABLET, width });
+    expect(hostParent(view.getByTestId('icon-barley'))).toHaveStyle({ height: iconLine });
+    if (numeralLine > 0) {
+      expect(view.getByText('1.2M')).toHaveStyle({ lineHeight: numeralLine });
+    }
+
+    mockQueryResult({ isPending: true });
+    const pill = render(<ResourceBar />).getAllByTestId('skeleton-pill')[0];
+    // The reading, the gap and the meter.
+    expect(pill).toHaveStyle({ height: iconLine + numeralLine + 4 + 4 });
+  });
+
+  it('goes back to two lines, never to a smaller numeral, when enlarged text does not fit', () => {
+    const view = renderBar({ ...TABLET, fontScale: 2 });
+
+    expect(view.getByText('1.2M')).toHaveStyle({ fontSize: 24 });
+    expect(view.getByText(SIGNAL)).toHaveStyle({ fontSize: 14 });
+    expect(view.getByTestId('icon-tray-alert')).toBeTruthy();
+  });
+
+  it.each([
+    ['a phone', PHONE],
+    ['a phone on its side', { ...PHONE, width: 915, height: 412 }],
+  ])('keeps the sizes of %s', (_name, window) => {
+    const view = renderBar(window);
+
+    expect(view.getByTestId('icon-barley')).toHaveStyle({ width: 16 });
+    expect(view.getByText('1.2M')).toHaveStyle({ fontSize: 16 });
+    expect(view.getByText(SIGNAL)).toHaveStyle({ fontSize: 12 });
+    expect(view.getByTestId('icon-tray-alert')).toBeTruthy();
+
+    mockQueryResult({ isPending: true });
+    expect(render(<ResourceBar />).getAllByTestId('skeleton-pill')[0]).toHaveStyle({ height: 44 });
   });
 });

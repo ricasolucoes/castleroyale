@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type TextInput,
 } from 'react-native';
@@ -16,9 +17,10 @@ import { ApiError, apiRequest } from '@/api/client';
 import { getAccountKind, saveAccountKind } from '@/features/auth/SecureStorage';
 import { Button } from '@/shared/components/Button';
 import { PasswordField } from '@/shared/components/PasswordField';
-import { Text } from '@/shared/components/Text';
+import { SheetText } from '@/shared/components/SheetContent';
 import { TextField } from '@/shared/components/TextField';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -84,6 +86,8 @@ async function correctGuestMarker() {
 export function GuestUpgradeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const isTablet = useIsTablet();
+  const { fontScale } = useWindowDimensions();
   const { t } = useTranslation();
   const passwordInput = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
@@ -91,9 +95,12 @@ export function GuestUpgradeScreen() {
   const [status, setStatus] = useState<'editing' | 'pending' | 'done' | 'linked'>('editing');
   const [errors, setErrors] = useState<FormErrors>({});
   const isPending = status === 'pending';
+  const backIcon = theme.spacing[isTablet ? '2xl' : 'xl'];
+  const messageIcon = theme.spacing[isTablet ? '3xl' : '2xl'];
   const column = {
     width: '100%',
-    maxWidth: theme.spacing['3xl'] * 12,
+    // On a tablet, wide enough for the subtitle to fit on one line in every language.
+    maxWidth: theme.spacing['3xl'] * (isTablet ? 15 : 12),
     alignSelf: 'center',
     paddingHorizontal: theme.spacing.lg,
   } as const;
@@ -104,6 +111,15 @@ export function GuestUpgradeScreen() {
       gap: theme.spacing.lg,
       paddingTop: insets.top + theme.spacing.sm,
       paddingBottom: theme.spacing.lg,
+      ...(isTablet && { flexGrow: 1, paddingBottom: insets.bottom + theme.spacing.lg }),
+    },
+    // On a tablet, content and button are one group, centred in what the screen leaves.
+    group: { flexGrow: 1, justifyContent: 'center', gap: theme.spacing.xl },
+    groupActions: { gap: theme.spacing.md },
+    // One line is always kept, so a short failure moves nothing.
+    failure: {
+      minHeight: theme.spacing['2xl'] * Math.max(1, fontScale),
+      justifyContent: 'flex-end',
     },
     footer: { borderTopWidth: 1, borderTopColor: theme.color.border.subtle },
     footerContent: {
@@ -119,9 +135,11 @@ export function GuestUpgradeScreen() {
       justifyContent: 'center',
     },
     // Lines the arrow itself, not its touch area, up with the text below.
-    back: { marginLeft: (theme.spacing.xl - theme.minTouchTarget) / 2 },
+    back: { marginLeft: (backIcon - theme.minTouchTarget) / 2 },
     heading: { gap: theme.spacing.sm },
     message: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+    // Wider on a tablet, so the longest title does not leave one word on its second line.
+    outcome: { gap: theme.spacing[isTablet ? 'xl' : 'sm'] },
     messageText: { flex: 1 },
   });
 
@@ -160,6 +178,111 @@ export function GuestUpgradeScreen() {
     }
   }
 
+  const content =
+    status === 'done' ? (
+      <View accessibilityLiveRegion="polite" style={styles.heading}>
+        <View style={[styles.message, styles.outcome]}>
+          <MaterialCommunityIcons
+            name="shield-check"
+            size={messageIcon}
+            color={theme.color.success}
+          />
+          <SheetText variant="title" style={styles.messageText}>
+            {t('auth.upgrade_success')}
+          </SheetText>
+        </View>
+        <SheetText color={theme.color.text.secondary}>{t('auth.upgrade_success_copy')}</SheetText>
+      </View>
+    ) : status === 'linked' ? (
+      <View accessibilityLiveRegion="polite" style={[styles.message, styles.outcome]}>
+        <MaterialCommunityIcons
+          aria-hidden
+          name="link-variant"
+          size={messageIcon}
+          color={theme.color.text.secondary}
+        />
+        <SheetText variant="title" style={styles.messageText}>
+          {t('auth.already_linked')}
+        </SheetText>
+      </View>
+    ) : (
+      <>
+        <View style={styles.heading}>
+          <SheetText variant="title">{t('auth.upgrade_title')}</SheetText>
+          <SheetText color={theme.color.text.secondary}>{t('auth.upgrade_copy')}</SheetText>
+        </View>
+        <TextField
+          isLarge={isTablet}
+          label={t('auth.email_label')}
+          error={errors.email && t(errors.email)}
+          autoCapitalize="none"
+          autoComplete="email"
+          autoCorrect={false}
+          editable={!isPending}
+          keyboardType="email-address"
+          maxLength={MAX_EMAIL_LENGTH}
+          onChangeText={(value) => {
+            setEmail(value);
+            setErrors((current) => ({ password: current.password }));
+          }}
+          onSubmitEditing={() => passwordInput.current?.focus()}
+          placeholder={t('auth.email_placeholder')}
+          returnKeyType="next"
+          submitBehavior="submit"
+          textContentType="emailAddress"
+          value={email}
+        />
+        <PasswordField
+          ref={passwordInput}
+          isLarge={isTablet}
+          label={t('auth.password_label')}
+          hint={t('auth.password_hint')}
+          error={errors.password && t(errors.password)}
+          autoComplete="new-password"
+          editable={!isPending}
+          onChangeText={(value) => {
+            setPassword(value);
+            setErrors((current) => ({ email: current.email }));
+          }}
+          onSubmitEditing={() => void upgrade()}
+          returnKeyType="done"
+          textContentType="newPassword"
+          value={password}
+        />
+      </>
+    );
+
+  const failure = errors.form && (
+    <View accessibilityLiveRegion="polite" style={styles.message}>
+      <MaterialCommunityIcons
+        aria-hidden
+        name={errors.form.icon}
+        size={theme.spacing.xl}
+        color={errors.form.cause === 'offline' ? theme.color.text.secondary : theme.color.danger}
+      />
+      <SheetText style={styles.messageText}>{t(errors.form.message)}</SheetText>
+    </View>
+  );
+
+  const actions =
+    status === 'done' || status === 'linked' ? (
+      <Button
+        isLarge={isTablet}
+        title={t('auth.back_to_profile')}
+        onPress={() => router.dismissTo('/(tabs)/profile')}
+      />
+    ) : (
+      <>
+        {isTablet ? <View style={styles.failure}>{failure}</View> : failure}
+        <Button
+          isLarge={isTablet}
+          title={isPending ? t('auth.upgrading') : t('auth.upgrade_cta')}
+          onPress={() => void upgrade()}
+          loading={isPending}
+        />
+      </>
+    );
+
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -174,116 +297,26 @@ export function GuestUpgradeScreen() {
         >
           <MaterialCommunityIcons
             name="arrow-left"
-            size={theme.spacing.xl}
+            size={backIcon}
             color={theme.color.text.primary}
           />
         </Pressable>
 
-        {status === 'done' ? (
-          <View accessibilityLiveRegion="polite" style={styles.heading}>
-            <View style={styles.message}>
-              <MaterialCommunityIcons
-                name="shield-check"
-                size={theme.spacing['2xl']}
-                color={theme.color.success}
-              />
-              <Text variant="title" style={styles.messageText}>
-                {t('auth.upgrade_success')}
-              </Text>
-            </View>
-            <Text color={theme.color.text.secondary}>{t('auth.upgrade_success_copy')}</Text>
-          </View>
-        ) : status === 'linked' ? (
-          <View accessibilityLiveRegion="polite" style={styles.message}>
-            <MaterialCommunityIcons
-              aria-hidden
-              name="link-variant"
-              size={theme.spacing['2xl']}
-              color={theme.color.text.secondary}
-            />
-            <Text variant="title" style={styles.messageText}>
-              {t('auth.already_linked')}
-            </Text>
+        {isTablet ? (
+          <View style={styles.group}>
+            {content}
+            <View style={styles.groupActions}>{actions}</View>
           </View>
         ) : (
-          <>
-            <View style={styles.heading}>
-              <Text variant="title">{t('auth.upgrade_title')}</Text>
-              <Text color={theme.color.text.secondary}>{t('auth.upgrade_copy')}</Text>
-            </View>
-            <TextField
-              label={t('auth.email_label')}
-              error={errors.email && t(errors.email)}
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              editable={!isPending}
-              keyboardType="email-address"
-              maxLength={MAX_EMAIL_LENGTH}
-              onChangeText={(value) => {
-                setEmail(value);
-                setErrors((current) => ({ password: current.password }));
-              }}
-              onSubmitEditing={() => passwordInput.current?.focus()}
-              placeholder={t('auth.email_placeholder')}
-              returnKeyType="next"
-              submitBehavior="submit"
-              textContentType="emailAddress"
-              value={email}
-            />
-            <PasswordField
-              ref={passwordInput}
-              label={t('auth.password_label')}
-              hint={t('auth.password_hint')}
-              error={errors.password && t(errors.password)}
-              autoComplete="new-password"
-              editable={!isPending}
-              onChangeText={(value) => {
-                setPassword(value);
-                setErrors((current) => ({ email: current.email }));
-              }}
-              onSubmitEditing={() => void upgrade()}
-              returnKeyType="done"
-              textContentType="newPassword"
-              value={password}
-            />
-          </>
+          content
         )}
       </ScrollView>
 
-      <View style={styles.footer}>
-        <View style={styles.footerContent}>
-          {status === 'done' || status === 'linked' ? (
-            <Button
-              title={t('auth.back_to_profile')}
-              onPress={() => router.dismissTo('/(tabs)/profile')}
-            />
-          ) : (
-            <>
-              {errors.form && (
-                <View accessibilityLiveRegion="polite" style={styles.message}>
-                  <MaterialCommunityIcons
-                    aria-hidden
-                    name={errors.form.icon}
-                    size={theme.spacing.xl}
-                    color={
-                      errors.form.cause === 'offline'
-                        ? theme.color.text.secondary
-                        : theme.color.danger
-                    }
-                  />
-                  <Text style={styles.messageText}>{t(errors.form.message)}</Text>
-                </View>
-              )}
-              <Button
-                title={isPending ? t('auth.upgrading') : t('auth.upgrade_cta')}
-                onPress={() => void upgrade()}
-                loading={isPending}
-              />
-            </>
-          )}
+      {!isTablet && (
+        <View style={styles.footer}>
+          <View style={styles.footerContent}>{actions}</View>
         </View>
-      </View>
+      )}
     </KeyboardAvoidingView>
   );
 }

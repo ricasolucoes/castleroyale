@@ -196,8 +196,12 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
         slot={selected}
         construction={selectedConstruction}
         clockSkewMs={clockSkewMs}
+        receivedAt={receivedAt}
         resources={city.resources.current}
         activeConstructions={city.constructions.length}
+        constructionNameKeys={city.constructions.map(
+          ({ building_code: code }) => plotByBuildingCode.get(code)?.nameKey ?? `buildings.${code}`,
+        )}
         queueLimit={city.queue_limit}
         open={selectedSlot !== null}
         onClose={clearSelection}

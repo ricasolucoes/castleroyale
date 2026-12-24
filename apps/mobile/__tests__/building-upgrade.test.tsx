@@ -56,6 +56,7 @@ const idle = {
   error: null as unknown,
   variables: 'farm',
   context: { sentOffline: false },
+  trustedCityAt: 1 as number | null,
 };
 let mockUpgradeState = idle;
 
@@ -95,6 +96,7 @@ function renderSheet(props: {
   resources?: ResourceBundle;
   activeConstructions?: number;
   queueLimit?: number;
+  receivedAt?: number;
   onClose?: () => void;
 }) {
   return render(
@@ -102,6 +104,7 @@ function renderSheet(props: {
       slot={props.slot ?? buildSlot()}
       construction={props.construction ?? null}
       clockSkewMs={0}
+      receivedAt={props.receivedAt ?? 0}
       resources={props.resources ?? AFFORDABLE}
       activeConstructions={props.activeConstructions ?? 0}
       queueLimit={props.queueLimit ?? 4}
@@ -232,6 +235,18 @@ describe('building upgrade CTA', () => {
 
     expect(getByText('order.cause_unreachable')).toBeTruthy();
     expect(getByText('order.unconfirmed')).toBeTruthy();
+  });
+
+  it('shows the queue in doubt only from the reading the cache trusts', () => {
+    mockUpgradeState = { ...idle, error: new Error('offline'), trustedCityAt: 2 };
+    expect(renderSheet({ receivedAt: 2 }).getByTestId('sheet-queue')).toBeTruthy();
+    // The cache already has the reread, these props do not.
+    expect(renderSheet({ receivedAt: 1 }).queryByTestId('sheet-queue')).toBeNull();
+
+    mockUpgradeState = { ...mockUpgradeState, trustedCityAt: null };
+    expect(renderSheet({ receivedAt: 2 }).queryByTestId('sheet-queue')).toBeNull();
+    mockUpgradeState = { ...idle, trustedCityAt: 2 };
+    expect(renderSheet({ receivedAt: 2 }).queryByTestId('sheet-queue')).toBeNull();
   });
 
   it('titles the sheet with the building, once, and closes from the header', () => {

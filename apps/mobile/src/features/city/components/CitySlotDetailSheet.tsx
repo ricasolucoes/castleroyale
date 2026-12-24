@@ -5,6 +5,7 @@ import type { CitySlot, Construction, ResourceBundle } from '@castleroyale/contr
 import { useUpgradeBuilding } from '@/features/city/api/useUpgradeBuilding';
 import { getBuildingAsset } from '@/features/city/buildingAssets';
 import { upgradeState } from '@/features/city/upgradeState';
+import { QueueSummary } from './QueueSummary';
 import { ActionError } from '@/shared/components/ActionError';
 import { Badge } from '@/shared/components/Badge';
 import { BottomSheet } from '@/shared/components/BottomSheet';
@@ -22,9 +23,13 @@ export type CitySlotDetailSheetProps = {
   construction: Construction | null;
   /** Device clock minus server clock, measured when the snapshot arrived. */
   clockSkewMs: number;
+  /** When the snapshot behind these props arrived. Without it, the queue is not shown. */
+  receivedAt?: number;
   /** cityQuery.data.resources.current — the last server snapshot, never the ticked bar. */
   resources: ResourceBundle;
   activeConstructions: number;
+  /** Translation key of each building under construction. */
+  constructionNameKeys?: string[];
   queueLimit: number;
   open: boolean;
   onClose: () => void;
@@ -42,8 +47,10 @@ export function CitySlotDetailSheet({
   slot,
   construction,
   clockSkewMs,
+  receivedAt,
   resources,
   activeConstructions,
+  constructionNameKeys = [],
   queueLimit,
   open,
   onClose,
@@ -102,6 +109,13 @@ export function CitySlotDetailSheet({
   const failure =
     order.failure?.outcome === 'unconfirmed' && construction !== null ? null : order.failure;
 
+  // The sheet covers the strip the doubt sends the player to, so it shows the queue
+  // itself. The cache can be a render ahead of the props: both must be the same reading.
+  const showsQueue =
+    failure?.outcome === 'unconfirmed' &&
+    receivedAt !== undefined &&
+    receivedAt === upgrade.trustedCityAt;
+
   return (
     <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
       <SheetContent title={t(building.name_key)} onClose={onClose}>
@@ -159,6 +173,14 @@ export function CitySlotDetailSheet({
                     message={t(failure.message)}
                     detail={t(failure.detail)}
                     isLarge={isTablet}
+                  />
+                )}
+
+                {showsQueue && (
+                  <QueueSummary
+                    activeConstructions={activeConstructions}
+                    queueLimit={queueLimit}
+                    nameKeys={constructionNameKeys}
                   />
                 )}
               </>

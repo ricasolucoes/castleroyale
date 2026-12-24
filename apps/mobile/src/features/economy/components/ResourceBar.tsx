@@ -13,6 +13,7 @@ import { RESOURCE_ICONS, RESOURCE_KEYS } from '@/shared/components/resourceIcons
 import { ResourceCounter, useResourceCounterHeight } from '@/shared/components/ResourceCounter';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { useIsOutdated } from '@/shared/utils/useIsOutdated';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -39,6 +40,7 @@ export function ResourceBar() {
   const { t } = useTranslation();
   const cityQuery = useCityQuery();
   const isOutdated = useIsOutdated(cityQuery);
+  const isTablet = useIsTablet();
   const counterHeight = useResourceCounterHeight();
   const [displayed, setDisplayed] = useState<ResourceBundle | null>(null);
 
@@ -134,7 +136,7 @@ export function ResourceBar() {
             icon={
               <MaterialCommunityIcons
                 name={RESOURCE_ICONS[resource]}
-                size={16}
+                size={isTablet ? theme.spacing.xl : 16}
                 color={theme.resourceColors[resource]}
               />
             }

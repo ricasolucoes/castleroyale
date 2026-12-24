@@ -13,6 +13,8 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'accessibilityLabel'
   error?: string | undefined;
   /** Sits inside the frame, after the text. */
   trailing?: ReactNode;
+  /** Everything one size up, for a form on a tablet. */
+  isLarge?: boolean;
   ref?: Ref<TextInput>;
 };
 
@@ -35,6 +37,7 @@ export function TextField({
   hint,
   error,
   trailing,
+  isLarge = false,
   onFocus,
   onBlur,
   ...input
@@ -42,6 +45,8 @@ export function TextField({
   const theme = useTheme();
   const [isFocused, setIsFocused] = useState(false);
   const isLocked = input.editable === false;
+  const labelVariant = isLarge ? 'heading' : 'label';
+  const labelStyle = isLarge && { fontWeight: theme.typography.label.weight };
 
   const outline = () => {
     if (isLocked) return isFocused ? theme.color.text.primary : theme.color.border.subtle;
@@ -51,7 +56,9 @@ export function TextField({
 
   return (
     <View style={{ gap: theme.spacing.xs }}>
-      <Text variant="label">{label}</Text>
+      <Text variant={labelVariant} style={labelStyle}>
+        {label}
+      </Text>
       <View
         style={{
           flexDirection: 'row',
@@ -85,10 +92,10 @@ export function TextField({
             // React Native has no `none`.
             outlineStyle: 'solid',
             outlineWidth: 0,
-            minHeight: theme.minTouchTarget,
+            minHeight: isLarge ? theme.spacing['3xl'] : theme.minTouchTarget,
             paddingHorizontal: theme.spacing.md,
             color: theme.color.text.primary,
-            fontSize: theme.typography.body.size,
+            fontSize: theme.typography[isLarge ? 'heading' : 'body'].size,
           }}
         />
         {trailing}
@@ -101,16 +108,18 @@ export function TextField({
           <MaterialCommunityIcons
             aria-hidden
             name="alert-circle-outline"
-            size={theme.spacing.lg}
+            size={isLarge ? theme.spacing.xl : theme.spacing.lg}
             color={theme.color.danger}
+            // The icon's own line box is taller than the hint this row replaces.
+            style={isLarge && { lineHeight: theme.spacing.xl }}
           />
-          <Text variant="label" style={{ flex: 1 }}>
+          <Text variant={labelVariant} style={[labelStyle, { flex: 1 }]}>
             {error}
           </Text>
         </View>
       ) : (
         hint && (
-          <Text variant="caption" color={theme.color.text.secondary}>
+          <Text variant={isLarge ? 'body' : 'caption'} color={theme.color.text.secondary}>
             {hint}
           </Text>
         )
