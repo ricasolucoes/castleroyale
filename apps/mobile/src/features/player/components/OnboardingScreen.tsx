@@ -96,7 +96,6 @@ export function OnboardingScreen() {
   const retry = (
     <Button
       title={worldsQuery.isFetching ? t('auth.worlds_loading') : t('common.retry')}
-      variant="secondary"
       disabled={worldsQuery.isFetching}
       onPress={() => void worldsQuery.refetch()}
     />

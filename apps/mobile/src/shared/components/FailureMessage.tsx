@@ -24,7 +24,7 @@ export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessa
       tone={isOffline ? 'offline' : 'problem'}
       title={isNamed ? title : t(failure.title)}
       detail={t(isNamed ? failure.message : failure.detail)}
-      action={<Button variant="secondary" title={t('common.retry')} onPress={onRetry} />}
+      action={<Button title={t('common.retry')} onPress={onRetry} />}
     />
   );
 }

@@ -82,11 +82,14 @@ export function TabQueryScreen<TData>({
         </Text>
         {isLoading && <SceneMessage tone="working" title={loadingMessage} />}
         {!hasData && !isLoading && (
-          <FailureMessage
-            error={query.error}
-            isPaused={query.isPaused}
-            onRetry={() => void query.retry()}
-          />
+          // The message brings its own margins.
+          <View style={{ flex: 1, marginHorizontal: -theme.spacing.lg }}>
+            <FailureMessage
+              error={query.error}
+              isPaused={query.isPaused}
+              onRetry={() => void query.retry()}
+            />
+          </View>
         )}
         {query.data !== undefined && children(query.data)}
         {!isLoading && footer}

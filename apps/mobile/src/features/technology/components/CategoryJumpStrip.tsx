@@ -76,6 +76,8 @@ export function stripOffset(chips: Chip[], index: number, stripWidth: number, ed
 export type CategoryJumpStripProps = {
   /** The category the tree is showing. */
   current: string | null;
+  /** Goes up when a card is opened: its chip comes back even if it was already current. */
+  cardsShown: number;
   onSelect: (category: string) => void;
 };
 
@@ -86,7 +88,7 @@ export type CategoryJumpStripProps = {
  * `BottomSheet` directly and will not catch an undersized bespoke `Pressable`
  * built for this screen (10-UI-SPEC.md's Layout Strategy §6).
  */
-export function CategoryJumpStrip({ current, onSelect }: CategoryJumpStripProps) {
+export function CategoryJumpStrip({ current, cardsShown, onSelect }: CategoryJumpStripProps) {
   const theme = useTheme();
   const { t } = useTranslation();
 
@@ -112,7 +114,7 @@ export function CategoryJumpStrip({ current, onSelect }: CategoryJumpStripProps)
     const index = CATEGORY_ORDER.findIndex((category) => category === current);
     if (chips.length === 0 || index < 0) return;
     void scrollTo(stripRef.current, { x: stripOffset(chips, index, stripWidth, edge) });
-  }, [current, chips, stripWidth, edge]);
+  }, [current, cardsShown, chips, stripWidth, edge]);
 
   return (
     <ScrollView

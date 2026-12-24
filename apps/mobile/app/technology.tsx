@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, type NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import {
 } from '@/features/technology/components/TechnologyCategorySection';
 import { TechnologyDetailSheet } from '@/features/technology/components/TechnologyDetailSheet';
 import { useTechnologySelectionStore } from '@/features/technology/state/technologySelectionStore';
+import { useCardAboveSheet } from '@/features/technology/useCardAboveSheet';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
@@ -45,20 +46,59 @@ export default function TechnologyTreeScreen() {
 
   const scrollViewRef = useRef<ScrollView>(null);
   const sectionOffsets = useRef<Partial<Record<string, number>>>({});
-  const treeRef = useRef<View>(null);
-  const activeCardRef = useRef<View>(null);
-  // A chosen section near the end never reaches the top. It stays the current one
-  // for as long as the scroll does not move away from where it was sent.
-  const chosen = useRef<{ category: string; y: number; distance: number } | null>(null);
+  // A chosen section near the end never reaches the top, nor does that of the card
+  // open in the sheet. It stays the current one for as long as the scroll does not
+  // move away from where it was sent.
+  const chosen = useRef<{ category: string | null; y: number; distance: number } | null>(null);
 
   const [treeWidth, setTreeWidth] = useState(0);
   const [scrolledCategory, setScrolledCategory] = useState<string | null>(null);
+  const [cardsShown, setCardsShown] = useState(0);
 
   const technologyQuery = useTechnologyQuery();
   const cityQuery = useCityQuery();
   const selectedTechnology = useTechnologySelectionStore((state) => state.selectedTechnology);
   const selectTechnology = useTechnologySelectionStore((state) => state.selectTechnology);
   const clearSelection = useTechnologySelectionStore((state) => state.clearSelection);
+
+  // The store outlives the screen, and the account.
+  useEffect(() => clearSelection, [clearSelection]);
+
+  const technologies = technologyQuery.data?.technologies ?? [];
+  const technologyByCode = new Map(technologies.map((tech) => [tech.code, tech]));
+  const selected = selectedTechnology ? (technologyByCode.get(selectedTechnology) ?? null) : null;
+  const currentCategory =
+    scrolledCategory ??
+    CATEGORY_ORDER.find((category) => technologies.some((tech) => tech.category === category)) ??
+    null;
+
+  const treePadding = { top: theme.spacing.lg, bottom: insets.bottom + theme.spacing['2xl'] };
+  const cardAboveSheet = useCardAboveSheet({
+    openCode: selected?.code ?? null,
+    paddingTop: treePadding.top,
+    paddingBottom: treePadding.bottom,
+    gap: theme.spacing.sm,
+    onReveal: (code, y) => {
+      goTo(technologyByCode.get(code)?.category ?? null, y);
+      setCardsShown((count) => count + 1);
+    },
+    onInView: (code, y) => {
+      choose(technologyByCode.get(code)?.category ?? null, y, 0);
+      setCardsShown((count) => count + 1);
+    },
+    onRelease: (y) => goTo(currentCategory, y),
+  });
+
+  /** `distance` is how far from `y` the tree is: Infinity when it is about to be sent there. */
+  function choose(category: string | null, y: number, distance: number) {
+    chosen.current = { category, y, distance };
+    setScrolledCategory(category);
+  }
+
+  function goTo(category: string | null, y: number) {
+    choose(category, y, Infinity);
+    void scrollTo(scrollViewRef.current, { y });
+  }
 
   const headerRow = (
     <View
@@ -115,8 +155,6 @@ export default function TechnologyTreeScreen() {
   const data = technologyQuery.data;
   // Measured when the snapshot arrived, not on each render: see CityScene.
   const clockSkewMs = technologyQuery.dataUpdatedAt - Date.parse(data.server_time);
-  const technologyByCode = new Map(data.technologies.map((tech) => [tech.code, tech]));
-  const selected = selectedTechnology ? (technologyByCode.get(selectedTechnology) ?? null) : null;
 
   // As many category columns as the measured width can hold, each wide enough
   // for two cards side by side: one on a phone, two on a tablet.
@@ -126,17 +164,15 @@ export default function TechnologyTreeScreen() {
     1,
     Math.floor((treeWidth + sectionGap) / (minSectionWidth + sectionGap)),
   );
-  const currentCategory =
-    scrolledCategory ??
-    CATEGORY_ORDER.find((category) => data.technologies.some((tech) => tech.category === category)) ??
-    null;
 
   function trackCategory({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) {
     const scrolled = contentOffset.y;
     if (chosen.current) {
       const left = Math.abs(chosen.current.y - scrolled);
-      if (left <= chosen.current.distance) {
-        chosen.current.distance = left;
+      // Up to a point is not the player: the web rounds the offset, and closing the
+      // sheet can trim the end of the scroll by as much.
+      if (left <= chosen.current.distance + 1) {
+        chosen.current.distance = Math.min(left, chosen.current.distance);
         return;
       }
       chosen.current = null;
@@ -146,7 +182,8 @@ export default function TechnologyTreeScreen() {
     // down with the scroll: the top of the view at the start, its bottom at the end.
     const scrollable = contentSize.height - layoutMeasurement.height;
     const progress = scrollable > 0 ? Math.min(1, Math.max(0, scrolled / scrollable)) : 0;
-    const line = scrolled + progress * layoutMeasurement.height + sectionGap;
+    // The room added for an open sheet is behind it, so the view ends where it starts.
+    const line = scrolled + progress * (layoutMeasurement.height - cardAboveSheet.room) + sectionGap;
     // The web rounds the offset, so the end can be a fraction of a point short.
     const atEnd = scrollable > 0 && scrollable - scrolled <= 1;
 
@@ -168,12 +205,6 @@ export default function TechnologyTreeScreen() {
     setScrolledCategory(top);
   }
 
-  function goTo(category: string, y: number) {
-    chosen.current = { category, y, distance: Infinity };
-    setScrolledCategory(category);
-    void scrollTo(scrollViewRef.current, { y });
-  }
-
   function jumpTo(category: string) {
     const y = sectionOffsets.current[category];
     if (y !== undefined) goTo(category, y);
@@ -181,15 +212,10 @@ export default function TechnologyTreeScreen() {
 
   function openActiveResearch() {
     if (!data.research) return;
-    selectTechnology(data.research.technology_code);
-    const category = technologyByCode.get(data.research.technology_code)?.category;
-    if (category && treeRef.current) {
-      activeCardRef.current?.measureLayout(treeRef.current, (_x, y) => {
-        // Only the gap above the card stays in view: with the tree's whole padding,
-        // the end of the heading or of the card before it would show too.
-        goTo(category, y + theme.spacing.lg - theme.spacing.sm);
-      });
-    }
+    // Opening its sheet brings the card into view. Already open, the player may
+    // have scrolled away from it.
+    if (selected?.code === data.research.technology_code) cardAboveSheet.reveal();
+    else selectTechnology(data.research.technology_code);
   }
 
   const sectionWidth = Math.floor((treeWidth - sectionGap * (columns - 1)) / columns);
@@ -225,20 +251,29 @@ export default function TechnologyTreeScreen() {
         />
       ) : (
         <>
-          <CategoryJumpStrip current={currentCategory} onSelect={jumpTo} />
+          <CategoryJumpStrip current={currentCategory} cardsShown={cardsShown} onSelect={jumpTo} />
           <ScrollView
             ref={scrollViewRef}
-            onScroll={(event) => trackCategory(event.nativeEvent)}
+            onLayout={(event) => cardAboveSheet.setFrameHeight(event.nativeEvent.layout.height)}
+            onScroll={(event) => {
+              trackCategory(event.nativeEvent);
+              cardAboveSheet.trackScroll(event.nativeEvent);
+            }}
+            onScrollEndDrag={cardAboveSheet.release}
             scrollEventThrottle={16}
             contentContainerStyle={{
-              padding: theme.spacing.lg,
-              paddingBottom: insets.bottom + theme.spacing['2xl'],
+              paddingHorizontal: theme.spacing.lg,
+              paddingTop: treePadding.top,
+              paddingBottom: treePadding.bottom + cardAboveSheet.room,
             }}
           >
             <View
-              ref={treeRef}
+              ref={cardAboveSheet.treeRef}
               testID="technology-tree"
-              onLayout={(event) => setTreeWidth(event.nativeEvent.layout.width)}
+              onLayout={(event) => {
+                setTreeWidth(event.nativeEvent.layout.width);
+                cardAboveSheet.setTreeHeight(event.nativeEvent.layout.height);
+              }}
               style={{
                 flexDirection: 'row',
                 flexWrap: 'wrap',
@@ -256,7 +291,7 @@ export default function TechnologyTreeScreen() {
                   technologyByCode={technologyByCode}
                   activeResearch={data.research}
                   selectedCode={selected?.code ?? null}
-                  activeCardRef={activeCardRef}
+                  selectedCardRef={cardAboveSheet.cardRef}
                   clockSkewMs={clockSkewMs}
                   onSelectTechnology={selectTechnology}
                   onLayout={(event) => {
@@ -276,6 +311,7 @@ export default function TechnologyTreeScreen() {
         clockSkewMs={clockSkewMs}
         resources={cityQuery.data?.resources.current ?? EMPTY_RESOURCES}
         open={selected !== null}
+        onHeightChange={cardAboveSheet.setSheetHeight}
         onClose={clearSelection}
       />
     </View>

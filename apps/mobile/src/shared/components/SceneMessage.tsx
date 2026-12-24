@@ -13,6 +13,7 @@ export type SceneMessageProps = {
   tone: 'working' | 'problem' | 'offline' | 'empty';
   title: string;
   detail?: string;
+  /** What the player can do about it: one control, or a column of them. */
   action?: ReactNode;
 };
 
@@ -33,11 +34,17 @@ const ICONS = {
  * The spinner runs only while something genuinely is in flight; there is no
  * synthetic progress here, because none of these waits report progress.
  *
+ * With an action, the free height is shared equally above the message, between it
+ * and the action, and below. That puts the action in the lower half and holds it
+ * off the bottom edge by the same share, so it clears the system's own area there
+ * without an inset, which the tab bar would already have taken.
+ *
  * A problem is marked by the icon, not by a red title: `danger` does not reach
  * 4.5:1 as text on the dark theme.
  */
 export function SceneMessage({ tone, title, detail, action }: SceneMessageProps) {
   const theme = useTheme();
+  const hasAction = action !== undefined;
 
   return (
     <View
@@ -46,34 +53,40 @@ export function SceneMessage({ tone, title, detail, action }: SceneMessageProps)
       style={{
         flex: 1,
         alignItems: 'center',
-        justifyContent: 'center',
+        justifyContent: hasAction ? 'space-evenly' : 'center',
         gap: theme.spacing.md,
-        padding: theme.spacing.xl,
+        paddingVertical: theme.spacing.xl,
+        // An action lines up with the margins of the screens around it.
+        paddingHorizontal: hasAction ? theme.spacing.lg : theme.spacing.xl,
         backgroundColor: theme.color.bg.base,
       }}
     >
-      {tone === 'working' && <ActivityIndicator color={theme.color.accent.bronze} />}
-      {tone !== 'working' && (
-        <MaterialCommunityIcons
-          aria-hidden
-          name={ICONS[tone]}
-          size={theme.spacing['2xl']}
-          color={tone === 'problem' ? theme.color.danger : theme.color.text.secondary}
-        />
-      )}
-      <Text variant="heading" style={{ textAlign: 'center' }}>
-        {title}
-      </Text>
-      {detail !== undefined && (
-        <Text
-          variant="caption"
-          color={theme.color.text.secondary}
-          style={{ textAlign: 'center' }}
-        >
-          {detail}
+      <View style={{ alignItems: 'center', gap: theme.spacing.md }}>
+        {tone === 'working' && <ActivityIndicator color={theme.color.accent.bronze} />}
+        {tone !== 'working' && (
+          <MaterialCommunityIcons
+            aria-hidden
+            name={ICONS[tone]}
+            size={theme.spacing['2xl']}
+            color={tone === 'problem' ? theme.color.danger : theme.color.text.secondary}
+          />
+        )}
+        <Text variant="heading" style={{ textAlign: 'center' }}>
+          {title}
         </Text>
+        {detail !== undefined && (
+          <Text
+            variant={hasAction ? 'body' : 'caption'}
+            color={theme.color.text.secondary}
+            style={{ textAlign: 'center' }}
+          >
+            {detail}
+          </Text>
+        )}
+      </View>
+      {hasAction && (
+        <View style={{ width: '100%', maxWidth: theme.spacing['3xl'] * 12 }}>{action}</View>
       )}
-      {action}
     </View>
   );
 }

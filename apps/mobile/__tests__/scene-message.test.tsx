@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { render, screen } from '@testing-library/react-native';
-import { palette } from '@castleroyale/tooling/design-tokens';
+import { palette, typography } from '@castleroyale/tooling/design-tokens';
 
 import { SceneMessage } from '../src/shared/components/SceneMessage';
 
@@ -39,5 +39,42 @@ describe('SceneMessage', () => {
   it('shows no problem icon while working', () => {
     render(<SceneMessage tone="working" title="Carregando" />);
     expect(screen.queryByTestId('icon', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('puts an action below the message, in the lower half and as wide as the column', () => {
+    render(
+      <SceneMessage
+        tone="problem"
+        title="Falhou"
+        detail="Causa"
+        action={<View testID="action" />}
+      />,
+    );
+
+    // Equal shares of the free height: the action starts past the middle.
+    expect(StyleSheet.flatten(screen.getByLabelText('Falhou').props['style'])).toMatchObject({
+      flex: 1,
+      justifyContent: 'space-evenly',
+    });
+    expect(StyleSheet.flatten(screen.getByTestId('action').parent?.parent?.props['style'])).toEqual({
+      width: '100%',
+      maxWidth: 576,
+    });
+    expect(StyleSheet.flatten(screen.getByText('Causa').props['style']).fontSize).toBe(
+      typography.body.size,
+    );
+  });
+
+  it('stays centred, with its detail as a caption, when there is nothing to do', () => {
+    render(<SceneMessage tone="empty" title="Nada aqui" detail="Volte depois" />);
+
+    expect(StyleSheet.flatten(screen.getByLabelText('Nada aqui').props['style'])).toMatchObject({
+      justifyContent: 'center',
+      paddingHorizontal: 24,
+      paddingVertical: 24,
+    });
+    expect(StyleSheet.flatten(screen.getByText('Volte depois').props['style']).fontSize).toBe(
+      typography.caption.size,
+    );
   });
 });

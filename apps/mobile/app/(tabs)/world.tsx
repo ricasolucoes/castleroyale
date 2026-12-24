@@ -145,7 +145,6 @@ export default function WorldScreen() {
             action={
               <Button
                 title={t('world.refresh')}
-                variant="secondary"
                 disabled={viewportQuery.isFetching}
                 onPress={() => void viewportQuery.retry()}
               />

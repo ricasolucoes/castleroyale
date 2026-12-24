@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { palette } from '@castleroyale/tooling/design-tokens';
 import type { ErrorCode } from '@castleroyale/contracts';
 
@@ -106,6 +107,16 @@ describe('how it is shown', () => {
     expect(screen.queryByText(/conexão/)).toBeNull();
     expect(icon()).toMatchObject({ name: 'alert-circle-outline', color: palette.dark.danger });
     expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('offers the retry as the main action of the scene', () => {
+    const onRetry = jest.fn();
+    render(<FailureMessage error={new UnexpectedResponseError(502)} onRetry={onRetry} />);
+
+    const label = screen.getByText('Tentar novamente');
+    expect(StyleSheet.flatten(label.props['style']).color).toBe(palette.dark.text.inverse);
+    fireEvent.press(label);
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it('uses the same neutral icon for no connection on a scene and on a notice', () => {
