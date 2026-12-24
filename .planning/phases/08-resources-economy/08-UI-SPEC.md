@@ -152,7 +152,7 @@ communicated by colour alone") to this phase's own state: warehouse fullness.
 |---------|------|
 | Primary CTA | None. The bar is informational only — no tap target exists in this phase (see Interaction) |
 | Empty state | Not applicable in the "no data" sense (a city always has a resource bundle, even at zero). The bar's actual pre-data state is the **first-load skeleton**: five `Skeleton` pills matching the cell's footprint, shown only while `cityQuery.isPending` (no cached data yet) |
-| Error state | If a background poll or realtime-triggered refetch fails **while previous data is still cached**, the bar keeps showing the last confirmed numbers, freezes the local tick (stops extrapolating forward), and dims to 60% opacity — no colour change, no banner, since Phase 40 (Offline & Connectivity Resilience) owns the app's real connectivity-state UI and a red banner injected into every tab's HUD would be premature and disruptive here. If the query has **never** succeeded (first load fails), the bar renders nothing (`return null`) — the underlying screen (e.g. `city.tsx`) already owns full-screen error + `common.retry` messaging, and the bar has no retry affordance of its own to offer redundantly |
+| Error state | If a background poll or realtime-triggered refetch fails **while previous data is still cached**, the bar keeps showing the last confirmed numbers and freezes the local tick (stops extrapolating forward) — full opacity, no colour change, no banner (user decision, 2026-12-24: the original 60% dimming is dropped because it cut the contrast of the icons and the "MAX" caption), since Phase 40 (Offline & Connectivity Resilience) owns the app's real connectivity-state UI and a red banner injected into every tab's HUD would be premature and disruptive here. If the query has **never** succeeded (first load fails), the bar renders nothing (`return null`) — the underlying screen (e.g. `city.tsx`) already owns full-screen error + `common.retry` messaging, and the bar has no retry affordance of its own to offer redundantly |
 | Destructive confirmation | Not applicable — no destructive action exists in this deliverable |
 
 ### New localization keys required (all three catalogues: `en`, `pt-BR`, `es`)
@@ -378,7 +378,7 @@ no animation" precedent this component follows.
 `cityQuery.data` exists but the query is in an error state (a poll or
 realtime-triggered refetch failed), pause the 1Hz interval — stop calling
 `interpolateResources` with a fresh `now` — and hold the last computed values
-on screen at reduced opacity (see Copywriting Contract → Error state). Resume
+on screen at full opacity (see Copywriting Contract → Error state). Resume
 ticking automatically the moment `cityQuery.isSuccess` is true again. Never
 let the client extrapolate across a connectivity gap it cannot confirm the
 server was actually accruing through.

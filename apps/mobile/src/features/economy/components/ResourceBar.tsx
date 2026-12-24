@@ -57,7 +57,8 @@ export function ResourceBar() {
 
     // Rule 4: a failed or paused background poll freezes the last computed values —
     // never extrapolate across a connectivity gap the server has not
-    // confirmed it was accruing through.
+    // confirmed it was accruing through. The bar keeps its colours: the screen's own
+    // notice says that the data is not current.
     let freeze = freezes.get(data);
     if (freeze?.capturedAt !== snapshot.capturedAt) freeze = undefined;
     if (isOutdated && !freeze) {
@@ -115,10 +116,7 @@ export function ResourceBar() {
   const { capacity } = cityQuery.data.resources;
 
   return (
-    <View
-      accessibilityLabel={t('resources.bar_accessibility')}
-      style={[containerStyle, { opacity: isOutdated ? 0.6 : 1 }]}
-    >
+    <View accessibilityLabel={t('resources.bar_accessibility')} style={containerStyle}>
       {RESOURCE_KEYS.map((resource) => {
         const amount = displayed[resource] ?? 0;
         const resourceCapacity = capacity[resource] ?? 0;

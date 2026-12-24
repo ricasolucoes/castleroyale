@@ -290,16 +290,13 @@ describe('ResourceBar', () => {
     expect(getByText('101')).toBeTruthy();
   });
 
-  it('freezes the display and dims to 0.6 opacity when a refetch fails with data cached', () => {
+  it('freezes the numerals in full colour when a refetch fails, and counts again once one succeeds', () => {
     jest.useFakeTimers();
     jest.setSystemTime(0);
-    mockQueryResult({
-      data: buildCityData({ rate: { food: 3600, wood: 0, stone: 0, iron: 0, gold: 0 } }),
-      dataUpdatedAt: 0,
-      isError: true,
-    });
+    const data = buildCityData({ rate: { food: 3600, wood: 0, stone: 0, iron: 0, gold: 0 } });
+    mockQueryResult({ data, dataUpdatedAt: 0, isError: true });
 
-    const { getByText, getByLabelText } = render(<ResourceBar />);
+    const { getByText, getByLabelText, rerender } = render(<ResourceBar />);
 
     act(() => {
       jest.advanceTimersByTime(5000);
@@ -310,10 +307,18 @@ describe('ResourceBar', () => {
     expect(getByText('100')).toBeTruthy();
 
     const container = getByLabelText('resources.bar_accessibility');
-    expect(flattenStyle(container.props['style'])['opacity']).toBe(0.6);
+    expect(flattenStyle(container.props['style'])).not.toHaveProperty('opacity');
+
+    mockQueryResult({ data, dataUpdatedAt: 5000, isSuccess: true, fetchStatus: 'idle' });
+    rerender(<ResourceBar />);
+    expect(getByText('100')).toBeTruthy();
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(getByText('102')).toBeTruthy();
   });
 
-  it('freezes and dims when the refetch is paused, and stays so while it is retried', () => {
+  it('freezes without dimming when the refetch is paused, and stays so while it is retried', () => {
     jest.useFakeTimers();
     jest.setSystemTime(0);
     const base = {
@@ -321,16 +326,20 @@ describe('ResourceBar', () => {
       dataUpdatedAt: 0,
       isSuccess: true,
     };
-    mockQueryResult({ ...base, fetchStatus: 'paused' });
+    mockQueryResult({ ...base, fetchStatus: 'idle' });
     const { getByText, getByLabelText, rerender } = render(<ResourceBar />);
-    const opacity = () =>
-      flattenStyle(getByLabelText('resources.bar_accessibility').props['style'])['opacity'];
+    const barStyle = () => flattenStyle(getByLabelText('resources.bar_accessibility').props['style']);
+    const liveStyle = barStyle();
+    expect(liveStyle).not.toHaveProperty('opacity');
+
+    mockQueryResult({ ...base, fetchStatus: 'paused' });
+    rerender(<ResourceBar />);
 
     act(() => {
       jest.advanceTimersByTime(5000);
     });
     expect(getByText('100')).toBeTruthy();
-    expect(opacity()).toBe(0.6);
+    expect(barStyle()).toEqual(liveStyle);
 
     mockQueryResult({ ...base, fetchStatus: 'fetching' });
     rerender(<ResourceBar />);
@@ -338,7 +347,7 @@ describe('ResourceBar', () => {
       jest.advanceTimersByTime(5000);
     });
     expect(getByText('100')).toBeTruthy();
-    expect(opacity()).toBe(0.6);
+    expect(barStyle()).toEqual(liveStyle);
 
     // The read succeeded: the bar is live again.
     mockQueryResult({ ...base, dataUpdatedAt: 10_000, fetchStatus: 'idle' });
@@ -347,7 +356,7 @@ describe('ResourceBar', () => {
       jest.advanceTimersByTime(1000);
     });
     expect(getByText('101')).toBeTruthy();
-    expect(opacity()).toBe(1);
+    expect(barStyle()).toEqual(liveStyle);
   });
 
   it('freezes a bar mounted during the outage on the values of the one already there', () => {
