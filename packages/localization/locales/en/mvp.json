@@ -209,6 +209,7 @@
     "tag_invalid": "The tag only takes letters and numbers.",
     "creating": "Creating...",
     "you": "you",
+    "no_joining": "Other members cannot join yet.",
     "create_conflict": "The alliance could not be created right now. Try again."
   },
   "resources": {
@@ -436,7 +437,7 @@
   },
   "common": {
     "retry": "Try again",
-    "refresh": "Refresh",
+    "refresh_stale": "Try again",
     "close": "Close",
     "back": "Back",
     "offline": "No connection",

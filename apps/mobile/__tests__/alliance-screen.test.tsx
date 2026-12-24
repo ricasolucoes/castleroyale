@@ -1,5 +1,6 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Dimensions, ScrollView, StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AllianceData, ErrorCode } from '@castleroyale/contracts';
 
@@ -98,6 +99,22 @@ describe('alliance roster', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('says that nobody else can join only while there is a single member', async () => {
+    const [player] = JOINED.members;
+    request.mockResolvedValueOnce({
+      ...JOINED,
+      alliance: { ...JOINED.alliance!, role: 'leader', member_count: 1 },
+      members: [{ ...player!, role: 'leader' }],
+    });
+    open();
+    expect(await screen.findByText('Ainda não é possível receber outros membros.')).toBeTruthy();
+
+    request.mockResolvedValueOnce(JOINED);
+    await act(() => client.refetchQueries({ queryKey: ['game', 'alliance'] }));
+    expect(await screen.findByText('3 de 50 membros')).toBeTruthy();
+    expect(screen.queryByText('Ainda não é possível receber outros membros.')).toBeNull();
+  });
+
   it('stays on screen when a refresh fails', async () => {
     request.mockResolvedValueOnce(JOINED);
     open();
@@ -107,7 +124,7 @@ describe('alliance roster', () => {
     await act(() => client.refetchQueries({ queryKey: ['game', 'alliance'] }));
 
     expect(await screen.findByText('Não foi possível conectar')).toBeTruthy();
-    expect(screen.getByText('A aliança pode estar desatualizada.')).toBeTruthy();
+    expect(screen.getByText('A aliança pode ter mudado.')).toBeTruthy();
     expect(screen.getByText('[AUR] Guardiões')).toBeTruthy();
   });
 
@@ -217,5 +234,82 @@ describe('founding an alliance', () => {
     fireEvent.press(cta());
 
     expect(await screen.findByText('[AUR] Guardiões')).toBeTruthy();
+  });
+});
+
+describe('the alliance on a tablet', () => {
+  const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+  const showOn = (width: number, height: number) => {
+    const size = { width, height, scale: 1, fontScale: 1 };
+    Dimensions.set({ window: size, screen: size });
+  };
+  const withMembers = (count: number) =>
+    ({
+      ...JOINED,
+      alliance: { ...JOINED.alliance!, member_count: count },
+      members: Array.from({ length: count }, (_, index) => ({
+        player_id: `p${index + 1}`,
+        player_name: `Jogador ${index + 1}`,
+        role: index === 0 ? 'leader' : 'member',
+      })),
+    }) as unknown as AllianceData;
+  /** The names in each frame, in reading order. */
+  const lists = () =>
+    screen
+      .getAllByLabelText('Membros')
+      .map((list) => within(list).getAllByText(/^Jogador \d+/).length);
+  afterEach(() => act(() => Dimensions.set(initial)));
+
+  it.each([
+    [1, [1]],
+    [7, [4, 3]],
+    [50, [25, 25]],
+  ])('splits %i members in two columns', async (count, expected) => {
+    showOn(820, 1180);
+    request.mockResolvedValue(withMembers(count));
+    open();
+    await screen.findByText('Membros');
+
+    expect(lists()).toEqual(expected);
+    const content = screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle'];
+    expect(StyleSheet.flatten(content).maxWidth).toBeUndefined();
+  });
+
+  it.each([
+    ['a phone', 360, 800],
+    ['a phone on its side', 915, 412],
+  ])('is one list on %s', async (_name, width, height) => {
+    showOn(width, height);
+    request.mockResolvedValue(withMembers(7));
+    open();
+    await screen.findByText('Membros');
+    expect(lists()).toEqual([7]);
+  });
+
+  it.each([
+    ['side by side on a tablet', 820, 1180, 'row'],
+    ['one above the other on a phone', 360, 800, undefined],
+  ])('puts the name and the tag %s, in that order', async (_name, width, height, direction) => {
+    showOn(width, height);
+    request.mockResolvedValue(NONE);
+    open();
+    await screen.findByText('Fundar uma aliança');
+
+    const fields = screen.getByTestId('alliance-fields');
+    expect(StyleSheet.flatten(fields.props['style']).flexDirection).toBe(direction);
+    const labels = within(fields)
+      .getAllByLabelText(/./)
+      .map((input) => input.props['accessibilityLabel'] as string);
+    expect(labels).toEqual(['Nome', 'Sigla']);
+  });
+
+  it('fills a tablet with the founding form but keeps its text at a reading width', async () => {
+    showOn(820, 1180);
+    request.mockResolvedValue(NONE);
+    open();
+    const intro = await screen.findByText(/^Você não está em uma aliança/);
+    expect(StyleSheet.flatten(intro.props['style']).maxWidth).toBe(576);
+    const content = screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle'];
+    expect(StyleSheet.flatten(content).maxWidth).toBeUndefined();
   });
 });

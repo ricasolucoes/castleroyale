@@ -6,6 +6,7 @@ import { CreateAllianceForm } from '@/features/alliance/components/CreateAllianc
 import { useAllianceQuery } from '@/features/alliance/api/useAllianceQuery';
 import { TabQueryScreen } from '@/shared/components/TabQueryScreen';
 import { Text } from '@/shared/components/Text';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -13,6 +14,7 @@ export default function AllianceScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const query = useAllianceQuery();
+  const isTablet = useIsTablet();
   const frame = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
   const tagInput = useRef<TextInput>(null);
@@ -36,6 +38,7 @@ export default function AllianceScreen() {
           title={t('alliance.title')}
           loadingMessage={t('alliance.loading')}
           staleMessage={t('alliance.stale')}
+          fillsWidth={isTablet}
           scrollRef={scroll}
           onScrollLayout={() => {
             if (tagInput.current?.isFocused()) showAction();
@@ -46,7 +49,15 @@ export default function AllianceScreen() {
               <AllianceRoster alliance={alliance} members={members} playerId={player.id} />
             ) : (
               <>
-                <Text color={theme.color.text.secondary}>
+                <Text
+                  variant={isTablet ? 'heading' : 'body'}
+                  color={theme.color.text.secondary}
+                  style={{
+                    fontWeight: theme.typography.body.weight,
+                    // The form fills a tablet; a paragraph keeps a reading width.
+                    maxWidth: theme.spacing['3xl'] * 12,
+                  }}
+                >
                   {t(can_create ? 'alliance.none' : 'alliance.cannot_create')}
                 </Text>
                 {can_create && <CreateAllianceForm tagInput={tagInput} onTagFocus={showAction} />}

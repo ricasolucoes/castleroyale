@@ -16,11 +16,14 @@ export type StaleDataNoticeProps = {
   staleMessage: string;
   isRetrying: boolean;
   onRetry: () => void;
+  /** The side margin of the content below: `sm` on the city and the map, `lg` on the lists. */
+  margin?: 'sm' | 'lg';
 };
 
 /**
  * Says that what is on screen comes from an earlier read. A band in the screen's
- * flow, so it takes height from the scene instead of covering it.
+ * flow, so it takes height from the scene instead of covering it. Without an answer
+ * it is two lines at 360 pt; a server's own reason is never shortened.
  */
 export function StaleDataNotice({
   error,
@@ -28,6 +31,7 @@ export function StaleDataNotice({
   staleMessage,
   isRetrying,
   onRetry,
+  margin = 'sm',
 }: StaleDataNoticeProps) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -47,7 +51,7 @@ export function StaleDataNotice({
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.sm,
-        paddingHorizontal: theme.spacing.sm,
+        paddingHorizontal: theme.spacing[margin],
         paddingVertical: theme.spacing.xs,
         backgroundColor: theme.color.hud.panel,
         borderBottomWidth: 1,
@@ -60,7 +64,7 @@ export function StaleDataNotice({
         size={theme.spacing.xl}
         color={theme.color.text.secondary}
       />
-      <View accessibilityRole="alert" style={{ flex: 1 }}>
+      <View accessibilityRole="alert" style={{ flex: 1, marginRight: theme.spacing.sm }}>
         <Text variant="label">{isAnswer ? staleMessage : t(failure.title)}</Text>
         <Text variant="caption" color={theme.color.text.secondary}>
           {isAnswer ? t(failure.message) : staleMessage}
@@ -69,7 +73,7 @@ export function StaleDataNotice({
       <Button
         variant="secondary"
         // The same label while it retries, so the notice keeps its size.
-        title={t('common.retry')}
+        title={t('common.refresh_stale')}
         loading={isRetrying}
         onPress={onRetry}
       />

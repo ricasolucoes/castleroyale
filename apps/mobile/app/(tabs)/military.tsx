@@ -1,6 +1,7 @@
 import { Garrison } from '@/features/military/components/Garrison';
 import { useMilitaryQuery } from '@/features/military/api/useMilitaryQuery';
 import { TabQueryScreen } from '@/shared/components/TabQueryScreen';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTranslation } from '@/i18n/useTranslation';
 
 export default function MilitaryScreen() {
@@ -12,6 +13,7 @@ export default function MilitaryScreen() {
       title={t('military.title')}
       loadingMessage={t('military.loading')}
       staleMessage={t('military.stale')}
+      fillsWidth={useIsTablet()}
     >
       {(military) => <Garrison military={military} />}
     </TabQueryScreen>

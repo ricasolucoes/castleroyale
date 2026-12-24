@@ -195,7 +195,7 @@ describe('world screen', () => {
     expect(getByText('failure.unreachable_title')).toBeTruthy();
     // Said once: `getByText` fails on a second one.
     expect(getByText('world.sync_stale')).toBeTruthy();
-    fireEvent.press(getByText('common.retry'));
+    fireEvent.press(getByText('common.refresh_stale'));
     expect(retryWorld).toHaveBeenCalledTimes(1);
     expect(retry).toHaveBeenCalledTimes(1);
   });

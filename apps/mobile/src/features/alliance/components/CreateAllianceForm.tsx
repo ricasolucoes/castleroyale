@@ -7,6 +7,7 @@ import { ActionError } from '@/shared/components/ActionError';
 import { Button } from '@/shared/components/Button';
 import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -60,6 +61,7 @@ type CreateAllianceFormProps = {
 export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const createAlliance = useCreateAlliance();
   const isSending = useRef(false);
   const [name, setName] = useState('');
@@ -69,6 +71,12 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
   const missing = missingKey(name.trim(), tag.trim());
   const styles = StyleSheet.create({
     form: { gap: theme.spacing.md },
+    // Side by side on a tablet: the tag holds five characters, the name up to 32.
+    fields: isTablet
+      ? { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.lg }
+      : { gap: theme.spacing.md },
+    name: isTablet ? { flex: 2 } : {},
+    tag: isTablet ? { flex: 1 } : {},
     action: { gap: theme.spacing.sm },
   });
 
@@ -91,46 +99,52 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
 
   return (
     <View style={styles.form}>
-      <Text accessibilityRole="header" variant="heading">
+      <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'}>
         {t('alliance.create_title')}
       </Text>
-      <TextField
-        label={t('alliance.name_label')}
-        hint={t('alliance.name_hint')}
-        error={errors.name && t(errors.name)}
-        autoCapitalize="words"
-        autoCorrect={false}
-        editable={!isPending}
-        maxLength={NAME.max}
-        onChangeText={(value) => {
-          setName(value);
-          setErrors((current) => ({ tag: current.tag }));
-        }}
-        onSubmitEditing={() => tagInput.current?.focus()}
-        placeholder={t('alliance.name_placeholder')}
-        returnKeyType="next"
-        submitBehavior="submit"
-        value={name}
-      />
-      <TextField
-        ref={tagInput}
-        label={t('alliance.tag_label')}
-        hint={t('alliance.tag_hint')}
-        error={errors.tag && t(errors.tag)}
-        autoCapitalize="characters"
-        autoCorrect={false}
-        editable={!isPending}
-        maxLength={TAG.max}
-        onChangeText={(value) => {
-          setTag(value.toUpperCase());
-          setErrors((current) => ({ name: current.name }));
-        }}
-        onFocus={onTagFocus}
-        onSubmitEditing={found}
-        placeholder={t('alliance.tag_placeholder')}
-        returnKeyType="done"
-        value={tag}
-      />
+      <View testID="alliance-fields" style={styles.fields}>
+        <View style={styles.name}>
+          <TextField
+            label={t('alliance.name_label')}
+            hint={t('alliance.name_hint')}
+            error={errors.name && t(errors.name)}
+            autoCapitalize="words"
+            autoCorrect={false}
+            editable={!isPending}
+            maxLength={NAME.max}
+            onChangeText={(value) => {
+              setName(value);
+              setErrors((current) => ({ tag: current.tag }));
+            }}
+            onSubmitEditing={() => tagInput.current?.focus()}
+            placeholder={t('alliance.name_placeholder')}
+            returnKeyType="next"
+            submitBehavior="submit"
+            value={name}
+          />
+        </View>
+        <View style={styles.tag}>
+          <TextField
+            ref={tagInput}
+            label={t('alliance.tag_label')}
+            hint={t('alliance.tag_hint')}
+            error={errors.tag && t(errors.tag)}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            editable={!isPending}
+            maxLength={TAG.max}
+            onChangeText={(value) => {
+              setTag(value.toUpperCase());
+              setErrors((current) => ({ name: current.name }));
+            }}
+            onFocus={onTagFocus}
+            onSubmitEditing={found}
+            placeholder={t('alliance.tag_placeholder')}
+            returnKeyType="done"
+            value={tag}
+          />
+        </View>
+      </View>
       <View style={styles.action}>
         {errors.form && <ActionError message={t(errors.form)} />}
         {missing && (

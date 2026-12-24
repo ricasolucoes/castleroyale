@@ -52,6 +52,7 @@ export function TabQueryScreen<TData>({
         <StaleDataNotice
           error={query.error}
           isPaused={query.isPaused}
+          margin="lg"
           staleMessage={staleMessage}
           isRetrying={query.isFetching}
           onRetry={() => void query.retry()}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dimensions, ScrollView, StyleSheet } from 'react-native';
+import { Dimensions, Image, ScrollView, StyleSheet, type TextStyle } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MilitaryData } from '@castleroyale/contracts';
@@ -93,17 +93,51 @@ describe('military screen', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
-  it('keeps its reading column on a tablet, where the profile takes the whole width', async () => {
+  describe('by screen', () => {
     const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
-    const tablet = { width: 820, height: 1180, scale: 1, fontScale: 1 };
-    Dimensions.set({ window: tablet, screen: tablet });
-    request.mockResolvedValue(military(unit('militia', 340)));
-    open();
-    await screen.findByText('6.800');
+    const openOn = async (width: number, height: number, scale = 1) => {
+      const size = { width, height, scale, fontScale: 1 };
+      Dimensions.set({ window: size, screen: size });
+      request.mockResolvedValue(military(unit('militia', 340)));
+      open();
+      await screen.findByText('6.800');
+    };
+    const flat = (style: unknown) => StyleSheet.flatten(style as TextStyle);
+    const powerSize = () => flat(screen.getByText('6.800').props['style']).fontSize;
+    const guard = () => flat(screen.UNSAFE_getByType(Image).props['style']);
+    const frame = () => flat(screen.getByTestId('garrison-guard').props['style']);
+    const maxWidth = () =>
+      flat(screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle']).maxWidth;
+    afterEach(() => act(() => Dimensions.set(initial)));
 
-    const content = screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle'];
-    expect(StyleSheet.flatten(content)).toMatchObject({ maxWidth: 576, alignSelf: 'center' });
-    act(() => Dimensions.set(initial));
+    it.each([
+      ['a phone', 360, 800],
+      ['a phone on its side', 915, 412],
+    ])('is one reading column on %s', async (_name, width, height) => {
+      await openOn(width, height);
+      expect(maxWidth()).toBe(576);
+      expect(powerSize()).toBe(32);
+      expect(guard()).toMatchObject({ width: 64, height: 96 });
+      expect(screen.queryByTestId('garrison-columns')).toBeNull();
+    });
+
+    it('goes from edge to edge on a tablet, with a larger power and the guard beside it', async () => {
+      await openOn(820, 1180);
+      expect(maxWidth()).toBeUndefined();
+      expect(powerSize()).toBe(48);
+      expect(screen.getByTestId('garrison-columns')).toBeTruthy();
+      // The troop's text starts on the same line as the card above it.
+      const row = screen.UNSAFE_getAllByProps({ role: 'listitem' })[0]!;
+      expect(flat(row.props['style'])).toMatchObject({ paddingHorizontal: 12 });
+    });
+
+    it("never draws the guard past half the window or the artwork's own pixels", async () => {
+      await openOn(1180, 820);
+      expect(frame().maxWidth).toBeCloseTo((820 / 2) * (1024 / 1536));
+      screen.unmount();
+      await openOn(1600, 2560, 3);
+      expect(frame().maxWidth).toBeCloseTo(1024 / 3);
+    });
   });
 
   it("gives each unit's own total when there is more than one", async () => {
@@ -135,11 +169,11 @@ describe('military screen', () => {
     request.mockRejectedValueOnce(new TypeError('Network request failed'));
     await refetch();
     expect(await screen.findByText('Não foi possível conectar')).toBeTruthy();
-    expect(screen.getByText('As tropas podem estar desatualizadas.')).toBeTruthy();
+    expect(screen.getByText('As tropas podem ter mudado.')).toBeTruthy();
     expect(screen.getByText('6.800')).toBeTruthy();
 
     request.mockResolvedValueOnce(military(unit('militia', 341)));
-    fireEvent.press(screen.getByText('Tentar novamente'));
+    fireEvent.press(screen.getByText('Atualizar'));
     expect(await screen.findByText('6.820')).toBeTruthy();
     await waitFor(() =>
       expect(screen.queryByText('Não foi possível conectar') === null).toBe(true),

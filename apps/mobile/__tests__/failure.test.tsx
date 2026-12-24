@@ -139,6 +139,15 @@ describe('how it is shown', () => {
     expect(screen.queryByText('Sem conexão')).toBeNull();
   });
 
+  it('takes the margin of the screen it is on', () => {
+    const margin = () =>
+      StyleSheet.flatten(screen.getByTestId('stale-data-notice').props['style']).paddingHorizontal;
+    render(<StaleDataNotice error={null} isPaused {...common} />);
+    expect(margin()).toBe(8);
+    screen.rerender(<StaleDataNotice error={null} isPaused {...common} margin="lg" />);
+    expect(margin()).toBe(16);
+  });
+
   it('keeps the same words on a notice while it retries, with the button busy', () => {
     const onRetry = jest.fn();
     const notice = (isRetrying: boolean) => (
@@ -148,12 +157,12 @@ describe('how it is shown', () => {
 
     render(notice(false));
     const atRest = words();
-    expect(atRest).toContain('Tentar novamente');
+    expect(atRest).toContain('Atualizar');
 
     screen.rerender(notice(true));
     expect(words()).toEqual(atRest);
     fireEvent.press(
-      screen.getByRole('button', { name: 'Tentar novamente', busy: true, disabled: true }),
+      screen.getByRole('button', { name: 'Atualizar', busy: true, disabled: true }),
     );
     expect(onRetry).not.toHaveBeenCalled();
   });

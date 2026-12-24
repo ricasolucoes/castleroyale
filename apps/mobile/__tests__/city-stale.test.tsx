@@ -72,7 +72,7 @@ describe('city screen without a connection', () => {
     expect(queryByText('errors.network')).toBeNull();
 
     request.mockResolvedValueOnce(CITY);
-    fireEvent.press(getByText('common.retry'));
+    fireEvent.press(getByText('common.refresh_stale'));
 
     await waitFor(() => expect(queryByText('city.stale') === null).toBe(true));
     expect(getByText('city.starter_name')).toBeTruthy();
@@ -138,12 +138,12 @@ describe('city screen without a connection', () => {
       expect(getByText('city.starter_name')).toBeTruthy();
 
       const attempts = request.mock.calls.length;
-      fireEvent.press(getByText('common.retry'));
+      fireEvent.press(getByText('common.refresh_stale'));
 
       // The attempt shows, the notice does not blink, and the button comes back.
-      expect(await findByRole('button', { name: 'common.retry', busy: true })).toBeTruthy();
+      expect(await findByRole('button', { name: 'common.refresh_stale', busy: true })).toBeTruthy();
       expect(getByText('common.offline')).toBeTruthy();
-      expect(await findByRole('button', { name: 'common.retry', disabled: false })).toBeTruthy();
+      expect(await findByRole('button', { name: 'common.refresh_stale', disabled: false })).toBeTruthy();
       expect(request.mock.calls.length).toBe(attempts + 1);
 
       request.mockResolvedValue(CITY);

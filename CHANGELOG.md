@@ -52,6 +52,11 @@
       entrada vem em seguida
 - [x] **Perfil** — mundo e cidade num só cartão, sem o código do mundo nem o selo "Sessão
       ativa", e duas colunas no tablet
+- [x] **Militar e Aliança no tablet** — usam a largura da tela, com números e nomes maiores;
+      membros em duas colunas, Nome e Sigla lado a lado ao fundar
+- [x] **Aliança de um só membro** — diz que ainda não é possível receber outros
+- [x] **Pesquisa** — aviso de queda logo abaixo dos recursos e em duas linhas sem conexão, lista
+      mais alta; sem a faixa de categorias quando a árvore inteira cabe na tela
 
 ### 🐛 Correções
 

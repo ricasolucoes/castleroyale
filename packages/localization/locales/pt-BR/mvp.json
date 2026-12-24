@@ -96,7 +96,7 @@
     "open_research": "Abrir pesquisa",
     "building_image_accessibility": "Ilustração de {building}",
     "loading": "Abrindo os portões...",
-    "stale": "A cidade pode estar desatualizada."
+    "stale": "A cidade pode ter mudado."
   },
   "world": {
     "title": "Mundo",
@@ -117,7 +117,7 @@
     "tile_error": "Não foi possível carregar os detalhes do terreno.",
     "loading": "Desenhando o mapa do reino...",
     "sync_working": "Sincronizando território",
-    "sync_stale": "Mapa pode estar desatualizado",
+    "sync_stale": "O mapa pode ter mudado.",
     "distance_from_city": "A {tiles} terrenos da sua cidade",
     "distance_from_city_one": "A 1 terreno da sua cidade",
     "art_title": "Atlas do reino",
@@ -163,7 +163,7 @@
     "link_email": "Vincular e-mail e senha",
     "link_offline": "Conecte-se à internet para vincular.",
     "loading": "Carregando perfil...",
-    "stale": "O perfil pode estar desatualizado.",
+    "stale": "O perfil pode ter mudado.",
     "logout_confirm_title": "Sair da conta?",
     "logout_confirm_guest": "Você joga como convidado. Sem e-mail e senha vinculados, não dá para voltar à sua cidade depois de sair.",
     "logout_confirm_unknown": "Não sabemos se esta conta tem um login vinculado. Se não tiver, você pode perder o acesso à sua cidade ao sair.",
@@ -179,7 +179,7 @@
     "class_infantry": "Infantaria",
     "class_ranged": "Ataque à distância",
     "loading": "Carregando tropas...",
-    "stale": "As tropas podem estar desatualizadas.",
+    "stale": "As tropas podem ter mudado.",
     "unit_count_one": "1 unidade",
     "power_each": "{power} de poder cada",
     "empty": "Não há tropas em {city}.",
@@ -198,7 +198,7 @@
     "leader": "Líder",
     "member": "Membro",
     "loading": "Carregando aliança...",
-    "stale": "A aliança pode estar desatualizada.",
+    "stale": "A aliança pode ter mudado.",
     "none": "Você não está em uma aliança. Por enquanto só é possível fundar a sua, não entrar na de outro jogador.",
     "cannot_create": "Você não está em uma aliança e não pode fundar uma agora.",
     "name_hint": "De 3 a 32 caracteres.",
@@ -209,6 +209,7 @@
     "tag_invalid": "A sigla só aceita letras e números.",
     "creating": "Fundando...",
     "you": "você",
+    "no_joining": "Ainda não é possível receber outros membros.",
     "create_conflict": "Não foi possível fundar a aliança agora. Tente novamente."
   },
   "resources": {
@@ -340,7 +341,7 @@
     "finishes_in": "Termina em",
     "requirement_level": "Requer nível {required}; você tem {current}",
     "loading": "Carregando pesquisas...",
-    "stale": "As pesquisas podem estar desatualizadas.",
+    "stale": "A pesquisa pode ter mudado.",
     "research_target": "{technology}, nível {level}",
     "requires_level": "Requer {technology} nível {level}",
     "requires_more": "e mais {count}"
@@ -438,7 +439,7 @@
   },
   "common": {
     "retry": "Tentar novamente",
-    "refresh": "Atualizar",
+    "refresh_stale": "Atualizar",
     "close": "Fechar",
     "back": "Voltar",
     "offline": "Sem conexão",

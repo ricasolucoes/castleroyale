@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, View, type NativeScrollEvent } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View, type NativeScrollEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -51,7 +51,13 @@ export default function TechnologyTreeScreen() {
   // move away from where it was sent.
   const chosen = useRef<{ category: string | null; y: number; distance: number } | null>(null);
 
-  const [treeWidth, setTreeWidth] = useState(0);
+  // The window's width is the tree's before the first layout, so the first pass
+  // already has the right columns and the height it measures is the final one.
+  const window = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const treeWidth = measuredWidth || window.width - theme.spacing.lg * 2;
+  const [treeHeight, setTreeHeight] = useState(0);
+  const [bodyHeight, setBodyHeight] = useState(0);
   const [scrolledCategory, setScrolledCategory] = useState<string | null>(null);
   const [cardsShown, setCardsShown] = useState(0);
 
@@ -72,7 +78,13 @@ export default function TechnologyTreeScreen() {
     CATEGORY_ORDER.find((category) => technologies.some((tech) => tech.category === category)) ??
     null;
 
-  const treePadding = { top: theme.spacing.lg, bottom: insets.bottom + theme.spacing['2xl'] };
+  const paddingBottom = insets.bottom + theme.spacing['2xl'];
+  // Neither height depends on the strip or on an open sheet, so hiding the strip
+  // cannot bring it back.
+  const isMeasured = bodyHeight > 0 && treeHeight > 0;
+  const showsStrip = !isMeasured || theme.spacing.lg + treeHeight + paddingBottom > bodyHeight;
+  // The strip already brings part of the gap above the tree.
+  const treePadding = { top: showsStrip ? theme.spacing.sm : theme.spacing.lg, bottom: paddingBottom };
   const cardAboveSheet = useCardAboveSheet({
     openCode: selected?.code ?? null,
     paddingTop: treePadding.top,
@@ -106,9 +118,7 @@ export default function TechnologyTreeScreen() {
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.sm,
-        paddingTop: theme.spacing.sm,
         paddingHorizontal: theme.spacing.lg,
-        paddingBottom: theme.spacing.sm,
       }}
     >
       <Pressable
@@ -223,17 +233,18 @@ export default function TechnologyTreeScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
       <ResourceBar />
-      {headerRow}
+      {/* Right under the resources, as on the tabs. */}
       {technologyQuery.isOutdated && (
         <StaleDataNotice
           error={technologyQuery.error}
           isPaused={technologyQuery.isPaused}
+          margin="lg"
           staleMessage={t('technology.stale')}
           isRetrying={technologyQuery.isFetching}
           onRetry={() => void technologyQuery.retry()}
         />
       )}
-
+      {headerRow}
       {data.research && (
         <ActiveResearchRow
           research={data.research}
@@ -250,8 +261,16 @@ export default function TechnologyTreeScreen() {
           detail={t('technology.tree_empty_hint')}
         />
       ) : (
-        <>
-          <CategoryJumpStrip current={currentCategory} cardsShown={cardsShown} onSelect={jumpTo} />
+        <View
+          testID="technology-body"
+          onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}
+          // Drawn once it is known whether the strip stays, or it would blink.
+          style={{ flex: 1, opacity: isMeasured ? 1 : 0 }}
+        >
+          {/* Nothing to jump to when the whole tree is on screen. */}
+          {showsStrip && (
+            <CategoryJumpStrip current={currentCategory} cardsShown={cardsShown} onSelect={jumpTo} />
+          )}
           <ScrollView
             ref={scrollViewRef}
             onLayout={(event) => cardAboveSheet.setFrameHeight(event.nativeEvent.layout.height)}
@@ -271,7 +290,8 @@ export default function TechnologyTreeScreen() {
               ref={cardAboveSheet.treeRef}
               testID="technology-tree"
               onLayout={(event) => {
-                setTreeWidth(event.nativeEvent.layout.width);
+                setMeasuredWidth(event.nativeEvent.layout.width);
+                setTreeHeight(event.nativeEvent.layout.height);
                 cardAboveSheet.setTreeHeight(event.nativeEvent.layout.height);
               }}
               style={{
@@ -301,7 +321,7 @@ export default function TechnologyTreeScreen() {
               ))}
             </View>
           </ScrollView>
-        </>
+        </View>
       )}
 
       <TechnologyDetailSheet

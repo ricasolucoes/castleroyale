@@ -25,12 +25,17 @@ export const CATEGORY_ORDER = [
   'siege',
 ] as const;
 
+/** How much of the chip at the right edge has to show for it to read as cut, not as a sliver. */
+const MIN_CUT = 1 / 3;
+
 type Chip = { x: number; width: number };
 
 /**
  * The row of chips, each widened by the same amount so that the strip, at rest,
  * ends in the middle of one: a chip cut in half says there are more, a whole one
- * does not. As they come when all of them fit.
+ * does not. As they come when all of them fit, or when the strip already ends far
+ * enough inside one: stretched back to the chip before it, a label a point longer
+ * would leave every chip much wider and one fewer on screen.
  */
 export function chipRow(stripWidth: number, widths: number[], edge: number, gap: number): Chip[] {
   const total = widths.reduce((sum, width) => sum + width + gap, edge * 2 - gap);
@@ -39,9 +44,9 @@ export function chipRow(stripWidth: number, widths: number[], edge: number, gap:
   let start = edge;
   if (stripWidth > 0 && total > stripWidth) {
     for (const [index, width] of widths.entries()) {
-      const slack = stripWidth - start - width / 2;
-      if (slack < 0) break;
-      stretch = slack / (index + 0.5);
+      const visible = stripWidth - start;
+      if (visible < width * MIN_CUT) break;
+      stretch = Math.max(0, visible - width / 2) / (index + 0.5);
       start += width + gap;
     }
   }

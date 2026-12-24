@@ -105,11 +105,11 @@ describe('profile without an answer', () => {
     await act(() => client.refetchQueries({ queryKey: ['game', 'profile'] }));
 
     expect(await screen.findByText('Não foi possível conectar')).toBeTruthy();
-    expect(screen.getByText('O perfil pode estar desatualizado.')).toBeTruthy();
+    expect(screen.getByText('O perfil pode ter mudado.')).toBeTruthy();
     expect(screen.getByText('Aureliano')).toBeTruthy();
 
     bootstrap = async () => PROFILE;
-    fireEvent.press(button('Tentar novamente'));
+    fireEvent.press(button('Atualizar'));
     await waitFor(() => expect(screen.queryByTestId('stale-data-notice') === null).toBe(true));
   });
 
@@ -161,9 +161,9 @@ describe('profile without an answer', () => {
     await screen.findByTestId('stale-data-notice');
 
     bootstrap = () => new Promise(() => undefined);
-    fireEvent.press(button('Tentar novamente'));
-    await waitFor(() => expect(button('Tentar novamente')).toBeBusy());
-    expect(button('Tentar novamente')).toBeDisabled();
+    fireEvent.press(button('Atualizar'));
+    await waitFor(() => expect(button('Atualizar')).toBeBusy());
+    expect(button('Atualizar')).toBeDisabled();
   });
 });
 

@@ -532,6 +532,22 @@ describe('the current category', () => {
     });
   });
 
+  // English at 360 pt: the fourth chip shows 49.8 of its 100.
+  it('keeps the chips as they come when the last one is already well cut', () => {
+    const labels = [98, 86, 88.2, 100, 118, 112, 90, 74];
+    expect(chipRow(360, labels, 16, 8).map((chip) => chip.width)).toEqual(labels);
+  });
+
+  it('never leaves a sliver at the edge', () => {
+    for (let strip = 320; strip <= 860; strip += 1) {
+      const chips = chipRow(strip, [104, 80, 85, 99, 116, 118, 92, 80], 16, 8);
+      const last = chips.find((chip) => chip.x + chip.width > strip);
+      if (!last) continue;
+      expect((strip - last.x) / last.width).toBeGreaterThan(0.33);
+      expect((strip - last.x) / last.width).toBeLessThan(0.51);
+    }
+  });
+
   it('leaves the chips alone when they all fit', () => {
     expect(chipRow(1200, [100, 100], 16, 8)).toEqual([
       { x: 16, width: 100 },
@@ -540,12 +556,46 @@ describe('the current category', () => {
   });
 });
 
+describe('the strip and the height of the tree', () => {
+  // The body holds 16 above the tree and 32 below it.
+  function measure(body: number, tree: number) {
+    mockTechnologyQueryState = { ...mockTechnologyQueryState, data: buildTreeData() };
+    const view = render(<TechnologyTreeScreen />);
+    const layout = (testID: string, height: number) =>
+      fireEvent(view.getByTestId(testID), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 788, height } },
+      });
+    const opacity = () =>
+      StyleSheet.flatten(view.getByTestId('technology-body').props['style']).opacity;
+    const hasStrip = () => view.queryAllByText('technology.category_siege').length === 2;
+    expect(opacity()).toBe(0);
+    layout('technology-tree', tree);
+    layout('technology-body', body);
+    expect(opacity()).toBe(1);
+    return { ...view, layout, hasStrip };
+  }
+
+  it('drops the strip when the whole tree is on screen, and brings it back when it is not', () => {
+    const { layout, hasStrip } = measure(948, 900);
+    expect(hasStrip()).toBe(false);
+    // A notice takes height from the tree, then leaves.
+    layout('technology-body', 947);
+    expect(hasStrip()).toBe(true);
+    layout('technology-body', 948);
+    expect(hasStrip()).toBe(false);
+  });
+
+  it('keeps the strip on a phone', () => {
+    expect(measure(600, 1700).hasStrip()).toBe(true);
+  });
+});
+
 describe('the tree under an open sheet', () => {
-  // 580 pt of tree on screen and 1000 of tree: with 16 above and 32 below, it
-  // scrolls 468 on its own.
+  // 580 pt of tree on screen and 1000 of tree: with 8 above and 32 below, it
+  // scrolls 460 on its own.
   const FRAME = 580;
   const TREE = 1000;
-  const OWN_END = 468;
+  const OWN_END = 460;
   const HANDLE = 24;
 
   const layout = (height: number) => ({
@@ -592,7 +642,7 @@ describe('the tree under an open sheet', () => {
         fireEvent.scroll(tree, {
           nativeEvent: {
             contentOffset: { x: 0, y },
-            contentSize: { width: 360, height: 1048 },
+            contentSize: { width: 360, height: 1040 },
             layoutMeasurement: { width: 360, height: FRAME },
           },
         }),
@@ -621,9 +671,9 @@ describe('the tree under an open sheet', () => {
     const { select, scrollTo, current } = open({ military_tech: { y: 400, height: 80 } });
     await select('military_tech', 276);
 
-    // The sheet leaves 280 in view. The card ends at 496, plus the gap of 8.
+    // The sheet leaves 280 in view. The card ends at 488, plus the gap of 8.
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 224 }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 216 }));
     expect(current()).toEqual(['military']);
   });
 
@@ -711,7 +761,7 @@ describe('the tree under an open sheet', () => {
       military_tech: { y: 400, height: 80 },
     });
     await select('military_tech', 276);
-    for (const y of [224, 600]) scroll(y);
+    for (const y of [216, 600]) scroll(y);
     scrollTo.mockClear();
 
     fireEvent(getByTestId('technology-sheet-content'), 'layout', layout(content));
@@ -722,12 +772,12 @@ describe('the tree under an open sheet', () => {
   it('shows the same card again when it is opened again', async () => {
     const { select, close, scroll, scrollTo } = open({ military_tech: { y: 400, height: 80 } });
     await select('military_tech', 276);
-    scroll(224);
+    scroll(216);
     await close();
     scroll(0);
     scrollTo.mockClear();
     await select('military_tech', 276);
-    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 224 }));
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 216 }));
   });
 
   it('stays where it is when the card is already in view', async () => {
@@ -745,7 +795,7 @@ describe('the tree under an open sheet', () => {
 
     fireEvent(getByTestId('technology-sheet-content'), 'layout', layout(376));
     await settle();
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 74 }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 66 }));
 
     scrollTo.mockClear();
     scroll(0);
@@ -758,13 +808,13 @@ describe('the tree under an open sheet', () => {
       military_tech: { y: 400, height: 80 },
     });
     await select('military_tech', 276);
-    scroll(224);
+    scroll(216);
     scrollTo.mockClear();
 
     await resizeFrame(FRAME - 60);
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 284 }));
-    scroll(284);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 276 }));
+    scroll(276);
 
     // The notice leaves: the card is still in view.
     await resizeFrame(FRAME);
@@ -778,11 +828,11 @@ describe('the tree under an open sheet', () => {
     await select('military_tech', 276);
     scroll(100);
     await resizeFrame(FRAME - 60);
-    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 284 }));
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 276 }));
   });
 
   it.each([
-    ['past the card', [224, 600]],
+    ['past the card', [216, 600]],
     ['back before the tree got there', [100, 40]],
     ['without waiting for it', [600]],
   ])('leaves the tree where the player scrolled it: %s', async (_case, offsets) => {
@@ -809,8 +859,8 @@ describe('the tree under an open sheet', () => {
     scroll(OWN_END);
     await select('siege_tech', 276);
     expect(endPadding()).toBe(32 + 300);
-    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 744 }));
-    for (const y of [600, 744]) scroll(y);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 736 }));
+    for (const y of [600, 736]) scroll(y);
     expect(current()).toEqual(['siege']);
 
     await close();
@@ -829,7 +879,7 @@ describe('the tree under an open sheet', () => {
       military_tech: { y: 400, height: 80 },
     });
     await select('military_tech', 276);
-    scroll(224);
+    scroll(216);
     scrollTo.mockClear();
     await close();
     expect(scrollTo).not.toHaveBeenCalled();
@@ -845,7 +895,7 @@ describe('the tree under an open sheet', () => {
     scrollTo.mockClear();
     fireEvent.press(getByTestId('active-research'));
     await settle();
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 408 }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 400 }));
   });
 
   it('shows the top of a card that does not fit, and gives up when nothing is in view', () => {

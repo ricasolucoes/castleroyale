@@ -104,7 +104,7 @@ describe('research without an answer', () => {
     await act(() => client.refetchQueries({ queryKey: KEY }));
 
     expect(await screen.findByText('Não foi possível conectar')).toBeTruthy();
-    expect(screen.getByText('As pesquisas podem estar desatualizadas.')).toBeTruthy();
+    expect(screen.getByText('A pesquisa pode ter mudado.')).toBeTruthy();
     expect(screen.getByText('Aumenta a produção de comida.')).toBeTruthy();
     expect(screen.getAllByText('Agricultura')).toHaveLength(2);
     expectWayBack();
