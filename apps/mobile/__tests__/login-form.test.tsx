@@ -1,7 +1,7 @@
 import React from 'react';
 import { AccessibilityInfo, ImageBackground, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { router } from 'expo-router';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { palette } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, NetworkError } from '../src/api/client';
@@ -431,4 +431,119 @@ it('shows nothing about a stored account when there is none', async () => {
   await waitFor(() => expect(mockHasAccount).toHaveBeenCalled());
   expect(screen.queryByText('Voltar para a conta guardada')).toBeNull();
   expect(screen.queryByText(/guardada neste aparelho/)).toBeNull();
+});
+
+describe('the one filled button', () => {
+  const RETURN = 'Voltar para a conta guardada';
+  const EMAIL = 'Entrar com e-mail';
+  const bronze = [palette.light, palette.dark].map((theme) => theme.accent.bronze);
+  const boxOf = (button: ReturnType<typeof signIn>) =>
+    (StyleSheet.flatten(
+      (button.children[0] as unknown as { props: { style?: object } }).props.style,
+    ) ?? {}) as Record<string, unknown>;
+  /** Names of the filled buttons, in reading order. */
+  const filled = () =>
+    screen
+      .getAllByRole('button')
+      .filter((button) => typeof button.children[0] === 'object')
+      .filter((button) => bronze.includes(boxOf(button)['backgroundColor'] as string))
+      .map((button) => {
+        const [title] = within(button).getAllByText(/./);
+        return title?.props['children'] as string;
+      });
+  const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+
+  beforeEach(() => mockApiRequest.mockReset());
+  afterEach(() => {
+    mockKnownAccount.mockReturnValue(false);
+    mockHasAccount.mockResolvedValue(false);
+  });
+
+  describe.each([
+    ['without a stored account', false, GUEST],
+    ['with a stored account', true, RETURN],
+  ])('%s', (_case, isStored, initial) => {
+    beforeEach(async () => {
+      mockKnownAccount.mockReturnValue(isStored);
+      mockHasAccount.mockResolvedValue(isStored);
+      render(<LoginScreen />);
+      await act(async () => undefined);
+    });
+
+    it.each(['E-mail', 'Senha'])('is the email one while %s has text', (label) => {
+      expect(filled()).toEqual([initial]);
+      type(label, 'x');
+      expect(filled()).toEqual([EMAIL]);
+      type(label, '');
+      expect(filled()).toEqual([initial]);
+    });
+
+    it('is the email one while a field has an error', () => {
+      press(EMAIL);
+      expect(screen.getByText(BAD_EMAIL)).toBeTruthy();
+      expect(filled()).toEqual([EMAIL]);
+    });
+
+    it('is the email one while it sends and after it fails', async () => {
+      let refuse: (error: Error) => void = () => undefined;
+      mockApiRequest.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+      type('E-mail', 'gov@exemplo.com');
+      type('Senha', 'senha-ficticia');
+      press(EMAIL);
+      expect(filled()).toEqual(['Entrando...']);
+
+      refuse(serverError());
+      await screen.findByText(SERVER_ERROR);
+      expect(filled()).toEqual([EMAIL]);
+    });
+
+    it('is the guest one after it fails, even with an email typed', async () => {
+      mockApiRequest.mockRejectedValue(serverError());
+      type('E-mail', 'gov@exemplo.com');
+      press(GUEST);
+      if (isStored) press('Criar mesmo assim');
+      await screen.findByText(SERVER_ERROR);
+      expect(filled()).toEqual([GUEST]);
+
+      type('E-mail', 'gov@exemplo.com.br');
+      expect(filled()).toEqual([EMAIL]);
+    });
+  });
+
+  it('changes only colours, on the same field and in the same order', () => {
+    render(<LoginScreen />);
+    const shape = () =>
+      [GUEST, EMAIL].map((name) => {
+        const { backgroundColor, borderColor, ...rest } = boxOf(
+          screen.getByRole('button', { name }),
+        );
+        expect(backgroundColor).not.toBe(undefined);
+        expect(borderColor).not.toBe(undefined);
+        return rest;
+      });
+    const before = { shape: shape(), texts: texts() };
+    const field = screen.UNSAFE_getAllByType(TextInput)[0]?.instance;
+
+    expect(field).toBeTruthy();
+
+    type('E-mail', 'gov@exemplo.com');
+    expect({ shape: shape(), texts: texts() }).toEqual(before);
+    // The same instance: a field mounted again would lose the focus.
+    expect(screen.UNSAFE_getAllByType(TextInput)[0]?.instance).toBe(field);
+  });
+
+  it('locks both fields while it waits', async () => {
+    let refuse: (error: Error) => void = () => undefined;
+    mockApiRequest.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    render(<LoginScreen />);
+    press(GUEST);
+    for (const label of ['E-mail', 'Senha']) {
+      expect(screen.getByLabelText(label).props['editable']).toBe(false);
+    }
+    expect(screen.getByRole('button', { name: 'Mostrar senha' })).toBeDisabled();
+
+    refuse(serverError());
+    await screen.findByText(SERVER_ERROR);
+    expect(screen.getByRole('button', { name: 'Mostrar senha' })).toBeEnabled();
+  });
 });

@@ -238,7 +238,7 @@ export function TechnologyDetailSheet({
             <Button
               variant="primary"
               title={order.isPending ? t('technology.researching') : t('technology.research')}
-              disabled={order.isPending}
+              loading={order.isPending}
               accessibilityLabel={t('technology.research_accessible', {
                 technology: t(technology.name_key),
               })}

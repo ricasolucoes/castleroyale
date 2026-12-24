@@ -90,6 +90,10 @@ function FailedRequest({ failure }: { failure: Failure }) {
  * With an account stored on the device, the primary action is to go back to it:
  * signing in replaces its tokens, and a guest who loses them loses the city.
  *
+ * Only one button is filled. It moves to the way in the player is using: the one
+ * running or that just failed, or the email once its form is touched. Only the
+ * colours change, so nothing moves under the finger.
+ *
  * The card sits at the bottom and an error enters above its button: the card
  * grows upwards and the button that failed stays where it was.
  */
@@ -114,6 +118,9 @@ export function LoginScreen() {
   const confirmationCount = useRef(0);
   const [confirmation, setConfirmation] = useState<number | null>(null);
   const isPending = pending !== null;
+  const isFormInUse =
+    email.trim() !== '' || password !== '' || Boolean(fieldErrors.email ?? fieldErrors.password);
+  const methodInUse = pending ?? requestError?.method ?? (isFormInUse ? 'email' : null);
   const styles = StyleSheet.create({
     screen: {
       flex: 1,
@@ -283,6 +290,11 @@ export function LoginScreen() {
   const failureOf = (method: SignInMethod) =>
     requestError?.method === method && <FailedRequest failure={requestError.failure} />;
 
+  const emphasis = (method: SignInMethod | 'return') => {
+    const primary = methodInUse ?? (hasAccount ? 'return' : 'guest');
+    return method === primary ? 'primary' : 'secondary';
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -326,6 +338,7 @@ export function LoginScreen() {
         <Card style={styles.card}>
           {hasAccount && (
             <Button
+              variant={emphasis('return')}
               title={t('auth.return_to_account')}
               onPress={returnToAccount}
               disabled={isPending}
@@ -334,9 +347,9 @@ export function LoginScreen() {
           {failureOf('guest')}
           <Button
             ref={guestButton}
-            variant={hasAccount ? 'secondary' : 'primary'}
+            variant={emphasis('guest')}
             title={pending === 'guest' ? t('auth.loading') : t('auth.play_guest')}
-            accessibilityState={{ busy: pending === 'guest' }}
+            loading={pending === 'guest'}
             onPress={() => void playAsGuest()}
             disabled={isPending}
           />
@@ -384,10 +397,10 @@ export function LoginScreen() {
             {failureOf('email')}
             <Button
               title={pending === 'email' ? t('auth.signing_in') : t('auth.email_sign_in')}
-              accessibilityState={{ busy: pending === 'email' }}
+              loading={pending === 'email'}
               onPress={() => void signInWithEmail()}
               disabled={isPending}
-              variant="secondary"
+              variant={emphasis('email')}
             />
             {socialProviders.map((provider) => (
               <Fragment key={provider.name}>
@@ -396,10 +409,10 @@ export function LoginScreen() {
                   title={
                     pending === provider.name ? t('auth.signing_in') : t(`auth.${provider.name}`)
                   }
-                  accessibilityState={{ busy: pending === provider.name }}
+                  loading={pending === provider.name}
                   onPress={() => void signInWithSocial(provider)}
                   disabled={isPending}
-                  variant="secondary"
+                  variant={emphasis(provider.name)}
                 />
               </Fragment>
             ))}

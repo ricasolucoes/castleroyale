@@ -25,6 +25,10 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'accessibilityLabel'
  * The outline is `text.secondary`, as in a `secondary` Button: `border.*` stays
  * under 3:1 on every surface a field sits on. Focus doubles its width and takes
  * the same amount off the margin, so nothing around it moves.
+ *
+ * With `editable={false}` it sinks like a disabled Button. What was typed stays
+ * `text.primary`: in `text.secondary` it would read as the placeholder. Focus still
+ * shows, because on web a locked field keeps it.
  */
 export function TextField({
   label,
@@ -37,7 +41,13 @@ export function TextField({
 }: TextFieldProps) {
   const theme = useTheme();
   const [isFocused, setIsFocused] = useState(false);
-  const outline = isFocused ? theme.color.text.primary : theme.color.text.secondary;
+  const isLocked = input.editable === false;
+
+  const outline = () => {
+    if (isLocked) return isFocused ? theme.color.text.primary : theme.color.border.subtle;
+    if (error) return theme.color.danger;
+    return isFocused ? theme.color.text.primary : theme.color.text.secondary;
+  };
 
   return (
     <View style={{ gap: theme.spacing.xs }}>
@@ -48,9 +58,9 @@ export function TextField({
           alignItems: 'center',
           borderWidth: isFocused ? 2 : 1,
           margin: isFocused ? -1 : 0,
-          borderColor: error ? theme.color.danger : outline,
+          borderColor: outline(),
           borderRadius: theme.radius.md,
-          backgroundColor: theme.color.surface.raised,
+          backgroundColor: isLocked ? theme.color.bg.sunken : theme.color.surface.raised,
         }}
       >
         <TextInput

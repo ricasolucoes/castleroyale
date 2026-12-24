@@ -141,8 +141,8 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
         <Button
           title={t(isPending ? 'alliance.creating' : 'alliance.create_cta')}
           accessibilityHint={missing ? t(missing) : undefined}
-          accessibilityState={{ busy: isPending }}
-          disabled={isPending || missing !== null}
+          loading={isPending}
+          disabled={missing !== null}
           onPress={found}
         />
       </View>

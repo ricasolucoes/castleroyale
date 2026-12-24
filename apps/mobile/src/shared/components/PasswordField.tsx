@@ -11,11 +11,15 @@ export type PasswordFieldProps = Omit<
   'autoCapitalize' | 'autoCorrect' | 'secureTextEntry' | 'trailing'
 >;
 
-/** A `TextField` that starts hidden, with a button to show what was typed. */
+/**
+ * A `TextField` that starts hidden, with a button to show what was typed. The
+ * button is locked with the field; its icon already has a disabled Button's colour.
+ */
 export function PasswordField(props: PasswordFieldProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const [isVisible, setIsVisible] = useState(false);
+  const isLocked = props.editable === false;
 
   return (
     <TextField
@@ -27,6 +31,8 @@ export function PasswordField(props: PasswordFieldProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t(isVisible ? 'auth.hide_password' : 'auth.show_password')}
+          accessibilityState={{ disabled: isLocked }}
+          disabled={isLocked}
           onPress={() => setIsVisible((visible) => !visible)}
           style={{
             width: theme.minTouchTarget,

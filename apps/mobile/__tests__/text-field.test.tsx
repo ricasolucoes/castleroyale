@@ -59,6 +59,31 @@ describe.each(['light', 'dark'] as const)('TextField in the %s theme', (theme) =
     }
   });
 
+  it('sinks when locked, with what was typed at AA and unlike the placeholder', () => {
+    render(<TextField label="E-mail" value="gov@exemplo.com" editable={false} />);
+    const input = screen.getByLabelText('E-mail');
+    const { color } = StyleSheet.flatten(input.props['style']) as { color: string };
+    const { backgroundColor, borderColor } = frame();
+
+    expect(backgroundColor).toBe(palette[theme].bg.sunken);
+    expect(borderColor).toBe(palette[theme].border.subtle);
+    expect(contrast(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(input.props['placeholderTextColor'], backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    expect(color).not.toBe(input.props['placeholderTextColor']);
+  });
+
+  it('keeps its size when locked, and still shows the focus', () => {
+    render(<TextField label="E-mail" />);
+    const { borderWidth, margin } = frame();
+    screen.rerender(<TextField label="E-mail" editable={false} />);
+    expect(frame()).toMatchObject({ borderWidth, margin });
+
+    screen.rerender(<TextField label="E-mail" />);
+    fireEvent(screen.getByLabelText('E-mail'), 'focus');
+    screen.rerender(<TextField label="E-mail" editable={false} />);
+    expect(contrast(frame().borderColor, frame().backgroundColor)).toBeGreaterThanOrEqual(3);
+  });
+
   it('shows the focus without moving what is around it', () => {
     const onFocus = jest.fn();
     render(<TextField label="E-mail" onFocus={onFocus} />);
@@ -91,4 +116,15 @@ it('gives the show-password button a full touch target', () => {
     screen.getByRole('button', { name: 'Mostrar senha' }).props['style'],
   );
   expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+});
+
+it('locks the show-password button with the field', () => {
+  render(<PasswordField label="Senha" editable={false} />);
+  const eye = screen.getByRole('button', { name: 'Mostrar senha', disabled: true });
+  fireEvent.press(eye);
+  expect(screen.getByLabelText('Senha').props['secureTextEntry']).toBe(true);
+
+  screen.rerender(<PasswordField label="Senha" />);
+  fireEvent.press(screen.getByRole('button', { name: 'Mostrar senha', disabled: false }));
+  expect(screen.getByLabelText('Senha').props['secureTextEntry']).toBe(false);
 });

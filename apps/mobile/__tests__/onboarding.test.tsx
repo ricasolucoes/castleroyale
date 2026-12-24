@@ -195,6 +195,43 @@ describe('onboarding', () => {
     ).toBeTruthy();
   });
 
+  it('shows the retry at work while it asks again', async () => {
+    mockApiRequest.mockResolvedValueOnce({ worlds: [] });
+    open();
+    await screen.findByText('Nenhum mundo disponível');
+
+    let answer: (list: object) => void = () => undefined;
+    mockApiRequest.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }));
+    const asking = await screen.findByRole('button', { name: 'Buscando mundos...' });
+    expect(asking).toBeBusy();
+    expect(asking).toBeDisabled();
+
+    answer({ worlds: [world('Aurora')] });
+    expect(await screen.findByText('Aurora')).toBeTruthy();
+  });
+
+  it('shows the button at work on the way in, but not while something is missing', async () => {
+    mockApiRequest.mockResolvedValueOnce({ worlds: [world('Aurora')] });
+    open();
+    await screen.findByText('Aurora');
+    expect(enter()).toBeDisabled();
+    expect(enter()).not.toBeBusy();
+
+    typeName('Aureliano');
+    let refuse: (error: Error) => void = () => undefined;
+    mockApiRequest.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    fireEvent.press(enter());
+    const entering = await screen.findByRole('button', { name: 'Fundando sua cidade...' });
+    expect(entering).toBeBusy();
+    expect(entering).toBeDisabled();
+
+    mockApiRequest.mockResolvedValue({ worlds: [world('Aurora')] });
+    refuse(new NetworkError('x'));
+    await waitFor(() => expect(enter()).toBeEnabled());
+    expect(enter()).not.toBeBusy();
+  });
+
   it('drops a world that filled up on the way in', async () => {
     mockApiRequest.mockResolvedValueOnce({ worlds: [world('Aurora'), world('Boreal')] });
     open();

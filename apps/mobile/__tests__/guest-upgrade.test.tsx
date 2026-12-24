@@ -2,6 +2,7 @@ import React from 'react';
 import { ScrollView } from 'react-native';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ErrorCode } from '@castleroyale/contracts';
+import { CATALOGUES } from '@castleroyale/localization';
 import { palette } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, NetworkError } from '../src/api/client';
@@ -51,10 +52,12 @@ const apiError = (status: number, code: ErrorCode, details?: Record<string, unkn
 const invalidField = (field: string, message: string) =>
   apiError(422, 'VALIDATION_FAILED', { fields: { [field]: [message] } });
 
+const CTA = CATALOGUES['pt-BR'].auth.upgrade_cta;
+
 function submit(email = 'gov@exemplo.com', password = 'senha-ficticia') {
   fireEvent.changeText(screen.getByLabelText('E-mail'), email);
   fireEvent.changeText(screen.getByLabelText('Senha'), password);
-  fireEvent.press(screen.getByRole('button', { name: 'Proteger meu progresso' }));
+  fireEvent.press(screen.getByRole('button', { name: CTA }));
 }
 
 const TAKEN = 'Este e-mail já está em uso. Digite outro.';
@@ -90,6 +93,22 @@ describe('linking an email to a guest account', () => {
 
     fireEvent.press(screen.getByRole('button', { name: 'Voltar ao perfil' }));
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/(tabs)/profile');
+  });
+
+  it('shows the button at work while it saves', async () => {
+    let refuse: (error: Error) => void = () => undefined;
+    mockApiRequest.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    submit();
+
+    const saving = await screen.findByRole('button', { name: 'Salvando sua conta...' });
+    expect(saving).toBeBusy();
+    fireEvent.press(saving);
+    expect(mockApiRequest).toHaveBeenCalledTimes(1);
+
+    refuse(new NetworkError('x'));
+    const again = await screen.findByRole('button', { name: CTA });
+    expect(again).toBeEnabled();
+    expect(again).not.toBeBusy();
   });
 
   it('still confirms when the marker cannot be stored', async () => {
@@ -157,7 +176,7 @@ describe('linking an email to a guest account', () => {
     expect(await screen.findByText(LINKED)).toBeTruthy();
     expect(screen.queryByText('Proteja seu progresso')).toBeNull();
     expect(screen.queryByLabelText('Senha')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Proteger meu progresso' })).toBeNull();
+    expect(screen.queryByRole('button', { name: CTA })).toBeNull();
     expect(mockSaveAccountKind.mock.calls).toEqual(saved);
 
     fireEvent.press(screen.getByRole('button', { name: 'Voltar ao perfil' }));
@@ -172,7 +191,7 @@ describe('linking an email to a guest account', () => {
       scrolled().queryByRole('button', { name }) === null;
 
     it('holds the main action while the fields scroll', () => {
-      expect(isFixed('Proteger meu progresso')).toBe(true);
+      expect(isFixed(CTA)).toBe(true);
       expect(scrolled().getByLabelText('E-mail')).toBeTruthy();
       expect(scrolled().getByLabelText('Senha')).toBeTruthy();
     });
@@ -198,7 +217,7 @@ describe('linking an email to a guest account', () => {
 
       expect(scrolled().queryByText(message)).toBeNull();
       const tree = JSON.stringify(screen.toJSON());
-      const positions = ['"Senha"', message, '"Proteger meu progresso"'].map((text) =>
+      const positions = ['"Senha"', message, `"${CTA}"`].map((text) =>
         tree.lastIndexOf(text),
       );
       expect(positions).toEqual([...positions].sort((a, b) => a - b));

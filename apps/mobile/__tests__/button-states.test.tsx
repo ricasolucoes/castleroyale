@@ -1,11 +1,22 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
-import { fireEvent, render } from '@testing-library/react-native';
+import { AccessibilityInfo, ActivityIndicator, StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { ReactTestInstance } from 'react-test-renderer';
 import { palette, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
 import { Button, type ButtonProps, type ButtonVariant } from '../src/shared/components/Button';
 
 let mockScheme: ThemeName = 'dark';
+
+jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    MaterialCommunityIcons: (props: { name: string }) => (
+      <View {...props} testID={`icon-${props.name}`} />
+    ),
+  };
+});
 
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
   __esModule: true,
@@ -62,6 +73,14 @@ describe.each(['light', 'dark'] as const)('Button in the %s theme', (theme) => {
     expect(contrast(disabled.color, disabled.backgroundColor)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(VARIANTS)('keeps the colours of %s while loading, at AA, unlike disabled', (variant) => {
+    const loading = look({ variant, loading: true, disabled: true });
+
+    expect(loading).toEqual(look({ variant }));
+    expect(loading.backgroundColor).not.toBe(look({ variant, disabled: true }).backgroundColor);
+    expect(contrast(loading.color, loading.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each([
     ['the screen', 'bg.base'],
     ['a notice', 'hud.panel'],
@@ -97,5 +116,64 @@ describe('Button accessibility', () => {
 
     fireEvent.press(button);
     expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('Button while loading', () => {
+  const reduceMotion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled');
+  afterEach(() => reduceMotion.mockReset().mockResolvedValue(false));
+
+  const show = async (isReduced: boolean, props: Partial<ButtonProps> = {}) => {
+    reduceMotion.mockResolvedValue(isReduced);
+    render(<Button title="Go" loading {...props} />);
+    await act(async () => undefined);
+  };
+  const hourglass = () => screen.queryByTestId('icon-timer-sand', { includeHiddenElements: true });
+  const boxStyle = () => {
+    // The View inside the Box, which has the padding too.
+    const box = screen.getByRole('button').children[0] as ReactTestInstance;
+    const view = box.children[0] as ReactTestInstance;
+    return StyleSheet.flatten(view.props['style']) as Record<string, number>;
+  };
+
+  it('is busy, keeps its name and ignores presses', async () => {
+    const onPress = jest.fn();
+    await show(false, { onPress });
+    const button = screen.getByRole('button', { name: 'Go', disabled: true, busy: true });
+
+    fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('turns an indicator in the colour of the label', async () => {
+    await show(false);
+    const { color } = StyleSheet.flatten(screen.getByText('Go').props['style']) as { color: string };
+    expect(screen.UNSAFE_getByType(ActivityIndicator).props['color']).toBe(color);
+    expect(hourglass()).toBeNull();
+  });
+
+  it('shows a still mark under reduced motion', async () => {
+    await show(true);
+    expect(hourglass()).toBeTruthy();
+    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+  });
+
+  it('takes the room of the mark from the padding, so the size stays', async () => {
+    await show(false);
+    const loading = boxStyle();
+    const mark = StyleSheet.flatten(
+      screen.UNSAFE_getByType(ActivityIndicator).parent?.props['style'],
+    ) as { width: number; height: number };
+    const label = StyleSheet.flatten(screen.getByText('Go').props['style']) as { lineHeight: number };
+    screen.rerender(<Button title="Go" />);
+    const normal = boxStyle();
+
+    expect(2 * loading['paddingHorizontal']! + mark.width + loading['gap']!).toBe(
+      2 * normal['paddingHorizontal']!,
+    );
+    expect(mark.height).toBeLessThanOrEqual(label.lineHeight);
+    for (const key of ['paddingVertical', 'minHeight', 'borderWidth']) {
+      expect(loading[key]).toBe(normal[key]);
+    }
   });
 });

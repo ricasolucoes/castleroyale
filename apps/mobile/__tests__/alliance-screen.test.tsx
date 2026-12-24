@@ -134,6 +134,7 @@ describe('founding an alliance', () => {
     const expectReason = (reason: string) => {
       expect(screen.getByText(reason)).toBeTruthy();
       expect(cta()).toBeDisabled();
+      expect(cta()).not.toBeBusy();
       expect(cta().props['accessibilityHint']).toBe(reason);
     };
     expectReason('Digite o nome e a sigla.');
@@ -166,7 +167,9 @@ describe('founding an alliance', () => {
     const button = cta();
     fireEvent.press(button);
     fireEvent.press(button);
-    expect(await screen.findByRole('button', { name: 'Fundando...' })).toBeDisabled();
+    const working = await screen.findByRole('button', { name: 'Fundando...' });
+    expect(working).toBeDisabled();
+    expect(working).toBeBusy();
     expect(founding()).toHaveLength(1);
     expect(JSON.parse(founding()[0]?.[1]?.body as string)).toEqual({ name: 'Guardiões', tag: 'AUR' });
 

@@ -96,7 +96,7 @@ export function OnboardingScreen() {
   const retry = (
     <Button
       title={worldsQuery.isFetching ? t('auth.worlds_loading') : t('common.retry')}
-      disabled={worldsQuery.isFetching}
+      loading={worldsQuery.isFetching}
       onPress={() => void worldsQuery.refetch()}
     />
   );
@@ -276,7 +276,8 @@ export function OnboardingScreen() {
               <Button
                 title={isEntering ? t('auth.entering_world') : t('auth.enter_world')}
                 accessibilityHint={missing ? t(missing) : undefined}
-                disabled={isEntering || missing !== null}
+                loading={isEntering}
+                disabled={missing !== null}
                 onPress={() => void enterWorld()}
               />
             </>

@@ -278,7 +278,7 @@ export function GuestUpgradeScreen() {
               <Button
                 title={isPending ? t('auth.upgrading') : t('auth.upgrade_cta')}
                 onPress={() => void upgrade()}
-                disabled={isPending}
+                loading={isPending}
               />
             </>
           )}
