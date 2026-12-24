@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { CATALOGUES, SUPPORTED_LOCALES } from '@castleroyale/localization';
 import { palette } from '@castleroyale/tooling/design-tokens';
 import type { ErrorCode } from '@castleroyale/contracts';
 
@@ -131,12 +132,35 @@ describe('how it is shown', () => {
     expect(icon()).toMatchObject(neutral);
   });
 
-  it('does not show a cut cloud on a notice about a server error', () => {
-    render(<StaleDataNotice error={new UnexpectedResponseError(502)} isPaused={false} {...common} />);
+  const words = () => screen.getAllByText(/./).map((node) => node.props['children'] as unknown);
+
+  it.each([
+    ['a gateway page', new UnexpectedResponseError(502)],
+    ['a server error', apiError(500, 'SERVER_ERROR')],
+  ])('names the server in a few words on a notice about %s, above what may be old', (_case, error) => {
+    render(<StaleDataNotice error={error} isPaused={false} {...common} />);
 
     expect(icon()['name']).toBe('alert-circle-outline');
-    expect(screen.getByText('Dados antigos.')).toBeTruthy();
-    expect(screen.queryByText('Sem conexão')).toBeNull();
+    expect(words()).toEqual(['Erro no servidor', 'Dados antigos.', 'Atualizar']);
+  });
+
+  it("never shortens the server's own reason on a notice", () => {
+    render(
+      <StaleDataNotice error={apiError(503, 'SERVICE_UNAVAILABLE')} isPaused={false} {...common} />,
+    );
+    expect(words()).toContain(
+      'O jogo está temporariamente indisponível. Tente mais tarde.',
+    );
+    expect(words()).toContain('Dados antigos.');
+  });
+
+  // At 360 pt the text has some 180 pt: about 25 characters of the first line's size.
+  it.each(SUPPORTED_LOCALES)('keeps the cause on one line of the notice in %s', (locale) => {
+    const { common: shared, failure } = CATALOGUES[locale];
+    for (const cause of [shared.offline, failure.unreachable_title, failure.server_notice]) {
+      expect(cause.length).toBeGreaterThan(0);
+      expect(cause.length).toBeLessThanOrEqual(25);
+    }
   });
 
   it('takes the margin of the screen it is on', () => {
@@ -153,8 +177,6 @@ describe('how it is shown', () => {
     const notice = (isRetrying: boolean) => (
       <StaleDataNotice error={null} isPaused {...common} isRetrying={isRetrying} onRetry={onRetry} />
     );
-    const words = () => screen.getAllByText(/./).map((node) => node.props['children'] as unknown);
-
     render(notice(false));
     const atRest = words();
     expect(atRest).toContain('Atualizar');

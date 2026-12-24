@@ -9,7 +9,7 @@
     "google": "Sign in with Google",
     "signing_in": "Signing in...",
     "upgrade_title": "Protect your progress",
-    "upgrade_copy": "Link an email and password to reach your city on any device.",
+    "upgrade_copy": "Link an email and password to access your city on any device.",
     "upgrade_cta": "Link email and password",
     "upgrading": "Saving your account...",
     "upgrade_success": "Your account is protected.",
@@ -62,7 +62,7 @@
     "worlds_none_open": "No worlds are open right now.",
     "worlds_retry_later": "Try again in a few minutes.",
     "worlds_label": "Worlds",
-    "missing_name": "Enter the governor name.",
+    "missing_name": "Enter a name for your governor.",
     "missing_world": "Choose an open world.",
     "missing_name_and_world": "Enter the name and choose an open world."
   },
@@ -89,8 +89,8 @@
     "queue_accessibility": "Construction queue: {active} of {max} slots in use",
     "queue_slot_accessible": "{building}, under construction",
     "queue_slot_free": "Queue slot available",
-    "queue_slot_free_caption": "Free",
-    "queue_idle_ready": "Tap a building with the arrow to upgrade it.",
+    "queue_slot_free_caption": "Empty",
+    "queue_idle_ready": "Tap a building that has an arrow to upgrade it.",
     "queue_idle_cannot_afford": "Not enough resources for the next upgrade.",
     "queue_idle_max_level": "Every building is at its maximum level.",
     "open_research": "Open research",
@@ -117,7 +117,7 @@
     "tile_error": "Terrain details could not be loaded.",
     "loading": "Drawing the map of the realm...",
     "sync_working": "Syncing territory",
-    "sync_stale": "Map may be out of date",
+    "sync_stale": "The map may be out of date.",
     "distance_from_city": "{tiles} tiles from your city",
     "distance_from_city_one": "1 tile from your city",
     "art_title": "Realm atlas",
@@ -147,6 +147,7 @@
   },
   "profile": {
     "title": "Profile",
+    "privacy": "Privacy policy",
     "player": "Governor",
     "world": "World",
     "city": "City",
@@ -157,7 +158,7 @@
     "account_guest": "Guest",
     "account_protected": "Protected",
     "account_guest_copy": "If you sign out without linking an email, you lose access to your city.",
-    "account_unknown_copy": "With an email and password you can reach your city on any device.",
+    "account_unknown_copy": "With an email and password you can access your city on any device.",
     "account_email_copy": "You sign in with your email and password.",
     "account_social_copy": "You sign in with your Google or Apple account.",
     "link_email": "Link email and password",
@@ -167,7 +168,12 @@
     "logout_confirm_title": "Sign out?",
     "logout_confirm_guest": "You are playing as a guest. Without a linked email and password, you cannot return to your city after signing out.",
     "logout_confirm_unknown": "We cannot tell whether this account has a linked sign-in. If it does not, you may lose access to your city when you sign out.",
-    "logout_anyway": "Sign out anyway"
+    "logout_anyway": "Sign out anyway",
+    "delete_account": "Delete account",
+    "delete_confirm_title": "Delete your account?",
+    "delete_confirm_copy": "Your city, troops and research will be erased. This cannot be undone.",
+    "delete_confirm": "Delete permanently",
+    "deleting_account": "Deleting account..."
   },
   "military": {
     "title": "Military",
@@ -341,7 +347,7 @@
     "loading": "Loading research...",
     "stale": "Research may be out of date.",
     "research_target": "{technology}, level {level}",
-    "requires_level": "Requires {technology} level {level}",
+    "requires_level": "Requires {technology} level\u00a0{level}",
     "requires_more": "and {count} more"
   },
   "progression": {
@@ -433,7 +439,8 @@
     "offline_detail": "Connect to the internet and try again.",
     "unreachable_title": "Could not connect",
     "unreachable_detail": "There was no answer from the server. Check your connection and try again.",
-    "server_title": "Could not load"
+    "server_title": "Could not load",
+    "server_notice": "Server error"
   },
   "common": {
     "retry": "Try again",
@@ -456,7 +463,7 @@
     "chapter2_title": "The citadel in the mist",
     "chapter2_subtitle": "A new stronghold rises on the frontier",
     "chapter2_body": "Amid rugged peaks and ancient timberlands, a spark of resolve endures. Peasants, artisans, and wanderers rally around your newly raised palisade, awaiting a steadfast sovereign.",
-    "chapter3_title": "The royal oath & the blade",
+    "chapter3_title": "The royal oath and the blade",
     "chapter3_subtitle": "Honor forged in iron and ember",
     "chapter3_body": "Within the citadel forge, a legendary blade is rekindled. Devoted champions swear their solemn oaths of fealty, raising their shields to defend your lineage to the last breath.",
     "chapter4_title": "The war for dominion",

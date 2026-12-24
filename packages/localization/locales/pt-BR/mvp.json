@@ -78,7 +78,7 @@
     "empty_construction": "Nenhuma obra em andamento",
     "scene_accessibility": "Cena interativa da cidade",
     "slot_empty": "Lote vazio",
-    "slot_empty_hint": "As opções de construção serão liberadas em uma atualização futura.",
+    "slot_empty_hint": "Você poderá construir aqui em uma atualização futura.",
     "slot_empty_next": "Por enquanto, toque em um edifício da cidade para melhorá-lo.",
     "slot_category": "Categoria: {category}",
     "slot_accessible_empty": "Lote vazio",
@@ -147,6 +147,7 @@
   },
   "profile": {
     "title": "Perfil",
+    "privacy": "Política de privacidade",
     "player": "Governador",
     "world": "Mundo",
     "city": "Cidade",
@@ -167,7 +168,12 @@
     "logout_confirm_title": "Sair da conta?",
     "logout_confirm_guest": "Você joga como convidado. Sem e-mail e senha vinculados, não dá para voltar à sua cidade depois de sair.",
     "logout_confirm_unknown": "Não sabemos se esta conta tem um login vinculado. Se não tiver, você pode perder o acesso à sua cidade ao sair.",
-    "logout_anyway": "Sair mesmo assim"
+    "logout_anyway": "Sair mesmo assim",
+    "delete_account": "Excluir conta",
+    "delete_confirm_title": "Excluir a conta?",
+    "delete_confirm_copy": "Sua cidade, suas tropas e suas pesquisas serão apagadas. Isso não pode ser desfeito.",
+    "delete_confirm": "Excluir definitivamente",
+    "deleting_account": "Excluindo a conta..."
   },
   "military": {
     "title": "Militar",
@@ -343,7 +349,7 @@
     "loading": "Carregando pesquisas...",
     "stale": "A pesquisa pode ter mudado.",
     "research_target": "{technology}, nível {level}",
-    "requires_level": "Requer {technology} nível {level}",
+    "requires_level": "Requer {technology} nível\u00a0{level}",
     "requires_more": "e mais {count}"
   },
   "progression": {
@@ -435,7 +441,8 @@
     "offline_detail": "Conecte-se à internet e tente novamente.",
     "unreachable_title": "Não foi possível conectar",
     "unreachable_detail": "Não houve resposta do servidor. Verifique sua conexão e tente novamente.",
-    "server_title": "Não foi possível carregar"
+    "server_title": "Não foi possível carregar",
+    "server_notice": "Erro no servidor"
   },
   "common": {
     "retry": "Tentar novamente",

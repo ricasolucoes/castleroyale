@@ -190,7 +190,7 @@ describe('military screen', () => {
     );
     await refetch();
     expect(
-      await screen.findByText('Erro no servidor. Tente novamente em instantes.'),
+      await screen.findByText('Erro no servidor'),
     ).toBeTruthy();
     expect(screen.queryByText('Sem conexão')).toBeNull();
     expect(screen.queryByText('Não foi possível conectar')).toBeNull();
@@ -212,9 +212,11 @@ describe('military screen', () => {
     request.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     fireEvent.press(retry);
     fireEvent.press(retry);
-    expect(await screen.findByText('Carregando tropas...')).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: 'Tentar novamente', busy: true }),
+    ).toBeTruthy();
+    expect(screen.queryByText('Carregando tropas...')).toBeNull();
     expect(title()).toBeTruthy();
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(request).toHaveBeenCalledTimes(2);
 
     await act(async () => answer(military(unit('militia', 340))));

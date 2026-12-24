@@ -22,8 +22,8 @@ export type StaleDataNoticeProps = {
 
 /**
  * Says that what is on screen comes from an earlier read. A band in the screen's
- * flow, so it takes height from the scene instead of covering it. Without an answer
- * it is two lines at 360 pt; a server's own reason is never shortened.
+ * flow, so it takes height from the scene instead of covering it. It is two lines at
+ * 360 pt, the cause on top; a server's own reason is never shortened.
  */
 export function StaleDataNotice({
   error,
@@ -41,8 +41,6 @@ export function StaleDataNotice({
   const current = describeFailure(error, isPaused);
   const [failure, setFailure] = useState(current);
   if (!isRetrying && current.message !== failure.message) setFailure(current);
-
-  const isAnswer = failure.cause === 'server';
 
   return (
     <View
@@ -65,9 +63,9 @@ export function StaleDataNotice({
         color={theme.color.text.secondary}
       />
       <View accessibilityRole="alert" style={{ flex: 1, marginRight: theme.spacing.sm }}>
-        <Text variant="label">{isAnswer ? staleMessage : t(failure.title)}</Text>
+        <Text variant="label">{failure.notice ? t(failure.notice) : staleMessage}</Text>
         <Text variant="caption" color={theme.color.text.secondary}>
-          {isAnswer ? t(failure.message) : staleMessage}
+          {failure.notice ? staleMessage : t(failure.message)}
         </Text>
       </View>
       <Button

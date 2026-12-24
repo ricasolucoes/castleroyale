@@ -91,7 +91,7 @@ describe('city screen without a connection', () => {
     client.clear();
   });
 
-  it("gives the server's reason, not a missing connection, when the server answered", async () => {
+  it("names the server, not a missing connection, when the server answered", async () => {
     request.mockResolvedValueOnce(CITY);
     const { client, findByText, getByText, queryByText, unmount } = renderCity();
     await findByText('city.starter_name');
@@ -104,7 +104,7 @@ describe('city screen without a connection', () => {
     );
     await act(() => client.refetchQueries({ queryKey: ['game', 'city'] }));
 
-    expect(await findByText('errors.SERVER_ERROR')).toBeTruthy();
+    expect(await findByText('failure.server_notice')).toBeTruthy();
     expect(getByText('city.stale')).toBeTruthy();
     expect(queryByText('common.offline')).toBeNull();
     expect(queryByText('failure.unreachable_title')).toBeNull();
@@ -159,14 +159,16 @@ describe('city screen without a connection', () => {
     it('does not load forever when there is no city yet', async () => {
       onlineManager.setOnline(false);
       request.mockRejectedValue(new TypeError('Network request failed'));
-      const { client, findByText, getByText, unmount } = renderCity(offline);
+      const { client, findByRole, findByText, getByText, unmount } = renderCity(offline);
 
       expect(await findByText('common.offline')).toBeTruthy();
 
       const attempts = request.mock.calls.length;
       fireEvent.press(getByText('common.retry'));
-      expect(await findByText('city.loading')).toBeTruthy();
-      expect(await findByText('common.offline')).toBeTruthy();
+      expect(await findByRole('button', { name: 'common.retry', busy: true })).toBeTruthy();
+      expect(getByText('common.offline')).toBeTruthy();
+      expect(await findByRole('button', { name: 'common.retry', disabled: false })).toBeTruthy();
+      expect(getByText('common.offline')).toBeTruthy();
       expect(request.mock.calls.length).toBe(attempts + 1);
 
       request.mockResolvedValue(CITY);
