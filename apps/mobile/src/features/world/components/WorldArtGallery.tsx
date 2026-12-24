@@ -1,29 +1,40 @@
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
+/** From this width on, two illustrations side by side are each wider than one on a phone. */
+const TWO_COLUMNS_MIN_WIDTH = 720;
+
+/**
+ * The paintings fill the frame. The two reference sheets are shown whole:
+ * cropping them cuts through the first and last item of every row.
+ */
 const WORLD_ART = [
   {
     labelKey: 'world.art_world_overview',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     source: require('../../../../assets/map/world-overview.png'),
+    resizeMode: 'cover',
   },
   {
     labelKey: 'world.art_region_detail',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     source: require('../../../../assets/map/region-detail.png'),
+    resizeMode: 'cover',
   },
   {
     labelKey: 'world.art_marker_atlas',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     source: require('../../../../assets/map/marker-atlas.png'),
+    resizeMode: 'contain',
   },
   {
     labelKey: 'world.art_terrain_atlas',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     source: require('../../../../assets/map/terrain-atlas.png'),
+    resizeMode: 'contain',
   },
 ] as const;
 
@@ -35,6 +46,8 @@ export type WorldArtGalleryProps = {
 export function WorldArtGallery({ open = true, onClose }: WorldArtGalleryProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const { width } = useWindowDimensions();
+  const twoColumns = width >= TWO_COLUMNS_MIN_WIDTH;
 
   if (!open) {
     return null;
@@ -51,7 +64,7 @@ export function WorldArtGallery({ open = true, onClose }: WorldArtGalleryProps) 
     },
     modal: {
       width: '100%',
-      maxWidth: 480,
+      maxWidth: twoColumns ? 720 : 480,
       maxHeight: '85%',
       backgroundColor: theme.color.hud.panel,
       borderRadius: theme.radius.lg,
@@ -91,7 +104,7 @@ export function WorldArtGallery({ open = true, onClose }: WorldArtGalleryProps) 
       gap: theme.spacing.md,
     },
     item: {
-      width: '47%',
+      width: twoColumns ? '47%' : '100%',
       flexGrow: 1,
       gap: theme.spacing.xs,
       backgroundColor: theme.color.bg.sunken,
@@ -102,6 +115,9 @@ export function WorldArtGallery({ open = true, onClose }: WorldArtGalleryProps) 
     },
     image: {
       width: '100%',
+      // A bundled image carries its file's own size as a default style, and
+      // that height beats `aspectRatio` on web and native alike.
+      height: 'auto',
       aspectRatio: 1.35,
       borderRadius: theme.radius.sm,
       backgroundColor: theme.color.bg.base,
@@ -139,7 +155,7 @@ export function WorldArtGallery({ open = true, onClose }: WorldArtGalleryProps) 
                 <Image
                   accessibilityLabel={t(asset.labelKey)}
                   source={asset.source}
-                  resizeMode="cover"
+                  resizeMode={asset.resizeMode}
                   style={styles.image}
                 />
                 <Text variant="caption" numberOfLines={2}>

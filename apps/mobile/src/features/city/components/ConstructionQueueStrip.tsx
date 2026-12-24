@@ -26,8 +26,9 @@ export type ConstructionQueueStripProps = {
  * strip's job is "how full is the queue, and take me there", so its pips carry a
  * coarse progress bar rather than a second countdown.
  *
- * An opaque band in the screen's flow, one pip tall: it takes its height from
- * the scene instead of covering plots, and it wraps when the text needs room.
+ * An opaque band in the screen's flow: it takes its height from the scene
+ * instead of covering plots. The pips share the row's width so a busy one has
+ * room for the building's name; on a phone that puts the title on its own line.
  */
 export function ConstructionQueueStrip({
   constructions,
@@ -48,6 +49,17 @@ export function ConstructionQueueStrip({
   // queue rather than assuming one can never exist.
   if (queueLimit <= 0) return null;
 
+  const pipStyle = {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: theme.spacing['3xl'] + theme.spacing.xl,
+    minHeight: theme.minTouchTarget,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    borderWidth: 1,
+    borderRadius: theme.radius.md,
+  };
+
   return (
     <View
       testID="city-queue"
@@ -55,8 +67,8 @@ export function ConstructionQueueStrip({
         flexDirection: 'row',
         flexWrap: 'wrap',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: theme.spacing.xs,
+        columnGap: theme.spacing.lg,
+        rowGap: theme.spacing.xs,
         paddingHorizontal: theme.spacing.sm,
         paddingVertical: theme.spacing.xs,
         backgroundColor: theme.color.hud.panel,
@@ -64,7 +76,14 @@ export function ConstructionQueueStrip({
         borderTopColor: theme.color.hud.edge,
       }}
     >
-      <View>
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: theme.spacing.sm,
+        }}
+      >
         <Text variant="label">{t('city.queue_title')}</Text>
         <Text variant="caption" color={theme.color.text.secondary}>
           {t('city.queue_slots', { active: constructions.length, max: queueLimit })}
@@ -76,7 +95,14 @@ export function ConstructionQueueStrip({
           active: constructions.length,
           max: queueLimit,
         })}
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs }}
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          flexGrow: 1,
+          flexShrink: 1,
+          flexBasis: theme.spacing['3xl'] * 8,
+          gap: theme.spacing.xs,
+        }}
       >
         {Array.from({ length: queueLimit }, (_, index) => {
           const construction = constructions[index];
@@ -89,16 +115,17 @@ export function ConstructionQueueStrip({
                 key={`empty-${index}`}
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
+                // An outline with no fill: a vacancy, not a control.
                 style={{
-                  width: theme.minTouchTarget,
-                  height: theme.minTouchTarget,
-                  backgroundColor: theme.color.bg.sunken,
-                  borderWidth: 1,
+                  ...pipStyle,
                   borderStyle: 'dashed',
-                  borderColor: theme.color.border.subtle,
-                  borderRadius: theme.radius.md,
+                  borderColor: theme.color.border.strong,
                 }}
-              />
+              >
+                <Text variant="caption" color={theme.color.text.secondary}>
+                  {t('city.queue_slot_free_caption')}
+                </Text>
+              </View>
             );
           }
 
@@ -122,23 +149,33 @@ export function ConstructionQueueStrip({
                 const slot = slotForBuildingCode(construction.building_code);
                 if (slot !== null) onSelectSlot(slot);
               }}
-              style={{
-                width: theme.minTouchTarget,
-                height: theme.minTouchTarget,
+              style={({ pressed }) => ({
+                ...pipStyle,
+                paddingTop: theme.spacing.xs / 2,
+                paddingBottom: theme.spacing.xs,
                 backgroundColor: theme.color.surface.raised,
-                borderWidth: 1,
                 borderColor: theme.color.border.strong,
-                borderRadius: theme.radius.md,
-                alignItems: 'center',
-                justifyContent: 'center',
                 overflow: 'hidden',
-              }}
+                opacity: pressed ? 0.75 : 1,
+              })}
             >
-              <MaterialCommunityIcons
-                name={buildingIcon(construction.building_code)}
-                size={theme.spacing.lg}
-                color={theme.color.text.secondary}
-              />
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <MaterialCommunityIcons
+                  name={buildingIcon(construction.building_code)}
+                  size={theme.spacing.lg}
+                  color={theme.color.text.secondary}
+                />
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  size={theme.spacing.lg}
+                  color={theme.color.text.secondary}
+                />
+              </View>
+              {nameKey !== null && (
+                <Text variant="caption" style={{ textAlign: 'center' }}>
+                  {t(nameKey)}
+                </Text>
+              )}
               <View
                 style={{
                   position: 'absolute',

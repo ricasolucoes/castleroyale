@@ -1,6 +1,8 @@
 import React from 'react';
 import { useWindowDimensions, View, type ViewProps } from 'react-native';
+import { getLocales } from 'expo-localization';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { resolveLocale, type Locale } from '@castleroyale/localization';
 import { Text } from './Text';
 import { RESOURCE_KEYS, STORAGE_FULL_ICON } from './resourceIcons';
 import { useTheme } from '@/theme';
@@ -16,18 +18,27 @@ export interface ResourceCounterProps extends ViewProps {
   isFull?: boolean;
   /**
    * The localised "storage full" caption (e.g. "MAX"). Passed down rather than
-   * looked up here so this component keeps no i18n dependency of its own.
+   * looked up here so this component depends on no translation key of its own.
    */
   fullLabel?: string;
 }
 
-export function formatResourceAmount(amount: number): string {
-  if (amount >= 1000000) {
-    return (amount / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-  }
-  if (amount >= 1000) {
-    return (amount / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-  }
+const deviceLocale = (): Locale => resolveLocale(getLocales()[0]?.languageTag);
+
+/**
+ * "1.2M" in English, "1,2M" in Portuguese and Spanish, where the point already
+ * separates thousands. The suffix is the same in all three, so the text is no
+ * wider in any of them. The language is the device's unless one is given.
+ */
+export function formatResourceAmount(amount: number, locale: Locale = deviceLocale()): string {
+  const shorten = (value: number) =>
+    value
+      .toFixed(1)
+      .replace(/\.0$/, '')
+      .replace('.', locale === 'en' ? '.' : ',');
+
+  if (amount >= 1000000) return `${shorten(amount / 1000000)}M`;
+  if (amount >= 1000) return `${shorten(amount / 1000)}K`;
   return Math.floor(amount).toString();
 }
 

@@ -70,16 +70,8 @@ export function CitySlotDetailSheet({
     return (
       <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
         <SheetContent title={t('city.slot_empty')} onClose={onClose}>
-          <View style={introStyle}>
-            <Image
-              accessibilityLabel={t('city.village_image_accessibility')}
-              // eslint-disable-next-line @typescript-eslint/no-require-imports
-              source={require('../../../../assets/game/village-house.jpg')}
-              resizeMode="cover"
-              style={artStyle}
-            />
-            <Text style={{ flex: 1 }}>{t('city.slot_empty_hint')}</Text>
-          </View>
+          <Text>{t('city.slot_empty_hint')}</Text>
+          <Text color={theme.color.text.secondary}>{t('city.slot_empty_next')}</Text>
         </SheetContent>
       </BottomSheet>
     );

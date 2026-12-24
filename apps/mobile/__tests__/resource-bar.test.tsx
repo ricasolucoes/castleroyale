@@ -6,8 +6,12 @@ import { palette, resourceColors, type ThemeName } from '@castleroyale/tooling/d
 
 import { ResourceBar } from '../src/features/economy/components/ResourceBar';
 import { useCityQuery } from '../src/features/city/api/useCityQuery';
+import { formatResourceAmount, formatResourceCost } from '../src/shared/components/ResourceCounter';
 
 let mockScheme: ThemeName = 'dark';
+let mockLanguageTag = 'en';
+
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: mockLanguageTag }] }));
 
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
   __esModule: true,
@@ -111,6 +115,40 @@ function contrast(a: string, b: string): number {
   const [first, second] = [luminance(a), luminance(b)];
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
+
+describe('formatResourceAmount', () => {
+  afterEach(() => {
+    mockLanguageTag = 'en';
+  });
+
+  it.each([
+    ['en', 1_200_000, '1.2M'],
+    ['pt-BR', 1_200_000, '1,2M'],
+    ['es', 1_200_000, '1,2M'],
+    ['en', 865_300, '865.3K'],
+    ['pt-BR', 865_300, '865,3K'],
+    ['es', 865_300, '865,3K'],
+    ['pt-BR', 128_000, '128K'],
+    ['es', 999.9, '999'],
+  ] as const)('%s writes %d as %s', (locale, amount, expected) => {
+    expect(formatResourceAmount(amount, locale)).toBe(expected);
+  });
+
+  it('follows the device language in the bar and in a cost line', () => {
+    mockLanguageTag = 'es-MX';
+    mockQueryResult({
+      data: buildCityData({
+        current: { food: 1500 },
+        capacity: { food: 9000 },
+        rate: { food: 0 },
+      }),
+      isError: true,
+    });
+
+    expect(render(<ResourceBar />).getByText('1,5K')).toBeTruthy();
+    expect(formatResourceCost({ wood: 2500 }, () => 'Madera')).toBe('Madera 2,5K');
+  });
+});
 
 describe('ResourceBar', () => {
   afterEach(() => {

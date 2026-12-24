@@ -1,4 +1,4 @@
-import { Image, Pressable, View } from 'react-native';
+import { Image, Pressable, useWindowDimensions, View } from 'react-native';
 import type { CitySlot as CitySlotData } from '@castleroyale/contracts';
 
 import { getBuildingAsset } from '@/features/city/buildingAssets';
@@ -15,6 +15,23 @@ import { useTranslation } from '@/i18n/useTranslation';
  * The name is still on the accessibility label at every size.
  */
 const CAPTION_MIN_TILE = 76;
+
+/**
+ * Width of a name on one line, in ems, from four letter widths. Never under the
+ * real width in San Francisco, the widest system font we ship on: a name that
+ * passes here fits. `onTextLayout` would measure it, but not on web, and only
+ * after a first frame with the wrong name.
+ */
+function captionEms(name: string): number {
+  let ems = 0;
+  for (const letter of name) {
+    if (/[ijlIíÍ ]/.test(letter)) ems += 0.27;
+    else if (/[frt]/.test(letter)) ems += 0.375;
+    else if (/[mwMW]/.test(letter)) ems += 0.875;
+    else ems += letter === letter.toLowerCase() ? 0.58 : 0.71;
+  }
+  return ems;
+}
 
 export type CitySlotTileProps = {
   slot: CitySlotData;
@@ -41,6 +58,7 @@ export function CitySlot({
 }: CitySlotTileProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
   const building = slot.building;
 
   const accessibilityLabel =
@@ -54,15 +72,59 @@ export function CitySlot({
   const artwork = building === null ? null : getBuildingAsset(building.code, building.level);
   const showsCaption = size >= CAPTION_MIN_TILE;
 
-  // The ground is the same mid-brown art in both themes, and no light-theme
-  // accent stands off it. There a selected plot gets two strokes: white against
-  // the ground and bronze against the card. The outer one takes the place of the
-  // padding, so the plot keeps its size.
+  // The ground is the same mid-brown art in both themes, and no accent stands
+  // off all of it. A selected plot gets two strokes: the outer one against the
+  // ground, the accent against the outer one and the card. The outer one takes
+  // the place of the padding, so the plot keeps its size.
   const isLight = theme.name === 'light';
   const edge = theme.spacing.xs / 2;
-  const hasOuterStroke = isLight && isSelected;
-  const innerStroke = hasOuterStroke ? edge : 1;
   const selectedColor = isLight ? theme.color.accent.bronze : theme.color.accent.gold;
+
+  // The full name whenever the plot is wide enough for it. `building_captions.*`
+  // only has the names some phone is too narrow for; `t` echoes a missing key.
+  let captionText = t('city.slot_empty_caption');
+  if (building !== null) {
+    captionText = t(building.name_key);
+    const captionWidth = size - edge * 4;
+    if (captionEms(captionText) * theme.typography.caption.size > captionWidth) {
+      const shortKey = `building_captions.${building.code}`;
+      const shortName = t(shortKey);
+      if (shortName !== shortKey) captionText = shortName;
+    }
+  }
+
+  // Absolute children are placed from inside the card's border. What is laid
+  // over the art gives that border back, or it jumps when the plot is selected.
+  const borderInset = isSelected ? edge : 0;
+
+  // Selection also fills the caption, so it reads by lightness and not by hue.
+  // One line of fixed height, so the level badge above it never moves. A
+  // building gets the full-width strip; an empty plot a tag as wide as its word.
+  const caption = showsCaption && (
+    <View
+      style={{
+        alignSelf: building === null ? 'center' : 'stretch',
+        justifyContent: 'center',
+        height: theme.typography.caption.lineHeight * fontScale + edge * 2,
+        paddingHorizontal: building === null ? theme.spacing.xs : edge,
+        borderRadius: building === null ? theme.radius.sm : 0,
+        backgroundColor: isSelected ? selectedColor : theme.color.hud.panel,
+      }}
+    >
+      <Text
+        variant="caption"
+        numberOfLines={1}
+        // Gives back the player's enlargement when it does not fit, never the
+        // token's own size.
+        adjustsFontSizeToFit
+        minimumFontScale={Math.min(1, 1 / fontScale)}
+        color={isSelected ? theme.color.text.inverse : theme.color.text.primary}
+        style={{ textAlign: 'center' }}
+      >
+        {captionText}
+      </Text>
+    </View>
+  );
 
   return (
     <Pressable
@@ -79,9 +141,9 @@ export function CitySlot({
         height: size,
         alignItems: 'center',
         justifyContent: 'center',
-        padding: hasOuterStroke ? 0 : edge,
-        borderWidth: hasOuterStroke ? edge : 0,
-        borderColor: theme.color.surface.raised,
+        padding: isSelected ? 0 : edge,
+        borderWidth: isSelected ? edge : 0,
+        borderColor: isLight ? theme.color.surface.raised : theme.color.hud.panel,
         borderRadius: theme.radius.md + edge,
       }}
     >
@@ -98,25 +160,41 @@ export function CitySlot({
             // terrain. An occupied one is a plinth the building stands on.
             // Neither is an opaque card any more — the generated ground the
             // scene draws underneath used to be completely hidden by these.
-            borderWidth: building === null || isSelected ? innerStroke : 0,
-            borderStyle: building === null && !hasOuterStroke ? 'dashed' : 'solid',
-            borderColor: isSelected ? selectedColor : theme.color.border.subtle,
+            borderWidth: isSelected ? edge : building === null ? 1 : 0,
+            borderStyle: building === null && !isSelected ? 'dashed' : 'solid',
+            borderColor: isSelected
+              ? selectedColor
+              : isLight
+                ? theme.color.surface.raised
+                : theme.color.text.primary,
             backgroundColor: building === null ? 'transparent' : theme.color.bg.sunken,
             opacity: pressed ? 0.75 : 1,
           }}
         >
           {building === null ? (
-            <Image
-              // eslint-disable-next-line @typescript-eslint/no-require-imports
-              source={require('../../../../assets/city/slot_empty_icon.png')}
-              style={{
-                width: theme.spacing.xl,
-                height: theme.spacing.xl,
-                tintColor: isLight ? theme.color.surface.raised : theme.color.accent.gold,
-                opacity: isLight ? 1 : 0.7,
-              }}
-              resizeMode="contain"
-            />
+            // No plus sign: building on an empty plot is not available yet. Too
+            // small for the word, the plot keeps a plain dot on the same plate.
+            caption || (
+              <View
+                testID="city-slot-empty-dot"
+                style={{
+                  padding: theme.spacing.xs,
+                  borderRadius: theme.radius.sm,
+                  backgroundColor: isSelected ? selectedColor : theme.color.hud.panel,
+                }}
+              >
+                <View
+                  style={{
+                    width: theme.spacing.xs,
+                    height: theme.spacing.xs,
+                    borderRadius: edge,
+                    backgroundColor: isSelected
+                      ? theme.color.text.inverse
+                      : theme.color.text.primary,
+                  }}
+                />
+              </View>
+            )
           ) : (
             <>
               {artwork === null ? (
@@ -150,8 +228,8 @@ export function CitySlot({
                 <View
                   style={{
                     position: 'absolute',
-                    top: theme.spacing.xs / 2,
-                    right: theme.spacing.xs / 2,
+                    top: edge - borderInset,
+                    right: edge - borderInset,
                     paddingHorizontal: theme.spacing.xs,
                     borderRadius: theme.radius.sm,
                     backgroundColor: theme.color.hud.panel,
@@ -163,24 +241,21 @@ export function CitySlot({
 
               {/* Level, always. Stacked on the caption, not laid over it: the
                   caption used to cover the badge and give up width to it. */}
-              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+              <View
+                testID="city-slot-footer"
+                style={{
+                  position: 'absolute',
+                  left: -borderInset,
+                  right: -borderInset,
+                  bottom: -borderInset,
+                }}
+              >
                 <Badge
                   variant="neutral"
                   label={String(building.level)}
-                  style={{ margin: theme.spacing.xs / 2, paddingVertical: 0 }}
+                  style={{ margin: edge, paddingVertical: 0 }}
                 />
-                {showsCaption && (
-                  <View
-                    style={{
-                      padding: theme.spacing.xs / 2,
-                      backgroundColor: theme.color.hud.panel,
-                    }}
-                  >
-                    <Text variant="caption" style={{ textAlign: 'center' }}>
-                      {t(building.name_key)}
-                    </Text>
-                  </View>
-                )}
+                {caption}
               </View>
             </>
           )}

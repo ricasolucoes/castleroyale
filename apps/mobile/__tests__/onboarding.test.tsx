@@ -10,7 +10,9 @@ import { OnboardingScreen } from '../src/features/player/components/OnboardingSc
 const mockApiRequest = jest.fn();
 const mockReplace = jest.fn();
 
-jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
+let mockLanguageTag = 'pt-BR';
+
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: mockLanguageTag }] }));
 jest.mock('expo-router', () => ({ router: { replace: (path: string) => mockReplace(path) } }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -66,7 +68,25 @@ describe('onboarding', () => {
     mockApiRequest.mockReset();
     mockReplace.mockReset();
   });
-  afterEach(() => client.clear());
+  afterEach(() => {
+    client.clear();
+    mockLanguageTag = 'pt-BR';
+  });
+
+  it.each([
+    ['pt-BR', '1.284 / 5.000 governadores'],
+    ['en', '1,284 / 5,000 governors'],
+    ['es', '1.284 / 5.000 gobernadores'],
+  ])('separates the thousands of a world population in %s', async (languageTag, expected) => {
+    mockLanguageTag = languageTag;
+    mockApiRequest.mockResolvedValue({
+      worlds: [{ ...world('Aurora'), population: 1284, capacity: 5000 }],
+    });
+    open();
+
+    expect(await screen.findByText(expected)).toBeTruthy();
+    expect(radio('Aurora').props['accessibilityLabel']).toContain(expected);
+  });
 
   it('says what is missing until there is a name and a world', async () => {
     mockApiRequest.mockResolvedValue({ worlds: [world('Aurora'), world('Boreal')] });

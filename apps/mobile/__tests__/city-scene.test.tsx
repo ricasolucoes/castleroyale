@@ -1,9 +1,10 @@
 import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import { act, configure, fireEvent, render, within } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CityData } from '@castleroyale/contracts';
+import { CATALOGUES, SUPPORTED_LOCALES } from '@castleroyale/localization';
 import { MIN_TOUCH_TARGET, palette, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
 import { CitySlot } from '../src/features/city/components/CitySlot';
@@ -27,9 +28,15 @@ jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
 
 // Mock translation — echoes the key plus JSON params, exactly like
 // world-tile-detail-sheet.test.tsx.
+// `mockNames`, when set, answers for the building names with a real catalogue.
+let mockNames: Record<string, Record<string, string>> | null = null;
 jest.mock('../src/i18n/useTranslation', () => ({
   useTranslation: () => ({
     t: (key: string, params?: Record<string, string | number>) => {
+      const [group, code] = key.split('.') as [string, string];
+      if (mockNames !== null && /^building(s|_captions)$/.test(group)) {
+        return mockNames[group]?.[code] ?? key;
+      }
       if (params) {
         return `${key} ${JSON.stringify(params)}`;
       }
@@ -171,20 +178,13 @@ describe('CityScene', () => {
     expect(buttons).toHaveLength(18);
   });
 
-  it('renders the generated city ground once and replaces the interim plus icon', () => {
+  it('renders the generated city ground once', () => {
     const city = buildCity();
     const { getByTestId } = render(
       <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
     expect(getByTestId('city-ground')).toBeTruthy();
-
-    const slotSource = readFileSync(
-      join(__dirname, '../src/features/city/components/CitySlot.tsx'),
-      'utf8',
-    );
-    expect(slotSource).toContain('slot_empty_icon.png');
-    expect(slotSource).not.toContain('plus-circle-outline');
 
     const sceneSource = readFileSync(
       join(__dirname, '../src/features/city/components/CityScene.tsx'),
@@ -229,6 +229,54 @@ describe('CityScene', () => {
 
     expect(useCitySelectionStore.getState().selectedSlot).toBe('plot_07');
     expect(getByText('city.slot_empty')).toBeTruthy();
+    expect(getByText('city.slot_empty_hint')).toBeTruthy();
+    expect(getByText('city.slot_empty_next')).toBeTruthy();
+    // A picture of a finished house contradicted the title above it.
+    const sheet = readFileSync(
+      join(__dirname, '../src/features/city/components/CitySlotDetailSheet.tsx'),
+      'utf8',
+    );
+    expect(sheet).not.toContain('village-house');
+  });
+
+  it('names what each queue pip holds, and marks the vacancies without making them buttons', () => {
+    const now = Date.now();
+    const city = buildCity();
+    city.constructions = [
+      {
+        id: 'order-1',
+        building_code: 'farm',
+        from_level: 1,
+        target_level: 2,
+        started_at: new Date(now - 10_000).toISOString(),
+        finishes_at: new Date(now + 10_000).toISOString(),
+      },
+    ];
+    const { getByTestId } = render(
+      <CityScene city={city} receivedAt={now} isRefreshing={false} onRefresh={jest.fn()} />,
+    );
+
+    const queue = within(getByTestId('city-queue'));
+    const pips = queue.getAllByRole('button');
+    expect(pips).toHaveLength(1);
+    expect(within(pips[0]!).getByText('buildings.farm')).toBeTruthy();
+    expect(within(pips[0]!).getByTestId('icon-chevron-right')).toBeTruthy();
+    expect(StyleSheet.flatten(pips[0]!.props['style']).minHeight).toBeGreaterThanOrEqual(
+      MIN_TOUCH_TARGET,
+    );
+    expect(queue.getAllByText('city.queue_slot_free_caption')).toHaveLength(3);
+  });
+
+  it('has the short plot and queue captions in every language', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const { city } = CATALOGUES[locale];
+      expect(city.slot_empty_next.trim()).toBeTruthy();
+      for (const caption of [city.slot_empty_caption, city.queue_slot_free_caption]) {
+        expect(caption.trim()).toBeTruthy();
+        // One line on a 76pt plot and on a quarter of a 360pt row.
+        expect(caption.length).toBeLessThanOrEqual(8);
+      }
+    }
   });
 
   it('opens the sheet with building details and the upgrade CTA when an occupied plot is pressed', () => {
@@ -455,11 +503,11 @@ describe('CitySlot selection', () => {
   const occupied = city.slots.find((slot) => slot.building !== null)!;
   const empty = city.slots.find((slot) => slot.building === null)!;
 
-  function draw(slot: CityData['slots'][number], isSelected: boolean) {
+  function draw(slot: CityData['slots'][number], isSelected: boolean, size = 96) {
     const view = render(
       <CitySlot
         slot={slot}
-        size={96}
+        size={size}
         isBuilding={false}
         constructionFinishTimestamp={null}
         isSelected={isSelected}
@@ -470,50 +518,251 @@ describe('CitySlot selection', () => {
     const outer = StyleSheet.flatten(button.props['style']);
     const card = button.children[0] as unknown as { props: { style: object } };
     const inner = StyleSheet.flatten(card.props.style) as Record<string, unknown>;
-    const image = StyleSheet.flatten(view.UNSAFE_getAllByType(Image)[0]!.props['style']);
-    view.unmount();
-    return { outer, inner, image };
+    return { view, outer, inner };
   }
 
-  it.each([
-    ['occupied', occupied],
-    ['empty', empty],
-  ])('outlines a selected %s plot in two strokes in the light theme', (_name, slot) => {
-    mockScheme = 'light';
-    const rest = draw(slot, false);
-    const { outer, inner } = draw(slot, true);
-    const colors = palette.light;
-    const outerColor = outer.borderColor as string;
-    const innerColor = inner['borderColor'] as string;
+  /** The caption's ink and the plate it is written on. */
+  function captionColors(view: ReturnType<typeof render>, key: string) {
+    const ink = StyleSheet.flatten(view.getByText(key).props['style']).color as string;
+    const plate = view
+      .UNSAFE_getAllByType(View)
+      .filter((node) => within(node).queryByText(key) !== null)
+      .map((node) => StyleSheet.flatten(node.props['style'])?.backgroundColor)
+      .filter((color) => typeof color === 'string')
+      .at(-1) as string;
+    return { ink, plate };
+  }
 
-    expect(outer.borderWidth).toBeGreaterThanOrEqual(2);
-    expect(inner['borderWidth']).toBeGreaterThanOrEqual(2);
-    expect(inner['borderStyle']).toBe('solid');
-    expect(contrast(outerColor, LIGHTEST_GROUND)).toBeGreaterThanOrEqual(3);
-    for (const against of [outerColor, colors.bg.sunken, colors.hud.panel]) {
-      expect(contrast(innerColor, against)).toBeGreaterThanOrEqual(3);
-    }
+  const cases = (['light', 'dark'] as const).flatMap((scheme) => [
+    { scheme, name: 'occupied', slot: occupied, key: occupied.building!.name_key },
+    { scheme, name: 'empty', slot: empty, key: 'city.slot_empty_caption' },
+  ]);
 
-    // The outer stroke replaces the padding: same plot, same card.
-    expect(outer.width).toBe(rest.outer.width);
-    expect(Number(outer.borderWidth) + Number(outer.padding)).toBe(
-      Number(rest.outer.borderWidth) + Number(rest.outer.padding),
+  it.each(cases)(
+    'outlines a selected $name plot in two strokes in the $scheme theme',
+    ({ scheme, slot }) => {
+      mockScheme = scheme;
+      const rest = draw(slot, false);
+      const { outer, inner } = draw(slot, true);
+      const colors = palette[scheme];
+      const outerColor = outer.borderColor as string;
+      const innerColor = inner['borderColor'] as string;
+
+      expect(outer.borderWidth).toBeGreaterThanOrEqual(2);
+      expect(inner['borderWidth']).toBeGreaterThanOrEqual(2);
+      expect(inner['borderStyle']).toBe('solid');
+      expect(contrast(outerColor, LIGHTEST_GROUND)).toBeGreaterThanOrEqual(3);
+      for (const against of [outerColor, colors.bg.sunken, colors.hud.panel]) {
+        expect(contrast(innerColor, against)).toBeGreaterThanOrEqual(3);
+      }
+
+      // The outer stroke replaces the padding: same plot, same card.
+      expect(outer.width).toBe(rest.outer.width);
+      expect(Number(outer.borderWidth) + Number(outer.padding)).toBe(
+        Number(rest.outer.borderWidth) + Number(rest.outer.padding),
+      );
+    },
+  );
+
+  it.each(cases)(
+    'keeps the $name caption at AA in the $scheme theme and flips its plate when selected',
+    ({ scheme, slot, key }) => {
+      mockScheme = scheme;
+      const rest = captionColors(draw(slot, false).view, key);
+      const selected = captionColors(draw(slot, true).view, key);
+
+      expect(contrast(rest.ink, rest.plate)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(selected.ink, selected.plate)).toBeGreaterThanOrEqual(4.5);
+      // Lightness, not hue, tells the two plates apart.
+      expect(contrast(rest.plate, selected.plate)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it('keeps the level badge and the caption in place when the plot is selected', () => {
+    // Distance from the plot's outer edge: both borders, the padding and the offset.
+    const place = (isSelected: boolean) => {
+      const { view, outer, inner } = draw(occupied, isSelected);
+      const footer = StyleSheet.flatten(view.getByTestId('city-slot-footer').props['style']);
+      const key = occupied.building!.name_key;
+      const plate = view
+        .UNSAFE_getAllByType(View)
+        .filter((node) => within(node).queryByText(key) !== null)
+        .map((node) => StyleSheet.flatten(node.props['style']))
+        .at(-1)!;
+      const edge =
+        Number(outer.borderWidth) + Number(outer.padding) + Number(inner['borderWidth']);
+      return {
+        left: edge + Number(footer.left),
+        right: edge + Number(footer.right),
+        bottom: edge + Number(footer.bottom),
+        captionPadding: plate.paddingHorizontal,
+      };
+    };
+
+    expect(place(true)).toEqual(place(false));
+  });
+
+  it('keeps the construction timer in place when the plot is selected', () => {
+    const place = (isSelected: boolean) => {
+      const view = render(
+        <CitySlot
+          slot={occupied}
+          size={96}
+          isBuilding
+          constructionFinishTimestamp={Date.now() + 60_000}
+          isSelected={isSelected}
+          onPress={jest.fn()}
+        />,
+      );
+      const card = view.getByRole('button').children[0] as unknown as { props: { style: object } };
+      const border = Number(
+        (StyleSheet.flatten(card.props.style) as { borderWidth: number }).borderWidth,
+      );
+      const timer = view
+        .UNSAFE_getAllByType(View)
+        .map((node) => StyleSheet.flatten(node.props['style']))
+        .find((style) => style?.position === 'absolute' && style.top !== undefined)!;
+      return [border + Number(timer.top), border + Number(timer.right)];
+    };
+
+    expect(place(true)).toEqual(place(false));
+  });
+
+  it.each(['light', 'dark'] as const)(
+    'names an empty plot on an opaque tag and never offers to build in the %s theme',
+    (scheme) => {
+      mockScheme = scheme;
+      const { view, inner } = draw(empty, false);
+      const tag = view
+        .UNSAFE_getAllByType(View)
+        .filter((node) => within(node).queryByText('city.slot_empty_caption') !== null)
+        .map((node) => StyleSheet.flatten(node.props['style']))
+        .at(-1)!;
+
+      expect(view.queryByTestId('icon-plus')).toBeNull();
+      expect(inner['borderStyle']).toBe('dashed');
+      // As wide as the word and centred, not the strip a building has.
+      expect(tag.alignSelf).toBe('center');
+      expect(inner['justifyContent']).toBe('center');
+      expect(tag.backgroundColor).toBe(palette[scheme].hud.panel);
+      expect(view.getByLabelText('city.slot_accessible_empty')).toBeTruthy();
+    },
+  );
+
+  it('swaps the empty caption for a plain dot on a tile too small for one', () => {
+    const { view } = draw(empty, false, 60);
+
+    expect(view.queryByText('city.slot_empty_caption')).toBeNull();
+    expect(view.queryByTestId('icon-plus')).toBeNull();
+    expect(view.getByTestId('city-slot-empty-dot')).toBeTruthy();
+    expect(view.getByLabelText('city.slot_accessible_empty')).toBeTruthy();
+  });
+});
+
+describe('CitySlot caption', () => {
+  const buildings = JSON.parse(
+    readFileSync(join(__dirname, '../../../packages/game-data/data/buildings.json'), 'utf8'),
+  ) as { code: string; name_key: string }[];
+  const template = buildCity().slots[0]!;
+
+  afterEach(() => {
+    mockNames = null;
+  });
+
+  function drawCaption(slot: CityData['slots'][number], isSelected = false) {
+    const view = render(
+      <CitySlot
+        slot={slot}
+        size={90}
+        isBuilding={false}
+        constructionFinishTimestamp={null}
+        isSelected={isSelected}
+        onPress={jest.fn()}
+      />,
     );
+    const text = view.getByText(/^(buildings|building_captions)\.|^city\.slot_empty_caption$/);
+    const plate = view
+      .UNSAFE_getAllByType(View)
+      .filter((node) => within(node).queryByText(text.props['children']) !== null)
+      .map((node) => StyleSheet.flatten(node.props['style']))
+      .at(-1)!;
+    return { view, text, plate };
+  }
+  const occupiedBy = ({ code, name_key }: { code: string; name_key: string }) => ({
+    ...template,
+    building: { ...template.building!, code, name_key },
   });
 
-  it('keeps the single gold stroke in the dark theme', () => {
-    const { outer, inner } = draw(occupied, true);
-
-    expect(outer.borderWidth).toBe(0);
-    expect(inner).toMatchObject({ borderWidth: 1, borderColor: palette.dark.accent.gold });
+  it('covers the whole building catalogue', () => {
+    expect(buildings).toHaveLength(18);
   });
 
-  it('marks an empty plot at 3:1 or better on the ground in the light theme', () => {
-    mockScheme = 'light';
-    const { image } = draw(empty, false);
+  /** The caption written on a plot of this size, in this language. */
+  function captionOf(building: { code: string; name_key: string }, locale: string, size: number) {
+    mockNames = CATALOGUES[locale as keyof typeof CATALOGUES] as unknown as typeof mockNames;
+    const view = render(
+      <CitySlot
+        slot={occupiedBy(building)}
+        size={size}
+        isBuilding={false}
+        constructionFinishTimestamp={null}
+        onPress={jest.fn()}
+      />,
+    );
+    const names = mockNames!['buildings']!;
+    const shorts = mockNames!['building_captions']!;
+    const full = names[building.code]!;
+    const short = shorts[building.code];
+    const written = [full, short].find((name) => name && view.queryByText(name) !== null);
+    // The full name is what a screen reader says at every size.
+    expect(view.getByRole('button').props['accessibilityLabel']).toContain(full);
+    view.unmount();
+    return { full, short, written };
+  }
 
-    expect(image.opacity).toBe(1);
-    expect(contrast(image.tintColor as string, LIGHTEST_GROUND)).toBeGreaterThanOrEqual(3);
+  // Plots are a quarter of the screen: 320, 360, 412 and 820pt wide.
+  it.each(SUPPORTED_LOCALES)('writes every full name on a 412pt screen or wider in %s', (locale) => {
+    for (const building of buildings) {
+      for (const size of [103, 205]) {
+        const { full, written } = captionOf(building, locale, size);
+        expect(written).toBe(full);
+      }
+    }
+  });
+
+  it.each([
+    ['pt-BR', ['Arquearia', 'Cerco']],
+    ['en', ['Archery', 'Siege']],
+    ['es', ['Arquería', 'Asedio', 'Mina']],
+  ] as const)('shortens only what does not fit a 360pt screen in %s', (locale, expected) => {
+    const shortened = buildings
+      .map((building) => captionOf(building, locale, 90))
+      .filter(({ full, written }) => written !== full)
+      .map(({ written }) => written);
+
+    expect(shortened.sort()).toEqual([...expected].sort());
+  });
+
+  it.each(SUPPORTED_LOCALES)('keeps a short name only where a 320pt screen needs it in %s', (locale) => {
+    for (const building of buildings) {
+      const { full, short, written } = captionOf(building, locale, 80);
+      expect(written).toBe(short ?? full);
+      // "Marketplace", the longest full name there, is 70pt wide at 12pt; the plot has 72.
+      expect(written!.length).toBeLessThanOrEqual(11);
+    }
+  });
+
+  it('is equally tall on every plot, selected or not, and never under the caption size', () => {
+    const empty = buildCity().slots.find((slot) => slot.building === null)!;
+    const slots = [...buildings.map(occupiedBy), empty];
+    const drawn = slots.flatMap((slot) => [drawCaption(slot), drawCaption(slot, true)]);
+
+    expect(new Set(drawn.map(({ plate }) => plate.height)).size).toBe(1);
+    expect(drawn[0]!.plate.height).toBeGreaterThan(0);
+    for (const { text } of drawn) {
+      const { fontScale } = Dimensions.get('window');
+      expect(text.props['minimumFontScale'] * fontScale).toBeGreaterThanOrEqual(1);
+    }
   });
 });
 

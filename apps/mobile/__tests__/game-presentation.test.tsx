@@ -1,5 +1,6 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
+import { act, render } from '@testing-library/react-native';
 import type { CitySlot as CitySlotData } from '@castleroyale/contracts';
 import { terrainColors } from '@castleroyale/tooling/design-tokens';
 
@@ -84,6 +85,40 @@ describe('HUD never blocks the scene', () => {
 });
 
 describe('world art reference panel', () => {
+  const labels = ['world_overview', 'region_detail', 'marker_atlas', 'terrain_atlas'].map(
+    (name) => `world.art_${name}`,
+  );
+  const initial = Dimensions.get('window');
+  afterEach(() => act(() => Dimensions.set({ window: initial })));
+
+  it('sizes every illustration by its frame, never by the image file', () => {
+    const { getByLabelText } = render(<WorldArtGallery />);
+
+    for (const label of labels) {
+      // Without the explicit height the file's own 929 to 1254pt wins over the ratio.
+      expect(StyleSheet.flatten(getByLabelText(label).props['style'])).toMatchObject({
+        width: '100%',
+        height: 'auto',
+        aspectRatio: 1.35,
+      });
+    }
+  });
+
+  it.each([
+    [360, '100%'],
+    [412, '100%'],
+    [820, '47%'],
+  ])('at %ipt gives each illustration %s of the row, caption included', (width, expected) => {
+    Dimensions.set({ window: { ...initial, width } });
+    const { getByLabelText, getByText } = render(<WorldArtGallery />);
+
+    for (const label of labels) {
+      const item = getByLabelText(label).parent!.parent!;
+      expect(StyleSheet.flatten(item.props['style']).width).toBe(expected);
+      expect(getByText(label)).toBeTruthy();
+    }
+  });
+
   it('keeps all four generated map references discoverable in the client', () => {
     const { getByLabelText } = render(<WorldArtGallery />);
 

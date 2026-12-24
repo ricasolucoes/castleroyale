@@ -22,6 +22,7 @@ import { SceneMessage } from '@/shared/components/SceneMessage';
 import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
+import { formatInteger } from '@/shared/utils/formatInteger';
 import { useQueryRetry } from '@/shared/utils/useQueryRetry';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -44,7 +45,7 @@ function missingKey(hasName: boolean, hasWorld: boolean): string | null {
 export function OnboardingScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [chosenWorldId, setChosenWorldId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [isEntering, setIsEntering] = useState(false);
@@ -195,8 +196,8 @@ export function OnboardingScreen() {
             const selected = world.id === selectedWorld?.id;
             const status = t(`auth.world_${world.status}`);
             const population = t('auth.world_population', {
-              population: world.population,
-              capacity: world.capacity,
+              population: formatInteger(world.population, locale),
+              capacity: formatInteger(world.capacity, locale),
             });
             return (
               <Pressable
