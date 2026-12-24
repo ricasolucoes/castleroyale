@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ErrorCode, WorldOption } from '@castleroyale/contracts';
@@ -86,6 +88,24 @@ describe('onboarding', () => {
 
     expect(await screen.findByText(expected)).toBeTruthy();
     expect(radio('Aurora').props['accessibilityLabel']).toContain(expected);
+  });
+
+  it.each([
+    ['pt-BR', 'Nome do governador', 'De {min} a {max} caracteres.'],
+    ['en', 'Governor name', '{min} to {max} characters.'],
+    ['es', 'Nombre del gobernador', 'De {min} a {max} caracteres.'],
+  ])('states under the name the limits of the contract in %s', async (languageTag, label, hint) => {
+    const spec = readFileSync(join(__dirname, '../../../packages/contracts/openapi.yaml'), 'utf8');
+    const operation = spec.slice(spec.indexOf('operationId: gameWorldSelect'));
+    const [, min = '', max = ''] = /minLength: (\d+)\s+maxLength: (\d+)/.exec(operation) ?? [];
+    const expected = hint.replace('{min}', min).replace('{max}', max);
+
+    mockLanguageTag = languageTag;
+    mockApiRequest.mockResolvedValue({ worlds: [world('Aurora')] });
+    open();
+
+    expect(await screen.findByText(expected)).toBeTruthy();
+    expect(screen.getByLabelText(label).props['accessibilityHint']).toBe(expected);
   });
 
   it('says what is missing until there is a name and a world', async () => {

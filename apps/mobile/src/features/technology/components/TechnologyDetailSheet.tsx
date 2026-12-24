@@ -42,14 +42,11 @@ export type TechnologyDetailSheetProps = {
  */
 function formatEffect(effect: TechnologyEffect, t: TranslateFn): string {
   const key = `technology.effect_target.${effect.target.replace(/\./g, '_')}`;
-  const label = t(key);
+  const isPercent = effect.operation === 'multiply';
+  const change = isPercent ? Math.round((effect.value - 1000) / 10) : effect.value;
+  const amount = `${change >= 0 ? '+' : ''}${change}${isPercent ? '%' : ''}`;
 
-  if (effect.operation === 'multiply') {
-    const percent = Math.round((effect.value - 1000) / 10);
-    return `${percent >= 0 ? '+' : ''}${percent}% ${label}`;
-  }
-
-  return `${effect.value >= 0 ? '+' : ''}${effect.value} ${label}`;
+  return t('technology.effect', { amount, target: t(key) });
 }
 
 /**
@@ -167,6 +164,7 @@ export function TechnologyDetailSheet({
           {isIdle && nextLevel && (
             <UpgradeDetails
               nextLevel={technology.level + 1}
+              titleKey="technology.research_level"
               effects={nextLevel.effects.map((effect) => formatEffect(effect, t))}
               cost={nextLevel.cost}
               missing={missing}

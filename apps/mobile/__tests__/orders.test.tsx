@@ -39,7 +39,7 @@ const setOnLine = (onLine: boolean | undefined) =>
 const apiError = (status: number, code: ErrorCode) =>
   new ApiError(status, { error: { code, message: 'x', retryable: false } });
 
-const UNCONFIRMED = 'A ordem pode ter chegado. Confira se ela aparece antes de repetir.';
+const UNCONFIRMED = 'A ordem pode ter chegado. Confira a fila antes de repetir.';
 const RESOURCES = { food: 900, wood: 900, stone: 900, iron: 900, gold: 900 } as ResourceBundle;
 const COST = { food: 0, wood: 100, stone: 0, iron: 0, gold: 0 };
 

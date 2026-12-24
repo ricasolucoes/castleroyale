@@ -86,7 +86,11 @@ export function WorldTileDetailSheet({
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
               <Text variant="label">{t('world.coordinates', { x: tile.x, y: tile.y })}</Text>
               {distance !== null && distance > 0 && (
-                <Text variant="label">{t('world.distance_from_city', { tiles: distance })}</Text>
+                <Text variant="label">
+                  {distance === 1
+                    ? t('world.distance_from_city_one')
+                    : t('world.distance_from_city', { tiles: distance })}
+                </Text>
               )}
             </View>
             <Text color={theme.color.text.secondary}>

@@ -731,9 +731,9 @@ describe('CitySlot caption', () => {
   });
 
   it.each([
-    ['pt-BR', ['Arquearia', 'Cerco']],
-    ['en', ['Archery', 'Siege']],
-    ['es', ['Arquería', 'Asedio', 'Mina']],
+    ['pt-BR', ['Cerco']],
+    ['en', ['Siege']],
+    ['es', ['Asedio']],
   ] as const)('shortens only what does not fit a 360pt screen in %s', (locale, expected) => {
     const shortened = buildings
       .map((building) => captionOf(building, locale, 90))

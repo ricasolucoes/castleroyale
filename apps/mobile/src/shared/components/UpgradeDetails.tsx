@@ -8,6 +8,7 @@ import { formatResourceAmount, formatResourceCost } from '@/shared/components/Re
 import { RESOURCE_ICONS, RESOURCE_KEYS } from '@/shared/components/resourceIcons';
 import { Text } from '@/shared/components/Text';
 import { formatDuration } from '@/shared/components/Timer';
+import { formatInteger } from '@/shared/utils/formatInteger';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -29,6 +30,8 @@ export function missingResources(
 
 export type UpgradeDetailsProps = {
   nextLevel: number;
+  /** Translation key of the title, which takes `level`. Buildings use the default. */
+  titleKey?: string;
   /** One already-formatted line per effect. */
   effects?: string[];
   cost: Partial<ResourceBundle>;
@@ -39,21 +42,22 @@ export type UpgradeDetailsProps = {
 /** What the next level gives, costs and takes. Shared by buildings and technologies. */
 export function UpgradeDetails({
   nextLevel,
+  titleKey = 'progression.next_level',
   effects = [],
   cost,
   missing,
   durationSeconds,
 }: UpgradeDetailsProps) {
   const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const resourceName = (resource: string) => t(`resources.${resource}`);
 
-  const title = t('progression.next_level', { level: nextLevel });
+  const title = t(titleKey, { level: nextLevel });
   const costText = formatResourceCost(cost, resourceName) || t('progression.no_cost');
   const duration = formatDuration(durationSeconds * 1000);
   // Exact, unlike the cost: "1.5K" would hide how many are really left to earn.
   const missingText = RESOURCE_KEYS.filter((resource) => missing[resource] !== undefined)
-    .map((resource) => `${resourceName(resource)} ${missing[resource]}`)
+    .map((resource) => `${resourceName(resource)} ${formatInteger(missing[resource] ?? 0, locale)}`)
     .join(' · ');
 
   const spoken = [

@@ -173,6 +173,7 @@ export function OnboardingScreen() {
         {openWorlds.length > 0 && (
           <TextField
             label={t('auth.player_name')}
+            hint={t('auth.player_name_hint')}
             autoCapitalize="words"
             autoCorrect={false}
             editable={!isEntering}

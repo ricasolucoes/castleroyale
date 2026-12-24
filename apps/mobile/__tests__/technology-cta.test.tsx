@@ -400,11 +400,11 @@ describe('technology research CTA', () => {
     expect(getByText('resources.wood 54 · resources.stone 1')).toBeTruthy();
   });
 
-  it('says which level the upgrade reaches', () => {
+  it('says which level the research reaches', () => {
     const { getByText } = renderSheet({ technology: buildTechnology({ level: 1 }) });
 
     expect(getByText('progression.level_of {"level":1,"max":3}')).toBeTruthy();
-    expect(getByText('progression.next_level {"level":2}')).toBeTruthy();
+    expect(getByText('technology.research_level {"level":2}')).toBeTruthy();
   });
 
   it('never colours an ordinary blocker as danger', () => {
