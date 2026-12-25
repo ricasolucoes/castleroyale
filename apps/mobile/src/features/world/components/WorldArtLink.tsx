@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -6,17 +7,23 @@ import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
+export type WorldArtLinkProps = {
+  ref?: ComponentProps<typeof Pressable>['ref'];
+  onPress: () => void;
+};
+
 /**
  * Opens the illustrations. Quieter than a `Button` because it is no part of
  * playing the map: a plate with no outline.
  */
-export function WorldArtLink({ onPress }: { onPress: () => void }) {
+export function WorldArtLink({ ref, onPress }: WorldArtLinkProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
 
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={t('world.art_open')}
       onPress={onPress}

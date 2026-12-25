@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dimensions, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Dimensions, ScrollView, StyleSheet, View } from 'react-native';
 import { spacing } from '@castleroyale/tooling/design-tokens';
 import { act, configure, fireEvent, render, within } from '@testing-library/react-native';
 import type {
@@ -1385,5 +1385,62 @@ describe('the Academy entry point', () => {
     );
 
     expect(queryByText('city.open_research')).toBeNull();
+  });
+});
+
+describe('the screen reader around the sheet of a technology', () => {
+  const focus: jest.SpyInstance = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
+  const serve = (research: ActiveResearch | null) => {
+    mockTechnologyQueryState = {
+      data: { ...buildTreeData(), research },
+      dataUpdatedAt: Date.now(),
+      isPending: false,
+      error: null,
+      refetch: jest.fn(),
+    };
+  };
+  async function open() {
+    jest.mocked(AccessibilityInfo.isScreenReaderEnabled).mockResolvedValueOnce(true);
+    const view = render(<TechnologyTreeScreen />);
+    await act(async () => {});
+    return view;
+  }
+  const close = (view: Awaited<ReturnType<typeof open>>) =>
+    fireEvent.press(view.getByLabelText('common.close'));
+  /** The title, the band, or the text of a card. */
+  const focused = (view: Awaited<ReturnType<typeof open>>) =>
+    focus.mock.calls.map(([target]) => {
+      if (target.props.accessibilityRole === 'header') return 'title';
+      if (target.props.testID) return target.props.testID;
+      const [card] = view.UNSAFE_root.findAll(({ instance }) => instance === target);
+      return within(card!).getByText(/^technologies/).props['children'];
+    });
+
+  beforeEach(() => {
+    focus.mockClear();
+    act(() => useTechnologySelectionStore.setState({ selectedTechnology: null }));
+    serve(buildTreeData().research);
+  });
+
+  it('goes to the title and back to the card', async () => {
+    const view = await open();
+    fireEvent.press(view.getByText('technologies.siege_tech'));
+    fireEvent(view.getByTestId('gorhom-bottom-sheet'), 'change', 0);
+    expect(focused(view)).toEqual(['title']);
+    close(view);
+    expect(focused(view)).toEqual(['title', 'technologies.siege_tech']);
+  });
+
+  it('goes back to the band, or to the card once the band says something else', async () => {
+    const view = await open();
+    fireEvent.press(view.getByTestId('active-research'));
+    close(view);
+    expect(focused(view)).toEqual(['active-research']);
+
+    fireEvent.press(view.getByTestId('active-research'));
+    serve(null);
+    view.rerender(<TechnologyTreeScreen />);
+    close(view);
+    expect(focused(view)).toEqual(['active-research', 'technologies.defense_tech']);
   });
 });

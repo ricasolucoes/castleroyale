@@ -25,7 +25,9 @@ import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
 import { closestShortfall } from '@/shared/components/UpgradeDetails';
 import { scrollTo } from '@/shared/utils/scrollTo';
+import { useFocusReturn } from '@/shared/utils/useFocusReturn';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
+import { useScreenReader } from '@/shared/utils/useScreenReader';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -69,6 +71,12 @@ export default function TechnologyTreeScreen() {
   const selectedTechnology = useTechnologySelectionStore((state) => state.selectedTechnology);
   const selectTechnology = useTechnologySelectionStore((state) => state.selectTechnology);
   const clearSelection = useTechnologySelectionStore((state) => state.clearSelection);
+
+  const isScreenReaderOn = useScreenReader();
+  const sheetFocus = useFocusReturn(isScreenReaderOn);
+  const bandButton = useRef<View>(null);
+  /** The button of the band above the tree, when it is what opened the sheet. */
+  const openedByBand = useRef<View | null>(null);
 
   // The store outlives the screen, and the account.
   useEffect(() => clearSelection, [clearSelection]);
@@ -252,8 +260,23 @@ export default function TechnologyTreeScreen() {
   function openFromBand(code: string) {
     // Opening its sheet brings the card into view. Already open, the player may
     // have scrolled away from it.
+    openedByBand.current = bandButton.current;
     if (selected?.code === code) cardAboveSheet.reveal();
     else selectTechnology(code);
+  }
+
+  function openFromTree(code: string) {
+    openedByBand.current = null;
+    selectTechnology(code);
+  }
+
+  function closeSheet() {
+    const band = openedByBand.current;
+    const card = cardAboveSheet.cardRef.current;
+    // The band changes with the research: by now its button may be another one.
+    sheetFocus.openedBy(() => (band !== null && band === bandButton.current ? band : card));
+    sheetFocus.closing();
+    clearSelection();
   }
 
   const sectionWidth = Math.floor((treeWidth - sectionGap * (columns - 1)) / columns);
@@ -279,6 +302,7 @@ export default function TechnologyTreeScreen() {
       {headerRow}
       {research ? (
         <ActiveResearchRow
+          ref={bandButton}
           research={research}
           technology={technologyByCode.get(research.technology_code)}
           clockSkewMs={clockSkewMs}
@@ -287,6 +311,7 @@ export default function TechnologyTreeScreen() {
       ) : (
         data.technologies.length > 0 && (
           <IdleResearchRow
+            ref={bandButton}
             hint={idleHint}
             closestResearch={closestResearch}
             onSelectTechnology={openFromBand}
@@ -357,7 +382,7 @@ export default function TechnologyTreeScreen() {
                   selectedCode={selected?.code ?? null}
                   selectedCardRef={cardAboveSheet.cardRef}
                   clockSkewMs={clockSkewMs}
-                  onSelectTechnology={selectTechnology}
+                  onSelectTechnology={openFromTree}
                   onLayout={(event) => {
                     sectionOffsets.current[category] = event.nativeEvent.layout.y;
                   }}
@@ -376,7 +401,8 @@ export default function TechnologyTreeScreen() {
         resources={resources}
         open={selected !== null}
         onHeightChange={cardAboveSheet.setSheetHeight}
-        onClose={clearSelection}
+        isScreenReaderOn={isScreenReaderOn}
+        onClose={closeSheet}
       />
     </View>
   );

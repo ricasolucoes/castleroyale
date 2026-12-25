@@ -1,15 +1,43 @@
-import { forwardRef, useMemo, type ReactNode } from 'react';
-import { View } from 'react-native';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { Platform, View } from 'react-native';
 import GorhomBottomSheet, {
+  BottomSheetBackdrop,
   BottomSheetHandle,
   BottomSheetScrollView,
+  type BottomSheetBackdropProps,
   type BottomSheetBackgroundProps,
   type BottomSheetHandleProps,
   type BottomSheetProps as BaseProps,
 } from '@gorhom/bottom-sheet';
+
+import { SheetTitleContext } from '@/shared/components/SheetTitle';
+import { holdBackground } from '@/shared/utils/background';
+import { moveReaderFocus } from '@/shared/utils/moveReaderFocus';
+import { useIsScreenInFront } from '@/shared/utils/screenFocus';
+import { useBackdropSight } from '@/shared/utils/useBackdropSight';
 import { useTheme } from '@/theme';
 
-export type BottomSheetProps = Omit<BaseProps, 'children'> & { children?: ReactNode };
+export type BottomSheetProps = Omit<BaseProps, 'children' | 'backdropComponent'> & {
+  children?: ReactNode;
+  /**
+   * It is not about what is behind it: a backdrop covers that, and what is in a `BehindSheet`
+   * stays out of reach until it closes. The other sheets leave the screen in use.
+   */
+  isModal?: boolean;
+  /** Takes the screen reader to the title once it has risen. A modal one always does. */
+  isScreenReaderOn?: boolean;
+  /** Which item it is about. Another one takes the screen reader to the title again. */
+  subject?: string | null;
+};
 
 /**
  * gorhom makes the content, the handle and the background one adjustable element each,
@@ -27,6 +55,41 @@ const CORNER_RADIUS = 15;
 
 function SheetBackground({ pointerEvents, style }: BottomSheetBackgroundProps) {
   return <View pointerEvents={pointerEvents} style={[{ borderRadius: CORNER_RADIUS }, style]} />;
+}
+
+const BACKDROP_OPACITY = 0.72;
+/**
+ * Just short of closed (-1): the spring takes a moment to settle once the sheet
+ * is out of sight, and the backdrop must not swallow a tap meanwhile.
+ */
+const BACKDROP_RELEASE_INDEX = -0.95;
+
+type ModalBackdropProps = BottomSheetBackdropProps & {
+  isLocked: boolean;
+  onSightChange: (isInSight: boolean) => void;
+};
+
+function ModalBackdrop({ isLocked, onSightChange, ...props }: ModalBackdropProps) {
+  const theme = useTheme();
+  useBackdropSight(props.animatedIndex, BACKDROP_RELEASE_INDEX, onSightChange);
+  // The darkest tone of each theme: `bg.*` is light on the light one.
+  const backgroundColor =
+    theme.name === 'light' ? theme.color.text.primary : theme.color.bg.sunken;
+
+  return (
+    <BottomSheetBackdrop
+      {...props}
+      // Hidden from screen readers: the sheet already has a translated way out.
+      accessible={false}
+      accessibilityRole={null}
+      accessibilityLabel={null}
+      appearsOnIndex={0}
+      disappearsOnIndex={BACKDROP_RELEASE_INDEX}
+      opacity={BACKDROP_OPACITY}
+      pressBehavior={isLocked ? 'none' : 'close'}
+      style={[props.style, { backgroundColor }]}
+    />
+  );
 }
 
 /**
@@ -48,11 +111,69 @@ export const BottomSheet = forwardRef<GorhomBottomSheet, BottomSheetProps>(
       handleIndicatorStyle,
       handleComponent: Handle = BottomSheetHandle,
       children,
+      isModal = false,
+      isScreenReaderOn = false,
+      subject = null,
+      enablePanDownToClose = false,
+      onChange,
+      onClose,
       ...rest
     },
     ref,
   ) => {
     const theme = useTheme();
+    const isInFront = useIsScreenInFront();
+    const [isInSight, setIsInSight] = useState(true);
+    const isLocked = !enablePanDownToClose;
+
+    // A screen left with the sheet open must not hold the one in front of it.
+    const holds = isModal && isInFront && isInSight;
+    useLayoutEffect(() => (holds ? holdBackground() : undefined), [holds]);
+
+    const title = useRef<View>(null);
+    const isUp = useRef(false);
+    const lastSubject = useRef(subject);
+
+    useEffect(() => {
+      // The browser takes the focus to a title still off the screen, and with nothing
+      // behind the sheet in reach a Tab pressed meanwhile already is for the sheet.
+      if (isModal && Platform.OS === 'web') moveReaderFocus(title.current);
+    }, [isModal]);
+
+    useEffect(() => {
+      // Neither new data nor turning the reader on is a new item.
+      if (lastSubject.current === subject) return;
+      lastSubject.current = subject;
+      if (isScreenReaderOn && isUp.current) moveReaderFocus(title.current);
+    }, [subject, isScreenReaderOn]);
+
+    const handleChange = useCallback<NonNullable<BaseProps['onChange']>>(
+      (index, position, type) => {
+        onChange?.(index, position, type);
+        if (index < 0 || isUp.current) return;
+        isUp.current = true;
+        // Once it has risen: a title still off the screen may refuse the focus.
+        if ((isModal && Platform.OS !== 'web') || isScreenReaderOn) moveReaderFocus(title.current);
+      },
+      [onChange, isModal, isScreenReaderOn],
+    );
+
+    useEffect(() => {
+      if (Platform.OS !== 'web' || !isModal || !isInFront || isLocked || !onClose) return;
+      const closeOnEscape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') onClose();
+      };
+      document.addEventListener('keydown', closeOnEscape);
+      return () => document.removeEventListener('keydown', closeOnEscape);
+    }, [isModal, isInFront, isLocked, onClose]);
+
+    const renderBackdrop = useCallback(
+      (props: BottomSheetBackdropProps) => (
+        <ModalBackdrop {...props} isLocked={isLocked} onSightChange={setIsInSight} />
+      ),
+      [isLocked],
+    );
+
     // A sheet's own handle passes its props on to `BottomSheetHandle`.
     const SilentHandle = useMemo(
       () =>
@@ -64,23 +185,29 @@ export const BottomSheet = forwardRef<GorhomBottomSheet, BottomSheetProps>(
     );
 
     return (
-      <GorhomBottomSheet
-        ref={ref}
-        {...NOT_AN_ELEMENT}
-        backgroundComponent={SheetBackground}
-        backgroundStyle={[
-          { backgroundColor: theme.color.surface.raised },
-          backgroundStyle,
-        ]}
-        handleIndicatorStyle={[
-          { backgroundColor: theme.color.text.secondary },
-          handleIndicatorStyle,
-        ]}
-        {...rest}
-        handleComponent={SilentHandle}
-      >
-        <BottomSheetScrollView>{children}</BottomSheetScrollView>
-      </GorhomBottomSheet>
+      <SheetTitleContext value={isModal || isScreenReaderOn ? title : null}>
+        <GorhomBottomSheet
+          ref={ref}
+          {...NOT_AN_ELEMENT}
+          backgroundComponent={SheetBackground}
+          backgroundStyle={[
+            { backgroundColor: theme.color.surface.raised },
+            backgroundStyle,
+          ]}
+          handleIndicatorStyle={[
+            { backgroundColor: theme.color.text.secondary },
+            handleIndicatorStyle,
+          ]}
+          {...rest}
+          {...(isModal && { backdropComponent: renderBackdrop })}
+          enablePanDownToClose={enablePanDownToClose}
+          {...(onClose && { onClose })}
+          onChange={handleChange}
+          handleComponent={SilentHandle}
+        >
+          <BottomSheetScrollView>{children}</BottomSheetScrollView>
+        </GorhomBottomSheet>
+      </SheetTitleContext>
     );
   }
 );

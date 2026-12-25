@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -19,6 +20,8 @@ const HINT_ICONS = {
 } as const;
 
 export type IdleResearchRowProps = {
+  /** The button, while it is one. */
+  ref?: ComponentProps<typeof Pressable>['ref'];
   hint: IdleResearchHint;
   /** The research nearest to being paid for, said when `hint` is `cannot_afford`. */
   closestResearch: Shortfall | null;
@@ -30,6 +33,7 @@ export type IdleResearchRowProps = {
  * When it names a research, it is the button to it.
  */
 export function IdleResearchRow({
+  ref,
   hint,
   closestResearch,
   onSelectTechnology,
@@ -58,6 +62,7 @@ export function IdleResearchRow({
   if (hint === 'cannot_afford' && closestResearch !== null) {
     return (
       <Pressable
+        ref={ref}
         testID="idle-research"
         accessibilityRole="button"
         accessibilityLabel={shortfallLabel(closestResearch, t, locale)}

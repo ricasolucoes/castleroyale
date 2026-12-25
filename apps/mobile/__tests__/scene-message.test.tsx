@@ -59,7 +59,7 @@ describe('SceneMessage', () => {
   it('keeps message and action as one centred group that scrolls when it does not fit', () => {
     render(failure);
 
-    const scene = screen.getByLabelText('Falhou');
+    const scene = screen.getByTestId('scene-message');
     expect(StyleSheet.flatten(scene.props['contentContainerStyle'])).toMatchObject({
       flexGrow: 1,
       justifyContent: 'center',
@@ -101,7 +101,7 @@ describe('SceneMessage', () => {
   it('stays centred, with its detail as a caption, when there is nothing to do', () => {
     render(<SceneMessage tone="empty" title="Nada aqui" detail="Volte depois" />);
 
-    expect(StyleSheet.flatten(screen.getByLabelText('Nada aqui').props['style'])).toMatchObject({
+    expect(StyleSheet.flatten(screen.getByTestId('scene-message').props['style'])).toMatchObject({
       justifyContent: 'center',
       paddingHorizontal: 24,
       paddingVertical: 24,

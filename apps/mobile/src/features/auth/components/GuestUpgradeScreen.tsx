@@ -17,6 +17,7 @@ import { ApiError, apiRequest } from '@/api/client';
 import { getAccountKind, saveAccountKind } from '@/features/auth/SecureStorage';
 import { Button } from '@/shared/components/Button';
 import { PasswordField } from '@/shared/components/PasswordField';
+import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { SheetText } from '@/shared/components/SheetContent';
 import { TextField } from '@/shared/components/TextField';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
@@ -180,7 +181,11 @@ export function GuestUpgradeScreen() {
 
   const content =
     status === 'done' ? (
-      <View accessibilityLiveRegion="polite" style={styles.heading}>
+      <SpokenAlert
+        isPolite
+        message={[t('auth.upgrade_success'), t('auth.upgrade_success_copy')]}
+        style={styles.heading}
+      >
         <View style={[styles.message, styles.outcome]}>
           <MaterialCommunityIcons
             name="shield-check"
@@ -192,9 +197,13 @@ export function GuestUpgradeScreen() {
           </SheetText>
         </View>
         <SheetText color={theme.color.text.secondary}>{t('auth.upgrade_success_copy')}</SheetText>
-      </View>
+      </SpokenAlert>
     ) : status === 'linked' ? (
-      <View accessibilityLiveRegion="polite" style={[styles.message, styles.outcome]}>
+      <SpokenAlert
+        isPolite
+        message={t('auth.already_linked')}
+        style={[styles.message, styles.outcome]}
+      >
         <MaterialCommunityIcons
           aria-hidden
           name="link-variant"
@@ -204,7 +213,7 @@ export function GuestUpgradeScreen() {
         <SheetText variant="title" style={styles.messageText}>
           {t('auth.already_linked')}
         </SheetText>
-      </View>
+      </SpokenAlert>
     ) : (
       <>
         <View style={styles.heading}>
@@ -253,7 +262,7 @@ export function GuestUpgradeScreen() {
     );
 
   const failure = errors.form && (
-    <View accessibilityLiveRegion="polite" style={styles.message}>
+    <SpokenAlert message={t(errors.form.message)} style={styles.message}>
       <MaterialCommunityIcons
         aria-hidden
         name={errors.form.icon}
@@ -261,7 +270,7 @@ export function GuestUpgradeScreen() {
         color={errors.form.cause === 'offline' ? theme.color.text.secondary : theme.color.danger}
       />
       <SheetText style={styles.messageText}>{t(errors.form.message)}</SheetText>
-    </View>
+    </SpokenAlert>
   );
 
   const actions =

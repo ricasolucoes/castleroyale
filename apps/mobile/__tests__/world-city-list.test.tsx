@@ -6,6 +6,7 @@ import { CATALOGUES, type Locale } from '@castleroyale/localization';
 import { MIN_TOUCH_TARGET } from '@castleroyale/tooling/design-tokens';
 
 import WorldScreen from '../app/(tabs)/world';
+import { holdBackground } from '../src/shared/utils/background';
 import { moveReaderFocus } from '../src/shared/utils/moveReaderFocus';
 import { useCameraStore } from '../src/features/world/state/cameraStore';
 
@@ -399,6 +400,31 @@ describe('the focus of the screen reader around the sheet', () => {
     expect(focused()).toEqual([]);
     fireEvent.press(items(view)[1]!);
     expect(focused()).toEqual(['title']);
+  });
+
+  it('goes back to the button of the illustrations', async () => {
+    const view = await open();
+    const { art_open } = CATALOGUES['pt-BR'].world;
+    fireEvent.press(view.getByLabelText(art_open));
+    expect(focused()).toEqual([]);
+    fireEvent.press(view.getByText('gallery'));
+    expect(focused()).toEqual([art_open]);
+  });
+
+  it('has nothing of the screen in reach while its background is held', async () => {
+    mockWorldQuery.mockReturnValue({ ...mockWorldQuery(), isOutdated: true, isFetching: false });
+    const view = await open(false);
+    const { art_open } = CATALOGUES['pt-BR'].world;
+    expect(view.getAllByRole('button')).toHaveLength(2);
+    let release: () => void = () => undefined;
+    act(() => {
+      release = holdBackground();
+    });
+    expect(view.queryAllByRole('button')).toEqual([]);
+    expect(view.queryByText('Aurora')).toBeNull();
+    act(() => release());
+    expect(view.getByLabelText(art_open)).toBeTruthy();
+    expect(view.getByText('Aurora')).toBeTruthy();
   });
 
   it('never scrolls the page in the browser', () => {

@@ -1,10 +1,12 @@
-import React from 'react';
-import { Platform } from 'react-native';
-import { render } from '@testing-library/react-native';
+import React, { type ReactNode } from 'react';
+import { Platform, View } from 'react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { CATALOGUES } from '@castleroyale/localization';
 import { MIN_TOUCH_TARGET, palette, typography, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
 import TabLayout from '../app/(tabs)/_layout';
+import { holdBackground } from '../src/shared/utils/background';
+import { useIsScreenInFront } from '../src/shared/utils/screenFocus';
 
 type ScreenOptions = {
   tabBarStyle: { height: number; backgroundColor: string };
@@ -21,6 +23,8 @@ jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
   default: () => mockScheme,
 }));
 
+let mockIsInFront = true;
+let mockScreen: ReactNode = null;
 let mockBottomInset = 0;
 let mockFontScale = 1;
 let mockSize = { width: 360, height: 800 };
@@ -36,16 +40,29 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
 }));
 
 jest.mock('expo-router', () => {
-  const Tabs = (props: { screenOptions: ScreenOptions }) => {
+  const Tabs = (props: {
+    screenOptions: ScreenOptions;
+    tabBar: (props: object) => ReactNode;
+    screenLayout: (props: { children: ReactNode }) => ReactNode;
+  }) => {
     mockScreenOptions = props.screenOptions;
-    return null;
+    return [props.screenLayout({ children: mockScreen }), props.tabBar({})];
   };
   Tabs.Screen = () => null;
-  return { Tabs };
+  return { Tabs, useIsFocused: () => mockIsInFront };
 });
 
 jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
-jest.mock('../src/features/economy/components/ResourceBar', () => ({ ResourceBar: () => null }));
+jest.mock('expo-router/js-tabs', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return { BottomTabBar: () => <View testID="tabs" /> };
+});
+jest.mock('../src/features/economy/components/ResourceBar', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return { ResourceBar: () => <View testID="resources" /> };
+});
 
 /**
  * What expo-router's BottomTabItem spends around a label below the icon: the
@@ -119,6 +136,35 @@ describe('Tab bar', () => {
     expect(
       tabBarStyle.height - tabBarItemStyle.paddingTop - NAVIGATOR_CHROME,
     ).toBeGreaterThanOrEqual(tabBarLabelStyle.lineHeight * 2);
+  });
+
+  it('is out of reach behind a modal sheet, as the resources are', () => {
+    options(0);
+    const reachable = () => ['resources', 'tabs'].filter((id) => screen.queryByTestId(id));
+    expect(reachable()).toEqual(['resources', 'tabs']);
+    let release: () => void = () => undefined;
+    act(() => {
+      release = holdBackground();
+    });
+    expect(reachable()).toEqual([]);
+    act(() => release());
+    expect(reachable()).toEqual(['resources', 'tabs']);
+  });
+
+  it('keeps Tab out of a tab that is behind another, and tells its screen so', () => {
+    const Screen = () => <View testID="screen">{String(useIsScreenInFront())}</View>;
+    mockScreen = <Screen key="screen" />;
+    for (const isInFront of [true, false]) {
+      mockIsInFront = isInFront;
+      options(0);
+      const content = screen.getByTestId('screen');
+      expect(content.props['children']).toBe(String(isInFront));
+      const wrappers = screen.UNSAFE_getAllByType(View).filter(({ props }) => props['inert']);
+      expect(wrappers).toHaveLength(isInFront ? 0 : 1);
+      screen.unmount();
+    }
+    mockScreen = null;
+    mockIsInFront = true;
   });
 
   it('has a label for every tab in every locale', () => {

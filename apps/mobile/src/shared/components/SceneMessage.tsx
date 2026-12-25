@@ -3,6 +3,7 @@ import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { LoadingMark } from '@/shared/components/LoadingMark';
+import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 
@@ -56,8 +57,9 @@ export function SceneMessage({ tone, title, detail, action }: SceneMessageProps)
   const detailVariant = hasAction ? 'body' : 'caption';
   const tabletDetailVariant = hasAction ? 'heading' : 'label';
 
-  const message = (
-    <View style={{ alignItems: 'center', gap: theme.spacing.md }}>
+  const messageStyle = { alignItems: 'center', gap: theme.spacing.md } as const;
+  const content = (
+    <>
       {tone === 'working' && <LoadingMark color={theme.color.accent.bronze} />}
       {tone !== 'working' && (
         <MaterialCommunityIcons
@@ -80,14 +82,22 @@ export function SceneMessage({ tone, title, detail, action }: SceneMessageProps)
           {detail}
         </Text>
       )}
-    </View>
+    </>
+  );
+  // Waiting and having nothing to list are no news to interrupt anyone with.
+  const isAlert = tone === 'problem' || tone === 'offline';
+  const message = isAlert ? (
+    <SpokenAlert message={detail === undefined ? title : [title, detail]} style={messageStyle}>
+      {content}
+    </SpokenAlert>
+  ) : (
+    <View style={messageStyle}>{content}</View>
   );
 
   if (!hasAction) {
     return (
       <View
-        accessibilityRole="alert"
-        accessibilityLabel={title}
+        testID="scene-message"
         style={{
           flex: 1,
           alignItems: 'center',
@@ -104,8 +114,7 @@ export function SceneMessage({ tone, title, detail, action }: SceneMessageProps)
 
   return (
     <ScrollView
-      accessibilityRole="alert"
-      accessibilityLabel={title}
+      testID="scene-message"
       // Inside a tab that already scrolls, a pull has to reach that tab's refresh.
       alwaysBounceVertical={false}
       keyboardShouldPersistTaps="handled"

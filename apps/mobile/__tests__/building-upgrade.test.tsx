@@ -316,7 +316,7 @@ describe('building upgrade CTA', () => {
     const settled = renderSheet({ receivedAt: 1 });
     expect(settled.getByText('building.upgrade')).toBeTruthy();
     // The cause stays, and what became of the order is known now.
-    expect(settled.getByLabelText('order.cause_unreachable order.not_queued')).toBeTruthy();
+    expect(settled.getByLabelText('order.cause_unreachable. order.not_queued')).toBeTruthy();
     expect(settled.queryByText('order.unconfirmed')).toBeNull();
   });
 

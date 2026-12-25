@@ -37,6 +37,7 @@ export type CitySlotDetailSheetProps = {
   /** When the first of the constructions under way ends, in device epoch ms. */
   queueFreeAt?: number | null;
   open: boolean;
+  isScreenReaderOn?: boolean;
   onClose: () => void;
   onConstructionFinish: () => void;
 };
@@ -58,6 +59,7 @@ export function CitySlotDetailSheet({
   queueLimit,
   queueFreeAt = null,
   open,
+  isScreenReaderOn = false,
   onClose,
   onConstructionFinish,
 }: CitySlotDetailSheetProps) {
@@ -70,9 +72,16 @@ export function CitySlotDetailSheet({
 
   if (!open) return null;
 
+  const sheet = {
+    isScreenReaderOn,
+    subject: slot?.slot ?? null,
+    enablePanDownToClose: true,
+    onClose,
+  };
+
   if (building === null) {
     return (
-      <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
+      <BottomSheet {...sheet}>
         <SheetContent title={t('city.slot_empty')} onClose={onClose}>
           <SheetText>{t('city.slot_empty_hint')}</SheetText>
           <SheetText color={theme.color.text.secondary}>{t('city.slot_empty_next')}</SheetText>
@@ -123,7 +132,7 @@ export function CitySlotDetailSheet({
   const isNotQueued = failure?.outcome === 'unconfirmed' && isReread;
 
   return (
-    <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
+    <BottomSheet {...sheet}>
       <SheetContent title={t(building.name_key)} onClose={onClose}>
         <SheetColumns
           main={

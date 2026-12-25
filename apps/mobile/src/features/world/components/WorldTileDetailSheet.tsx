@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import type { WorldMapCity, WorldTile } from '@castleroyale/contracts';
 
@@ -9,7 +9,6 @@ import { SheetColumns, SheetText } from '@/shared/components/SheetContent';
 import { SheetHeader } from '@/shared/components/SheetHeader';
 import { allianceFact, cityTitle, distanceFact } from '@/features/world/cityFacts';
 import { castleMarker } from '@/features/world/rendering/castle';
-import { moveReaderFocus } from '@/shared/utils/moveReaderFocus';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -60,21 +59,6 @@ export function WorldTileDetailSheet({
   useEffect(() => {
     if (!open) onHeightChange?.(0);
   }, [open, onHeightChange]);
-
-  const heading = useRef<View>(null);
-  const isUp = useRef(false);
-  const lastPlace = useRef(place);
-
-  useEffect(() => {
-    if (!open) isUp.current = false;
-  }, [open]);
-
-  useEffect(() => {
-    // Neither new data nor turning the reader on is a new place.
-    if (lastPlace.current === place) return;
-    lastPlace.current = place;
-    if (isScreenReaderOn && isUp.current) moveReaderFocus(heading.current);
-  }, [place, isScreenReaderOn]);
 
   if (!open) return null;
 
@@ -159,17 +143,12 @@ export function WorldTileDetailSheet({
 
   return (
     <BottomSheet
-      accessibilityViewIsModal
+      isScreenReaderOn={isScreenReaderOn}
+      subject={place}
       enablePanDownToClose
       // The library's own height, set here because the sheet covers that much more.
       handleStyle={{ height: handleHeight }}
       onClose={onClose}
-      // Once it has risen: a title still off the screen may refuse the focus.
-      onChange={(index) => {
-        if (index < 0 || isUp.current) return;
-        isUp.current = true;
-        if (isScreenReaderOn) moveReaderFocus(heading.current);
-      }}
     >
       <View
         onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height + handleHeight)}
@@ -183,7 +162,6 @@ export function WorldTileDetailSheet({
           title={title}
           detail={alliance}
           figure={castle}
-          titleRef={isScreenReaderOn ? heading : null}
           onClose={onClose}
         />
         {isTablet ? (

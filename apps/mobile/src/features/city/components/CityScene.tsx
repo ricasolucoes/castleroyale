@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   Image,
   RefreshControl,
@@ -17,7 +17,9 @@ import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
 import { Text } from '@/shared/components/Text';
 import { closestShortfall } from '@/shared/components/UpgradeDetails';
+import { useFocusReturn } from '@/shared/utils/useFocusReturn';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
+import { useScreenReader } from '@/shared/utils/useScreenReader';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -75,6 +77,15 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
   const selectedSlot = useCitySelectionStore((state) => state.selectedSlot);
   const selectSlot = useCitySelectionStore((state) => state.selectSlot);
   const clearSelection = useCitySelectionStore((state) => state.clearSelection);
+  const isScreenReaderOn = useScreenReader();
+  const sheetFocus = useFocusReturn(isScreenReaderOn);
+  const plotButtons = useRef(new Map<string, View>());
+
+  const openSlot = (slot: string, findButton?: () => View | null | undefined) => {
+    // What opened it from the queue may leave with the work it stood for.
+    sheetFocus.openedBy(() => findButton?.() ?? plotButtons.current.get(slot));
+    selectSlot(slot);
+  };
 
   // The device clock is never trusted as the source of the deadline. The skew is
   // taken when the snapshot arrived, not now: measured on each render, a city
@@ -292,6 +303,10 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
             plots.map(({ slot, construction, canUpgrade }, index) => (
               <CitySlot
                 key={slot.slot}
+                ref={(button) => {
+                  if (button) plotButtons.current.set(slot.slot, button);
+                  else plotButtons.current.delete(slot.slot);
+                }}
                 slot={slot}
                 plot={layout.plots[index]!}
                 size={cell}
@@ -302,7 +317,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
                 constructionFinishTimestamp={
                   construction ? Date.parse(construction.finishes_at) + clockSkewMs : null
                 }
-                onPress={selectSlot}
+                onPress={openSlot}
                 onPressedChange={(pressed, isPressed) => setPressedSlot(isPressed ? pressed : null)}
               />
             ))}
@@ -317,7 +332,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
         slotForBuildingCode={(code) => plotByBuildingCode.get(code)?.slot ?? null}
         nameKeyForBuildingCode={(code) => plotByBuildingCode.get(code)?.nameKey ?? null}
         clockSkewMs={clockSkewMs}
-        onSelectSlot={selectSlot}
+        onSelectSlot={openSlot}
       />
 
       <CitySlotDetailSheet
@@ -333,7 +348,11 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
         queueLimit={city.queue_limit}
         queueFreeAt={queueFreeAt}
         open={selectedSlot !== null}
-        onClose={clearSelection}
+        isScreenReaderOn={isScreenReaderOn}
+        onClose={() => {
+          sheetFocus.closing();
+          clearSelection();
+        }}
         onConstructionFinish={onRefresh}
       />
     </View>

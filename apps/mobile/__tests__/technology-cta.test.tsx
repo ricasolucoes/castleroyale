@@ -338,7 +338,7 @@ describe('technology research CTA', () => {
     mockResearchState = { ...doubt, trustedResearch: null };
     const settled = renderSheet({});
     expect(settled.getByText('technology.research')).toBeTruthy();
-    expect(settled.getByLabelText('order.cause_unreachable order.not_queued')).toBeTruthy();
+    expect(settled.getByLabelText('order.cause_unreachable. order.not_queued')).toBeTruthy();
     expect(settled.queryByText('order.unconfirmed')).toBeNull();
   });
 

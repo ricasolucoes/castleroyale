@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Construction } from '@castleroyale/contracts';
@@ -28,7 +28,8 @@ export type ConstructionQueueStripProps = {
   nameKeyForBuildingCode: (code: string) => string | null;
   /** Device clock minus server clock, measured when the snapshot arrived. */
   clockSkewMs: number;
-  onSelectSlot: (slot: string) => void;
+  /** `findButton` gives what was pressed, or nothing once it is gone from the strip. */
+  onSelectSlot: (slot: string, findButton: () => View | null | undefined) => void;
 };
 
 /**
@@ -68,6 +69,8 @@ export function ConstructionQueueStrip({
   const smallText = isTablet ? 'body' : 'caption';
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // The whole band until it is measured, which on a phone it already is.
+  const hintButton = useRef<View>(null);
+  const pips = useRef(new Map<string, View>());
   const [measuredRow, setMeasuredRow] = useState(0);
   const iconSize = theme.spacing[isTablet ? 'xl' : 'lg'];
 
@@ -190,10 +193,11 @@ export function ConstructionQueueStrip({
       >
         {isIdle && closest !== null && (
           <Pressable
+            ref={hintButton}
             testID="city-queue-hint"
             accessibilityRole="button"
             accessibilityLabel={shortfallLabel(closest, t, locale)}
-            onPress={() => onSelectSlot(closest.id)}
+            onPress={() => onSelectSlot(closest.id, () => hintButton.current)}
             style={({ pressed }) => ({ ...hintStyle, opacity: pressed ? 0.75 : 1 })}
           >
             <View style={{ flex: 1 }}>
@@ -262,13 +266,18 @@ export function ConstructionQueueStrip({
           return (
             <Pressable
               key={construction.building_code}
+              ref={(pip) => {
+                if (pip) pips.current.set(construction.building_code, pip);
+                else pips.current.delete(construction.building_code);
+              }}
               accessibilityRole="button"
               accessibilityLabel={t('city.queue_slot_accessible', {
                 building: nameKey === null ? construction.building_code : t(nameKey),
               })}
               onPress={() => {
                 const slot = slotForBuildingCode(construction.building_code);
-                if (slot !== null) onSelectSlot(slot);
+                if (slot === null) return;
+                onSelectSlot(slot, () => pips.current.get(construction.building_code));
               }}
               style={({ pressed }) => ({
                 ...pipStyle,

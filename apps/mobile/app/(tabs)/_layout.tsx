@@ -1,11 +1,28 @@
-import { Tabs } from 'expo-router';
+import type { ReactNode } from 'react';
+import { Tabs, useIsFocused } from 'expo-router';
+import { BottomTabBar } from 'expo-router/js-tabs';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ResourceBar } from '@/features/economy/components/ResourceBar';
+import { BehindSheet } from '@/shared/components/BehindSheet';
+import { ScreenFocusContext } from '@/shared/utils/screenFocus';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
+
+/** In the browser a tab behind the one in front is only covered: Tab would still go through it. */
+function TabScreen({ children }: { children: ReactNode }) {
+  const isInFront = useIsFocused();
+
+  return (
+    <ScreenFocusContext value={isInFront}>
+      <View style={{ flex: 1 }} {...(!isInFront && { inert: true })}>
+        {children}
+      </View>
+    </ScreenFocusContext>
+  );
+}
 
 export default function TabLayout() {
   const theme = useTheme();
@@ -23,8 +40,16 @@ export default function TabLayout() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ResourceBar />
+      <BehindSheet>
+        <ResourceBar />
+      </BehindSheet>
       <Tabs
+        screenLayout={({ children }) => <TabScreen>{children}</TabScreen>}
+        tabBar={(props) => (
+          <BehindSheet>
+            <BottomTabBar {...props} />
+          </BehindSheet>
+        )}
         screenOptions={{
           headerShown: false,
           tabBarStyle: {

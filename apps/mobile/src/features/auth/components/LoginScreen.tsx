@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import {
-  AccessibilityInfo,
   Image,
   ImageBackground,
   Keyboard,
@@ -25,13 +24,17 @@ import {
   saveTokens,
   type AccountKind,
 } from '@/features/auth/SecureStorage';
+import { BehindSheet } from '@/shared/components/BehindSheet';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
 import { ConfirmSheet } from '@/shared/components/ConfirmSheet';
 import { PasswordField } from '@/shared/components/PasswordField';
+import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
+import { useFocusReturn } from '@/shared/utils/useFocusReturn';
+import { useScreenReader } from '@/shared/utils/useScreenReader';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 import { socialProviders, type SocialProvider } from '@/features/auth/firebaseAuth';
@@ -65,11 +68,8 @@ function FailedRequest({ failure }: { failure: Failure }) {
   const theme = useTheme();
   const { t } = useTranslation();
   return (
-    <View
-      accessible
-      accessibilityLabel={t(failure.message)}
-      accessibilityRole="alert"
-      accessibilityLiveRegion="assertive"
+    <SpokenAlert
+      message={t(failure.message)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}
     >
       <MaterialCommunityIcons
@@ -79,7 +79,7 @@ function FailedRequest({ failure }: { failure: Failure }) {
         color={failure.cause === 'offline' ? theme.color.text.secondary : theme.color.danger}
       />
       <Text style={{ flex: 1 }}>{t(failure.message)}</Text>
-    </View>
+    </SpokenAlert>
   );
 }
 
@@ -111,6 +111,7 @@ export function LoginScreen() {
   const [requestError, setRequestError] = useState<RequestError | null>(null);
   const passwordInput = useRef<TextInput>(null);
   const guestButton = useRef<View>(null);
+  const sheetFocus = useFocusReturn(useScreenReader());
   // Both ways here from the opening are already known, so neither flashes the other.
   const [hasAccount, setHasAccount] = useState(() => knownStoredAccount() ?? false);
   // Numbered, as in the profile: a sheet dragged closed reports it late, when the
@@ -126,6 +127,7 @@ export function LoginScreen() {
       flex: 1,
       backgroundColor: theme.color.bg.base,
     },
+    form: { flex: 1 },
     content: {
       flexGrow: 1,
       justifyContent: 'space-between',
@@ -183,9 +185,9 @@ export function LoginScreen() {
 
   const cancelNewGuest = useCallback(() => {
     if (confirmation !== confirmationCount.current) return;
+    sheetFocus.closing();
     setConfirmation(null);
-    if (Platform.OS === 'web') guestButton.current?.focus();
-  }, [confirmation]);
+  }, [confirmation, sheetFocus]);
 
   /** The account is on the device by now: a failure here is for the opening to report and retry. */
   async function enterGame(kind: AccountKind) {
@@ -216,10 +218,7 @@ export function LoginScreen() {
       await saveTokens(tokens.access_token, tokens.refresh_token);
     } catch (error) {
       // The stored tokens stay: they may be a guest's only proof of the account.
-      const failure = describeFailure(error);
-      setRequestError({ method, failure });
-      // iOS has no live regions.
-      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(t(failure.message));
+      setRequestError({ method, failure: describeFailure(error) });
       isBusy.current = false;
       setPending(null);
       return;
@@ -241,6 +240,7 @@ export function LoginScreen() {
       Keyboard.dismiss();
       setPending(null);
       setHasAccount(true);
+      sheetFocus.openedBy(() => guestButton.current);
       setConfirmation(++confirmationCount.current);
       return;
     }
@@ -248,6 +248,7 @@ export function LoginScreen() {
   }
 
   function createGuest() {
+    sheetFocus.closing();
     setConfirmation(null);
     return signIn('guest', 'guest', () =>
       apiRequest<AuthTokens>('/auth/guest', { method: 'POST' }),
@@ -310,115 +311,117 @@ export function LoginScreen() {
       >
         <View style={styles.scrim} />
       </ImageBackground>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <View style={styles.identity}>
-          <View style={styles.emblem}>
-            <Image
-              accessibilityLabel={t('auth.logo_accessibility')}
-              // eslint-disable-next-line @typescript-eslint/no-require-imports
-              source={require('../../../../assets/logo.png')}
-              resizeMode="cover"
-              style={styles.emblemArt}
-            />
-          </View>
-          <Text variant="display" accessibilityRole="header">
-            {t('auth.title')}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={isPending}
-            onPress={() => router.push('/intro')}
-            style={styles.story}
-          >
-            <Text variant="label" style={styles.storyText}>
-              {t('intro.lore_banner')}
+      <BehindSheet style={styles.form}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+          <View style={styles.identity}>
+            <View style={styles.emblem}>
+              <Image
+                accessibilityLabel={t('auth.logo_accessibility')}
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                source={require('../../../../assets/logo.png')}
+                resizeMode="cover"
+                style={styles.emblemArt}
+              />
+            </View>
+            <Text variant="display" accessibilityRole="header">
+              {t('auth.title')}
             </Text>
-          </Pressable>
-        </View>
-        <Card style={styles.card}>
-          {hasAccount && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={isPending}
+              onPress={() => router.push('/intro')}
+              style={styles.story}
+            >
+              <Text variant="label" style={styles.storyText}>
+                {t('intro.lore_banner')}
+              </Text>
+            </Pressable>
+          </View>
+          <Card style={styles.card}>
+            {hasAccount && (
+              <Button
+                variant={emphasis('return')}
+                title={t('auth.return_to_account')}
+                onPress={returnToAccount}
+                disabled={isPending}
+              />
+            )}
+            {failureOf('guest')}
             <Button
-              variant={emphasis('return')}
-              title={t('auth.return_to_account')}
-              onPress={returnToAccount}
+              ref={guestButton}
+              variant={emphasis('guest')}
+              title={pending === 'guest' ? t('auth.loading') : t('auth.play_guest')}
+              loading={pending === 'guest'}
+              onPress={() => void playAsGuest()}
               disabled={isPending}
             />
-          )}
-          {failureOf('guest')}
-          <Button
-            ref={guestButton}
-            variant={emphasis('guest')}
-            title={pending === 'guest' ? t('auth.loading') : t('auth.play_guest')}
-            loading={pending === 'guest'}
-            onPress={() => void playAsGuest()}
-            disabled={isPending}
-          />
-          <View style={styles.signIn}>
-            <Text variant="label" color={theme.color.text.secondary}>
-              {t('auth.have_account')}
-            </Text>
-            {hasAccount && <Text>{t('auth.session_locked')}</Text>}
-            <TextField
-              label={t('auth.email_label')}
-              error={fieldErrors.email && t(fieldErrors.email)}
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              editable={!isPending}
-              keyboardType="email-address"
-              onChangeText={(value) => {
-                setEmail(value);
-                setFieldErrors((current) => ({ password: current.password }));
-                setRequestError(null);
-              }}
-              onSubmitEditing={() => passwordInput.current?.focus()}
-              placeholder={t('auth.email_placeholder')}
-              returnKeyType="next"
-              submitBehavior="submit"
-              textContentType="emailAddress"
-              value={email}
-            />
-            <PasswordField
-              ref={passwordInput}
-              label={t('auth.password_label')}
-              error={fieldErrors.password && t(fieldErrors.password)}
-              autoComplete="current-password"
-              editable={!isPending}
-              onChangeText={(value) => {
-                setPassword(value);
-                setFieldErrors((current) => ({ email: current.email }));
-                setRequestError(null);
-              }}
-              onSubmitEditing={() => void signInWithEmail()}
-              returnKeyType="go"
-              textContentType="password"
-              value={password}
-            />
-            {failureOf('email')}
-            <Button
-              title={pending === 'email' ? t('auth.signing_in') : t('auth.email_sign_in')}
-              loading={pending === 'email'}
-              onPress={() => void signInWithEmail()}
-              disabled={isPending}
-              variant={emphasis('email')}
-            />
-            {socialProviders.map((provider) => (
-              <Fragment key={provider.name}>
-                {failureOf(provider.name)}
-                <Button
-                  title={
-                    pending === provider.name ? t('auth.signing_in') : t(`auth.${provider.name}`)
-                  }
-                  loading={pending === provider.name}
-                  onPress={() => void signInWithSocial(provider)}
-                  disabled={isPending}
-                  variant={emphasis(provider.name)}
-                />
-              </Fragment>
-            ))}
-          </View>
-        </Card>
-      </ScrollView>
+            <View style={styles.signIn}>
+              <Text variant="label" color={theme.color.text.secondary}>
+                {t('auth.have_account')}
+              </Text>
+              {hasAccount && <Text>{t('auth.session_locked')}</Text>}
+              <TextField
+                label={t('auth.email_label')}
+                error={fieldErrors.email && t(fieldErrors.email)}
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                editable={!isPending}
+                keyboardType="email-address"
+                onChangeText={(value) => {
+                  setEmail(value);
+                  setFieldErrors((current) => ({ password: current.password }));
+                  setRequestError(null);
+                }}
+                onSubmitEditing={() => passwordInput.current?.focus()}
+                placeholder={t('auth.email_placeholder')}
+                returnKeyType="next"
+                submitBehavior="submit"
+                textContentType="emailAddress"
+                value={email}
+              />
+              <PasswordField
+                ref={passwordInput}
+                label={t('auth.password_label')}
+                error={fieldErrors.password && t(fieldErrors.password)}
+                autoComplete="current-password"
+                editable={!isPending}
+                onChangeText={(value) => {
+                  setPassword(value);
+                  setFieldErrors((current) => ({ email: current.email }));
+                  setRequestError(null);
+                }}
+                onSubmitEditing={() => void signInWithEmail()}
+                returnKeyType="go"
+                textContentType="password"
+                value={password}
+              />
+              {failureOf('email')}
+              <Button
+                title={pending === 'email' ? t('auth.signing_in') : t('auth.email_sign_in')}
+                loading={pending === 'email'}
+                onPress={() => void signInWithEmail()}
+                disabled={isPending}
+                variant={emphasis('email')}
+              />
+              {socialProviders.map((provider) => (
+                <Fragment key={provider.name}>
+                  {failureOf(provider.name)}
+                  <Button
+                    title={
+                      pending === provider.name ? t('auth.signing_in') : t(`auth.${provider.name}`)
+                    }
+                    loading={pending === provider.name}
+                    onPress={() => void signInWithSocial(provider)}
+                    disabled={isPending}
+                    variant={emphasis(provider.name)}
+                  />
+                </Fragment>
+              ))}
+            </View>
+          </Card>
+        </ScrollView>
+      </BehindSheet>
       {confirmation !== null && (
         <ConfirmSheet
           key={confirmation}

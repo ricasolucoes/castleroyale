@@ -2,6 +2,7 @@ import { useState, type ReactNode, type Ref } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
+import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 
@@ -101,8 +102,9 @@ export function TextField({
         {trailing}
       </View>
       {error ? (
-        <View
-          accessibilityLiveRegion="polite"
+        <SpokenAlert
+          isPolite
+          message={error}
           style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}
         >
           <MaterialCommunityIcons
@@ -116,7 +118,7 @@ export function TextField({
           <Text variant={labelVariant} style={[labelStyle, { flex: 1 }]}>
             {error}
           </Text>
-        </View>
+        </SpokenAlert>
       ) : (
         hint && (
           <Text variant={isLarge ? 'body' : 'caption'} color={theme.color.text.secondary}>

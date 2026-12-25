@@ -30,6 +30,7 @@ export type TechnologyDetailSheetProps = {
   /** `city.resources.current` — the last server snapshot, never the ticked bar. Null before the first. */
   resources: ResourceBundle | null;
   open: boolean;
+  isScreenReaderOn?: boolean;
   /** Reports how much of the screen the open sheet covers. */
   onHeightChange?: (height: number) => void;
   onClose: () => void;
@@ -62,6 +63,7 @@ export function TechnologyDetailSheet({
   clockSkewMs,
   resources,
   open,
+  isScreenReaderOn = false,
   onHeightChange,
   onClose,
 }: TechnologyDetailSheetProps) {
@@ -97,9 +99,16 @@ export function TechnologyDetailSheet({
 
   if (!open) return null;
 
+  const sheet = {
+    isScreenReaderOn,
+    subject: technology?.code ?? null,
+    enablePanDownToClose: true,
+    onClose,
+  };
+
   if (technology === null) {
     return (
-      <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
+      <BottomSheet {...sheet}>
         <SheetContent title={t('technology.tree_title')} onClose={onClose}>
           {null}
         </SheetContent>
@@ -130,12 +139,7 @@ export function TechnologyDetailSheet({
     : undefined;
 
   return (
-    <BottomSheet
-      accessibilityViewIsModal
-      enablePanDownToClose
-      handleComponent={MeasuredHandle}
-      onClose={onClose}
-    >
+    <BottomSheet {...sheet} handleComponent={MeasuredHandle}>
       <View
         testID="technology-sheet-content"
         onLayout={(event) => measure('content', event.nativeEvent.layout.height)}

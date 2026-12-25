@@ -20,6 +20,7 @@ import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
+import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { SheetText } from '@/shared/components/SheetContent';
 import { TextField } from '@/shared/components/TextField';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
@@ -175,7 +176,7 @@ export function OnboardingScreen() {
   }
 
   const failure = enterError && (
-    <View accessibilityLiveRegion="polite" style={styles.error}>
+    <SpokenAlert message={t(enterError.message)} style={styles.error}>
       <MaterialCommunityIcons
         aria-hidden
         name={enterError.icon}
@@ -183,7 +184,7 @@ export function OnboardingScreen() {
         color={enterError.cause === 'offline' ? theme.color.text.secondary : theme.color.danger}
       />
       <SheetText style={styles.errorText}>{t(enterError.message)}</SheetText>
-    </View>
+    </SpokenAlert>
   );
   const missingText = missing && (
     <SheetText variant="label" color={theme.color.text.secondary}>

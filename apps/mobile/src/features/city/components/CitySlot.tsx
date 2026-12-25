@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useCallback, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import {
   Image,
   Pressable,
@@ -284,6 +284,7 @@ export function CitySlotArt({
 }
 
 export type CitySlotTileProps = {
+  ref?: ComponentProps<typeof Pressable>['ref'];
   slot: CitySlotData;
   plot: CityPlot;
   /** Width of a cell, which the plate never passes. */
@@ -350,6 +351,7 @@ function spokenDuration(totalMinutes: number, t: TranslateFn): string {
  */
 
 export function CitySlot({
+  ref,
   slot,
   plot,
   size,
@@ -456,6 +458,7 @@ export function CitySlot({
 
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: isSelected }}

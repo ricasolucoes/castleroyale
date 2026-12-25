@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import type { WorldData } from '@castleroyale/contracts';
@@ -15,11 +15,12 @@ import { useWorldViewport } from '@/features/world/data/useWorldViewport';
 import { playerAllianceTag } from '@/features/world/rendering/castle';
 import { useCameraStore } from '@/features/world/state/cameraStore';
 import { WorldTileDetailSheet } from '@/features/world/components/WorldTileDetailSheet';
+import { BehindSheet } from '@/shared/components/BehindSheet';
 import { Button } from '@/shared/components/Button';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
-import { moveReaderFocus } from '@/shared/utils/moveReaderFocus';
+import { useFocusReturn } from '@/shared/utils/useFocusReturn';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useHasFailedRefresh } from '@/shared/utils/useIsOutdated';
 import { useScreenReader } from '@/shared/utils/useScreenReader';
@@ -51,15 +52,20 @@ export default function WorldScreen() {
   const cityRows = useRef(new Map<string, View>());
   /** The selected place, when it was chosen on the list and not on the map. */
   const listedPlace = useRef<string | null>(null);
-  /** Set only by what closes the sheet and stays here: entering the city leaves the screen. */
-  const placeToReturnTo = useRef<string | null>(null);
+  const atlasLink = useRef<View>(null);
+  const sheetFocus = useFocusReturn(isScreenReaderOn);
+  const atlasFocus = useFocusReturn(isScreenReaderOn);
 
   useEffect(() => {
-    const place = placeToReturnTo.current;
-    placeToReturnTo.current = null;
-    if (listedPlace.current !== selectedPlace) listedPlace.current = null;
-    if (place !== null && selectedPlace === null) moveReaderFocus(cityRows.current.get(place));
-  }, [selectedPlace]);
+    if (listedPlace.current === selectedPlace) return;
+    listedPlace.current = null;
+    sheetFocus.forget();
+  }, [selectedPlace, sheetFocus]);
+
+  const closeAtlas = useCallback(() => {
+    atlasFocus.closing();
+    setShowAtlas(false);
+  }, [atlasFocus]);
 
   const worldQuery = useTabQuery(WORLD_QUERY);
 
@@ -141,98 +147,110 @@ export default function WorldScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.sunken }}>
-      {worldQuery.isOutdated && (
-        <StaleDataNotice
-          error={worldQuery.error}
-          isPaused={worldQuery.isPaused}
-          staleMessage={t('world.sync_stale')}
-          isRetrying={worldQuery.isFetching}
-          onRetry={() => {
-            void worldQuery.retry();
-            void viewportQuery.retry();
-          }}
-        />
-      )}
-      <WorldBand
-        worldName={world.world.name}
-        city={{ x: playerX, y: playerY }}
-        note={!hasMap ? null : showsStale ? 'sync_stale' : isSyncing ? 'sync_working' : null}
-      />
-      <View style={{ flex: 1 }}>
-        {/* The controls and the sheet float over the map. What only informs stays above it. */}
-        {hasMap ? (
-          <WorldMap
-            tiles={tiles}
-            bounds={mapBounds}
-            playerX={playerX}
-            playerY={playerY}
-            cities={world.cities}
-            selectedX={selectedX}
-            selectedY={selectedY}
-            coveredBottom={hasSelection ? sheetHeight : 0}
-            actions={<WorldArtLink onPress={() => setShowAtlas(true)} />}
-            imageLabel={listsCities ? t('world.map_image') : null}
-          />
-        ) : !viewportQuery.data && !hasViewportFailed ? (
-          loading
-        ) : hasViewportFailed ? (
-          <FailureMessage
-            error={viewportQuery.error}
-            isPaused={isViewportPaused}
-            title={t('world.map_error')}
-            onRetry={viewportQuery.retry}
-          />
-        ) : (
-          <SceneMessage
-            tone="empty"
-            title={t('world.map_empty')}
-            detail={t('world.map_empty_hint')}
-            action={
-              <Button
-                title={t('world.refresh')}
-                disabled={viewportQuery.isFetching}
-                onPress={() => void viewportQuery.retry()}
-              />
-            }
+      <BehindSheet>
+        {worldQuery.isOutdated && (
+          <StaleDataNotice
+            error={worldQuery.error}
+            isPaused={worldQuery.isPaused}
+            staleMessage={t('world.sync_stale')}
+            isRetrying={worldQuery.isFetching}
+            onRetry={() => {
+              void worldQuery.retry();
+              void viewportQuery.retry();
+            }}
           />
         )}
-
-        <WorldTileDetailSheet
-          tile={selectedTile}
-          city={selectedCity}
-          playerTag={playerAllianceTag(world.cities)}
-          status={
-            selectedTile
-              ? 'ready'
-              : isSyncing
-                ? 'loading'
-                : viewportQuery.isError
-                  ? 'error'
-                  : isStale
-                    ? 'stale'
-                    : 'empty'
-          }
-          open={hasSelection}
-          place={selectedPlace}
-          isScreenReaderOn={isScreenReaderOn}
-          distance={distanceFromCity}
-          onHeightChange={setSheetHeight}
-          onClose={() => {
-            placeToReturnTo.current = listedPlace.current;
-            clearSelection();
-          }}
-          onRetry={() => void viewportQuery.retry()}
-          onReset={() => {
-            placeToReturnTo.current = listedPlace.current;
-            useCameraStore.getState().resetTo(playerX, playerY);
-          }}
-          onEnterCity={() => {
-            clearSelection();
-            router.navigate('/(tabs)/city');
-          }}
+        <WorldBand
+          worldName={world.world.name}
+          city={{ x: playerX, y: playerY }}
+          note={!hasMap ? null : showsStale ? 'sync_stale' : isSyncing ? 'sync_working' : null}
         />
+      </BehindSheet>
+      <View style={{ flex: 1 }}>
+        <BehindSheet style={{ flex: 1 }}>
+          {/* The controls and the sheet float over the map. What only informs stays above it. */}
+          {hasMap ? (
+            <WorldMap
+              tiles={tiles}
+              bounds={mapBounds}
+              playerX={playerX}
+              playerY={playerY}
+              cities={world.cities}
+              selectedX={selectedX}
+              selectedY={selectedY}
+              coveredBottom={hasSelection ? sheetHeight : 0}
+              actions={
+                <WorldArtLink
+                  ref={atlasLink}
+                  onPress={() => {
+                    atlasFocus.openedBy(() => atlasLink.current);
+                    setShowAtlas(true);
+                  }}
+                />
+              }
+              imageLabel={listsCities ? t('world.map_image') : null}
+            />
+          ) : !viewportQuery.data && !hasViewportFailed ? (
+            loading
+          ) : hasViewportFailed ? (
+            <FailureMessage
+              error={viewportQuery.error}
+              isPaused={isViewportPaused}
+              title={t('world.map_error')}
+              onRetry={viewportQuery.retry}
+            />
+          ) : (
+            <SceneMessage
+              tone="empty"
+              title={t('world.map_empty')}
+              detail={t('world.map_empty_hint')}
+              action={
+                <Button
+                  title={t('world.refresh')}
+                  disabled={viewportQuery.isFetching}
+                  onPress={() => void viewportQuery.retry()}
+                />
+              }
+            />
+          )}
 
-        <WorldArtGallery open={showAtlas} onClose={() => setShowAtlas(false)} />
+          <WorldTileDetailSheet
+            tile={selectedTile}
+            city={selectedCity}
+            playerTag={playerAllianceTag(world.cities)}
+            status={
+              selectedTile
+                ? 'ready'
+                : isSyncing
+                  ? 'loading'
+                  : viewportQuery.isError
+                    ? 'error'
+                    : isStale
+                      ? 'stale'
+                      : 'empty'
+            }
+            open={hasSelection}
+            place={selectedPlace}
+            isScreenReaderOn={isScreenReaderOn}
+            distance={distanceFromCity}
+            onHeightChange={setSheetHeight}
+            onClose={() => {
+              sheetFocus.closing();
+              clearSelection();
+            }}
+            onRetry={() => void viewportQuery.retry()}
+            onReset={() => {
+              sheetFocus.closing();
+              useCameraStore.getState().resetTo(playerX, playerY);
+            }}
+            onEnterCity={() => {
+              clearSelection();
+              router.navigate('/(tabs)/city');
+            }}
+          />
+        </BehindSheet>
+
+        <WorldArtGallery open={showAtlas} onClose={closeAtlas} />
       </View>
       {/* Last, so the map's controls and the open sheet come before every city. */}
       {listsCities && (
@@ -244,7 +262,9 @@ export default function WorldScreen() {
           selectedY={selectedY}
           rowRefs={cityRows}
           onSelect={(x, y) => {
-            listedPlace.current = placeKey(x, y);
+            const place = placeKey(x, y);
+            listedPlace.current = place;
+            sheetFocus.openedBy(() => cityRows.current.get(place));
             selectCoordinate(x, y);
           }}
         />

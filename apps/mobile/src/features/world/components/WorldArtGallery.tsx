@@ -1,10 +1,7 @@
-import { useEffect } from 'react';
-import { Image, Platform, View, type ImageSourcePropType, type ImageURISource } from 'react-native';
+import { Image, View, type ImageSourcePropType, type ImageURISource } from 'react-native';
 import {
-  BottomSheetBackdrop,
   BottomSheetHandle,
   useBottomSheet,
-  type BottomSheetBackdropProps,
   type BottomSheetHandleProps,
 } from '@gorhom/bottom-sheet';
 
@@ -17,37 +14,38 @@ import { useTranslation } from '@/i18n/useTranslation';
 /**
  * Two to a row on a tablet, one under the other on a phone. The two widest shapes come first:
  * on a phone that leaves the third cut by the bottom edge, which shows that the list goes on.
+ * A `cutout` has no background of its own.
  */
 const WORLD_ART = [
   [
     {
       labelKey: 'world.art_world_overview',
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      source: require('../../../../assets/map/world-overview.png'),
+      source: require('../../../../assets/map/world-overview.jpg'),
+      cutout: false,
     },
     {
       labelKey: 'world.art_marker_atlas',
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      source: require('../../../../assets/map/marker-atlas.png'),
+      source: require('../../../../assets/map/marker-atlas-cutout.png'),
+      cutout: true,
     },
   ],
   [
     {
       labelKey: 'world.art_region_detail',
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      source: require('../../../../assets/map/region-detail.png'),
+      source: require('../../../../assets/map/region-detail.jpg'),
+      cutout: false,
     },
     {
       labelKey: 'world.art_terrain_atlas',
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      source: require('../../../../assets/map/terrain-atlas.png'),
+      source: require('../../../../assets/map/terrain-atlas-cutout.png'),
+      cutout: true,
     },
   ],
 ] as const;
-
-const BACKDROP_OPACITY = 0.72;
-/** Just short of closed (-1), so the map takes touches as soon as the sheet is out of sight. */
-const BACKDROP_RELEASE_INDEX = -0.95;
 
 /** Width over height. On the web a bundled image already is its own description. */
 function ratioOf(asset: ImageSourcePropType): number {
@@ -71,28 +69,6 @@ function AtlasHandle(props: BottomSheetHandleProps) {
   );
 }
 
-/** Unlike a tile's sheet, this one is not about the map behind it, so the map is held still. */
-function AtlasBackdrop(props: BottomSheetBackdropProps) {
-  const theme = useTheme();
-  // The darkest tone of each theme: `bg.*` is light on the light one.
-  const color = theme.name === 'light' ? theme.color.text.primary : theme.color.bg.sunken;
-
-  return (
-    <BottomSheetBackdrop
-      {...props}
-      // Hidden from screen readers: the header already has a translated way out.
-      accessible={false}
-      accessibilityRole={null}
-      accessibilityLabel={null}
-      appearsOnIndex={0}
-      disappearsOnIndex={BACKDROP_RELEASE_INDEX}
-      opacity={BACKDROP_OPACITY}
-      pressBehavior="close"
-      style={[props.style, { backgroundColor: color }]}
-    />
-  );
-}
-
 export type WorldArtGalleryProps = {
   open: boolean;
   onClose: () => void;
@@ -102,24 +78,19 @@ export function WorldArtGallery({ open, onClose }: WorldArtGalleryProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
-
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !open) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [open, onClose]);
+  // The white flag and the snow need a sand behind them on the light theme. On the dark one
+  // the sheet's own colour serves, so no box shows.
+  const cutoutColor =
+    theme.name === 'light' ? theme.color.border.strong : theme.color.surface.raised;
 
   if (!open) return null;
 
   return (
     <BottomSheet
-      accessibilityViewIsModal
+      // Unlike a tile's sheet, this one is not about the map behind it.
+      isModal
       enablePanDownToClose
       handleComponent={AtlasHandle}
-      backdropComponent={AtlasBackdrop}
       onClose={onClose}
     >
       <View
@@ -137,7 +108,7 @@ export function WorldArtGallery({ open, onClose }: WorldArtGalleryProps) {
             key={row[0].labelKey}
             style={{ flexDirection: isTablet ? 'row' : 'column', gap: theme.spacing.lg }}
           >
-            {row.map(({ labelKey, source }) => {
+            {row.map(({ labelKey, source, cutout }) => {
               const ratio = ratioOf(source);
               return (
                 <View
@@ -150,7 +121,12 @@ export function WorldArtGallery({ open, onClose }: WorldArtGalleryProps) {
                     source={source}
                     // A bundled image carries its file's own size as a default style, and
                     // that height beats `aspectRatio` on web and native alike.
-                    style={{ width: '100%', height: 'auto', aspectRatio: ratio }}
+                    style={{
+                      width: '100%',
+                      height: 'auto',
+                      aspectRatio: ratio,
+                      ...(cutout && { backgroundColor: cutoutColor }),
+                    }}
                   />
                   <SheetText variant="caption">{t(labelKey)}</SheetText>
                 </View>

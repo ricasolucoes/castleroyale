@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, Technology } from '@castleroyale/contracts';
@@ -12,6 +13,7 @@ import { useTranslation } from '@/i18n/useTranslation';
 import { ResearchBand } from './ResearchBand';
 
 export type ActiveResearchRowProps = {
+  ref?: ComponentProps<typeof Pressable>['ref'];
   research: ActiveResearch;
   /** Undefined when the tree does not hold the technology under research. */
   technology: Technology | undefined;
@@ -25,6 +27,7 @@ export type ActiveResearchRowProps = {
  * scroll, and it is what keeps the queue busy. A band in the screen's flow.
  */
 export function ActiveResearchRow({
+  ref,
   research,
   technology,
   clockSkewMs,
@@ -43,6 +46,7 @@ export function ActiveResearchRow({
 
   return (
     <Pressable
+      ref={ref}
       testID="active-research"
       accessibilityRole="button"
       accessibilityLabel={`${t('technology.busy_with', target)}. ${t('technology.finishes_in')} ${formatDuration(finishTimestamp - nowMs)}`}

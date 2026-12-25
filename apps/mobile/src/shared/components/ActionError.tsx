@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
+import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 
@@ -15,7 +16,7 @@ export type ActionErrorProps = {
 /**
  * An action the server refused, or that never reached it.
  *
- * Marked by the icon and the alert role. Not `danger`: that token means
+ * Marked by the icon and said aloud. Not `danger`: that token means
  * destruction, and a refused upgrade destroys nothing.
  */
 export function ActionError({ message, detail, isLarge = false }: ActionErrorProps) {
@@ -24,10 +25,8 @@ export function ActionError({ message, detail, isLarge = false }: ActionErrorPro
   const textStyle = { fontWeight: theme.typography.label.weight };
 
   return (
-    <View
-      accessible
-      accessibilityRole="alert"
-      accessibilityLabel={detail ? `${message} ${detail}` : message}
+    <SpokenAlert
+      message={detail ? [message, detail] : message}
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}
     >
       <MaterialCommunityIcons
@@ -40,6 +39,6 @@ export function ActionError({ message, detail, isLarge = false }: ActionErrorPro
         <Text variant={variant} style={textStyle}>{message}</Text>
         {detail && <Text variant={variant} style={textStyle}>{detail}</Text>}
       </View>
-    </View>
+    </SpokenAlert>
   );
 }

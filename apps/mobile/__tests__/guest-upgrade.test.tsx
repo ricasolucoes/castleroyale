@@ -230,11 +230,7 @@ describe('linking an email to a guest account', () => {
         tree.lastIndexOf(text),
       );
       expect(positions).toEqual([...positions].sort((a, b) => a - b));
-      expect(
-        screen.UNSAFE_getAllByProps({ accessibilityLiveRegion: 'polite' }).some(
-          (region) => within(region).queryByText(message) !== null,
-        ),
-      ).toBe(true);
+      expect(screen.getByRole('alert', { name: message })).toBeTruthy();
     });
 
     it('leaves a field error next to its field', async () => {

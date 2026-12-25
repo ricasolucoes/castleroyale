@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Button } from '@/shared/components/Button';
+import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { SheetText } from '@/shared/components/SheetContent';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
@@ -73,6 +74,11 @@ export function StaleDataNotice({
   const failure = useNoticeFailure({ error, isPaused, isRetrying });
   const detail = (isOffline && failure.cause === 'offline' && offlineMessage) || staleMessage;
 
+  const lines = [
+    failure.notice ? t(failure.notice) : detail,
+    failure.notice ? detail : t(failure.message),
+  ] as const;
+
   return (
     <View
       testID="stale-data-notice"
@@ -93,12 +99,16 @@ export function StaleDataNotice({
         size={theme.spacing.xl}
         color={theme.color.text.secondary}
       />
-      <View accessibilityRole="alert" style={{ flex: 1, marginRight: theme.spacing.sm }}>
-        <SheetText variant="label">{failure.notice ? t(failure.notice) : detail}</SheetText>
+      <SpokenAlert
+        isPolite
+        message={lines}
+        style={{ flex: 1, marginRight: theme.spacing.sm }}
+      >
+        <SheetText variant="label">{lines[0]}</SheetText>
         <SheetText variant="caption" color={theme.color.text.secondary}>
-          {failure.notice ? detail : t(failure.message)}
+          {lines[1]}
         </SheetText>
-      </View>
+      </SpokenAlert>
       <Button
         variant="secondary"
         isLarge={isTablet}

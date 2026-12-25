@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { GameBootstrap } from '@castleroyale/contracts';
@@ -8,6 +8,7 @@ import { ApiError, apiRequest } from '@/api/client';
 import { clearTokens, getAccountKind, type AccountKind } from '@/features/auth/SecureStorage';
 import { useCameraStore } from '@/features/world/state/cameraStore';
 import { ActionError } from '@/shared/components/ActionError';
+import { BehindSheet } from '@/shared/components/BehindSheet';
 import { Badge, type BadgeProps } from '@/shared/components/Badge';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
@@ -17,8 +18,10 @@ import { LogoutConfirm } from '@/shared/components/LogoutConfirm';
 import { TabQueryScreen } from '@/shared/components/TabQueryScreen';
 import { Text } from '@/shared/components/Text';
 import { errorKey } from '@/shared/utils/failure';
+import { useFocusReturn } from '@/shared/utils/useFocusReturn';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
+import { useScreenReader } from '@/shared/utils/useScreenReader';
 import { useTabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -69,6 +72,7 @@ export default function ProfileScreen() {
   // What `describeFailure` calls offline. A server that fails is not.
   const isDeviceOffline = useIsDeviceOffline();
   const isOffline = isDeviceOffline || profileQuery.isPaused;
+  const sheetFocus = useFocusReturn(useScreenReader());
   const logoutButton = useRef<View>(null);
   const isLeaving = useRef(false);
   const hasLeft = useRef(false);
@@ -156,19 +160,22 @@ export default function ProfileScreen() {
 
   function askToLogout() {
     if (isLeaving.current) return;
-    if (kind === 'guest' || kind === 'unknown') setConfirmation(++confirmationCount.current);
-    else leave();
+    if (kind === 'guest' || kind === 'unknown') {
+      sheetFocus.openedBy(() => logoutButton.current);
+      setConfirmation(++confirmationCount.current);
+    } else leave();
   }
 
   const cancelLogout = useCallback(() => {
     if (confirmation !== confirmationCount.current) return;
+    sheetFocus.closing();
     setConfirmation(null);
-    if (Platform.OS === 'web') logoutButton.current?.focus();
-  }, [confirmation]);
+  }, [confirmation, sheetFocus]);
 
   function askToDelete() {
     erasure.reset();
     setConfirmation(null);
+    sheetFocus.openedBy(() => deleteButton.current);
     setDeletion(++deletionCount.current);
   }
 
@@ -184,9 +191,9 @@ export default function ProfileScreen() {
 
   const cancelDeletion = useCallback(() => {
     if (deletion !== deletionCount.current) return;
+    sheetFocus.closing();
     setDeletion(null);
-    if (Platform.OS === 'web') deleteButton.current?.focus();
-  }, [deletion]);
+  }, [deletion, sheetFocus]);
 
   const nameVariant = isTablet ? 'title' : 'heading';
   const textVariant = isTablet ? 'heading' : 'body';
@@ -249,70 +256,72 @@ export default function ProfileScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <TabQueryScreen
-        query={profileQuery}
-        title={t('profile.title')}
-        loadingMessage={t('profile.loading')}
-        staleMessage={t('profile.stale')}
-        fillsWidth={isTablet}
-        // With a profile it goes under the account, in the same column.
-        footer={!hasProfile && wayOut}
-      >
-        {(profile) => (
-          <View testID="profile-columns" style={styles.columns}>
-            <View style={styles.column}>
-              <Card style={styles.playerCard}>
-                <Text variant={nameVariant}>{profile.player.name}</Text>
-                <Text variant={smallVariant} color={theme.color.text.secondary}>
-                  {t('profile.player')}
-                </Text>
-              </Card>
-
-              <Card style={styles.card}>
-                {placeRow(t('profile.world'), profile.world.name)}
-                {placeRow(
-                  t('profile.city'),
-                  t(profile.city.name_key),
-                  t('world.coordinates', { x: profile.city.x, y: profile.city.y }),
-                )}
-              </Card>
-            </View>
-
-            <View style={styles.column}>
-              {account && (
-                <Card style={styles.card}>
-                  <View style={styles.accountHeader}>
-                    <Text variant={nameVariant}>{t('profile.account')}</Text>
-                    {account.badge && (
-                      <Badge label={t(account.badge.label)} variant={account.badge.variant} />
-                    )}
-                  </View>
-                  <Text variant={textVariant} style={textStyle}>
-                    {t(account.copy)}
+      <BehindSheet style={{ flex: 1 }}>
+        <TabQueryScreen
+          query={profileQuery}
+          title={t('profile.title')}
+          loadingMessage={t('profile.loading')}
+          staleMessage={t('profile.stale')}
+          fillsWidth={isTablet}
+          // With a profile it goes under the account, in the same column.
+          footer={!hasProfile && wayOut}
+        >
+          {(profile) => (
+            <View testID="profile-columns" style={styles.columns}>
+              <View style={styles.column}>
+                <Card style={styles.playerCard}>
+                  <Text variant={nameVariant}>{profile.player.name}</Text>
+                  <Text variant={smallVariant} color={theme.color.text.secondary}>
+                    {t('profile.player')}
                   </Text>
-                  {account.canLink && <LinkAccountButton isOffline={isOffline} onPress={openLink} />}
-                  <Button
-                    title={t('profile.privacy')}
-                    onPress={() => void Linking.openURL(`${PRIVACY_URL}?locale=${locale}`)}
-                    variant="secondary"
-                  />
                 </Card>
-              )}
-              {wayOut}
-              {account && (
-                <Button
-                  ref={deleteButton}
-                  title={t('profile.delete_account')}
-                  onPress={askToDelete}
-                  variant="danger"
-                  // Beyond the gap of the column: the one action here that has no way back.
-                  style={{ marginTop: theme.spacing.lg }}
-                />
-              )}
+
+                <Card style={styles.card}>
+                  {placeRow(t('profile.world'), profile.world.name)}
+                  {placeRow(
+                    t('profile.city'),
+                    t(profile.city.name_key),
+                    t('world.coordinates', { x: profile.city.x, y: profile.city.y }),
+                  )}
+                </Card>
+              </View>
+
+              <View style={styles.column}>
+                {account && (
+                  <Card style={styles.card}>
+                    <View style={styles.accountHeader}>
+                      <Text variant={nameVariant}>{t('profile.account')}</Text>
+                      {account.badge && (
+                        <Badge label={t(account.badge.label)} variant={account.badge.variant} />
+                      )}
+                    </View>
+                    <Text variant={textVariant} style={textStyle}>
+                      {t(account.copy)}
+                    </Text>
+                    {account.canLink && <LinkAccountButton isOffline={isOffline} onPress={openLink} />}
+                    <Button
+                      title={t('profile.privacy')}
+                      onPress={() => void Linking.openURL(`${PRIVACY_URL}?locale=${locale}`)}
+                      variant="secondary"
+                    />
+                  </Card>
+                )}
+                {wayOut}
+                {account && (
+                  <Button
+                    ref={deleteButton}
+                    title={t('profile.delete_account')}
+                    onPress={askToDelete}
+                    variant="danger"
+                    // Beyond the gap of the column: the one action here that has no way back.
+                    style={{ marginTop: theme.spacing.lg }}
+                  />
+                )}
+              </View>
             </View>
-          </View>
-        )}
-      </TabQueryScreen>
+          )}
+        </TabQueryScreen>
+      </BehindSheet>
 
       {confirmation !== null && (kind === 'guest' || kind === 'unknown') && (
         <LogoutConfirm

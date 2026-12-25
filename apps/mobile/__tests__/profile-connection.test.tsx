@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -448,6 +448,28 @@ describe('logging out', () => {
     expect(logouts()).toHaveLength(1);
   });
 
+  it.each([
+    ['Sair da conta', 'logout-confirm'],
+    ['Excluir conta', 'delete-account-confirm'],
+  ])('keeps the profile out of reach behind "%s", and returns to that button', async (name, id) => {
+    jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockClear();
+    open();
+    await screen.findByText('Aureliano');
+    fireEvent.press(await screen.findByRole('button', { name }));
+
+    expect(screen.getByTestId(id)).toBeTruthy();
+    expect(screen.queryByText('Aureliano')).toBeNull();
+    expect(screen.queryByRole('button', { name })).toBeNull();
+    fireEvent.press(button('Cancelar'));
+    expect(screen.getByText('Aureliano')).toBeTruthy();
+    expect(focus).toHaveBeenCalledTimes(1);
+    const [target] = focus.mock.calls[0]!;
+    const [returned] = screen.UNSAFE_root.findAll(({ instance }) => instance === target);
+    expect(within(returned!).getByText(name)).toBeTruthy();
+    jest.restoreAllMocks();
+  });
+
   it('reopens while the sheet dragged closed is still settling', async () => {
     open();
     await screen.findByText('Aureliano');
@@ -455,7 +477,7 @@ describe('logging out', () => {
     const { onClose: lateClose } = mockSheet.mock.lastCall![0] as { onClose: () => void };
 
     // The profile's own, behind the sheet.
-    fireEvent.press(button('Sair da conta'));
+    fireEvent.press(screen.getByText('Sair da conta', { includeHiddenElements: true }));
     act(() => lateClose());
     expect(screen.getByTestId('logout-confirm')).toBeTruthy();
 

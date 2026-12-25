@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { act, configure, fireEvent, render, within } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1671,5 +1671,82 @@ describe('when the build queue is full', () => {
     view.rerender(scene(cityBuilding([300, 45, 90, 60])));
     expect(view.getByText('city.construction_finish')).toBeTruthy();
     expect(view.queryByText('technology.queue_free_in')).toBeNull();
+  });
+});
+
+describe('the screen reader around the sheet of a plot', () => {
+  const FARM = 'city.slot_accessible_occupied {"building":"buildings.farm","level":1}';
+  const FARM_WORK = 'city.slot_accessible_building {"building":"buildings.farm","level":1}';
+  const PIP = 'city.queue_slot_accessible {"building":"buildings.farm"}';
+  const focus: jest.SpyInstance = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
+
+  const scene = (isBuilding: boolean) => {
+    const city = buildCity();
+    const now = Date.now();
+    if (isBuilding) {
+      city.constructions = [
+        {
+          building_code: 'farm',
+          target_level: 2,
+          started_at: new Date(now - 10_000).toISOString(),
+          finishes_at: new Date(now + 500).toISOString(),
+        },
+      ] as unknown as CityData['constructions'];
+    }
+    // No upgrade on offer, so the label of a plot is the same in both.
+    city.resources.current = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
+    for (const { building } of city.slots) if (building) building.next_level_cost.food = 1;
+    return <CityScene city={city} receivedAt={now} isRefreshing={false} onRefresh={jest.fn()} />;
+  };
+  async function open(isBuilding = false, isReaderOn = true) {
+    jest.mocked(AccessibilityInfo.isScreenReaderEnabled).mockResolvedValueOnce(isReaderOn);
+    const view = render(scene(isBuilding));
+    await act(async () => {});
+    fireEvent(view.getByTestId('city-scroll'), 'layout', {
+      nativeEvent: { layout: { width: 360, height: 640, x: 0, y: 0 } },
+    });
+    return view;
+  }
+  type Open = Awaited<ReturnType<typeof open>>;
+  const rise = (view: Open) => fireEvent(view.getByTestId('gorhom-bottom-sheet'), 'change', 0);
+  const close = (view: Open) => fireEvent.press(view.getByLabelText('common.close'));
+  const focused = () =>
+    focus.mock.calls.map(([{ props }]) => props.accessibilityLabel ?? props.accessibilityRole);
+
+  beforeEach(() => {
+    focus.mockClear();
+    act(() => useCitySelectionStore.setState({ selectedSlot: null }));
+  });
+
+  it('goes to the title, again for another plot, and back to the plot that was open', async () => {
+    const view = await open();
+    press(view.getAllByLabelText('city.slot_accessible_empty')[0]!);
+    expect(focused()).toEqual([]);
+    rise(view);
+    press(view.getByLabelText(FARM));
+    expect(focused()).toEqual(['header', 'header']);
+    close(view);
+    expect(focused()).toEqual(['header', 'header', FARM]);
+  });
+
+  it('goes back to the queue, or to the plot once the work has left it', async () => {
+    const view = await open(true);
+    fireEvent.press(view.getByLabelText(PIP));
+    close(view);
+    expect(focused()).toEqual([PIP]);
+
+    fireEvent.press(view.getByLabelText(PIP));
+    view.rerender(scene(false));
+    close(view);
+    expect(focused()).toEqual([PIP, FARM]);
+    expect(view.queryByLabelText(FARM_WORK)).toBeNull();
+  });
+
+  it('is left alone while it is off', async () => {
+    const view = await open(false, false);
+    press(view.getByLabelText(FARM));
+    rise(view);
+    close(view);
+    expect(focused()).toEqual([]);
   });
 });
