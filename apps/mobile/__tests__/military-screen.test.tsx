@@ -1,6 +1,6 @@
 import React from 'react';
 import { Dimensions, Image, ScrollView, StyleSheet, type TextStyle } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MilitaryData } from '@castleroyale/contracts';
 
@@ -95,8 +95,8 @@ describe('military screen', () => {
 
   describe('by screen', () => {
     const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
-    const openOn = async (width: number, height: number, scale = 1) => {
-      const size = { width, height, scale, fontScale: 1 };
+    const openOn = async (width: number, height: number, scale = 1, fontScale = 1) => {
+      const size = { width, height, scale, fontScale };
       Dimensions.set({ window: size, screen: size });
       request.mockResolvedValue(military(unit('militia', 340)));
       open();
@@ -105,7 +105,11 @@ describe('military screen', () => {
     const flat = (style: unknown) => StyleSheet.flatten(style as TextStyle);
     const powerSize = () => flat(screen.getByText('6.800').props['style']).fontSize;
     const guard = () => flat(screen.UNSAFE_getByType(Image).props['style']);
-    const frame = () => flat(screen.getByTestId('garrison-guard').props['style']);
+    const HIDDEN = { includeHiddenElements: true };
+    const giveRoom = (width: number, height: number) =>
+      fireEvent(screen.getByTestId('garrison-guard', HIDDEN), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width, height } },
+      });
     const maxWidth = () =>
       flat(screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle']).maxWidth;
     afterEach(() => act(() => Dimensions.set(initial)));
@@ -121,7 +125,7 @@ describe('military screen', () => {
       expect(screen.queryByTestId('garrison-columns')).toBeNull();
     });
 
-    it('goes from edge to edge on a tablet, with a larger power and the guard beside it', async () => {
+    it('goes from edge to edge on a tablet, with a larger power and the guard beside the troops', async () => {
       await openOn(820, 1180);
       expect(maxWidth()).toBeUndefined();
       expect(powerSize()).toBe(48);
@@ -131,12 +135,36 @@ describe('military screen', () => {
       expect(flat(row.props['style'])).toMatchObject({ paddingHorizontal: 12 });
     });
 
-    it("never draws the guard past half the window or the artwork's own pixels", async () => {
-      await openOn(1180, 820);
-      expect(frame().maxWidth).toBeCloseTo((820 / 2) * (1024 / 1536));
-      screen.unmount();
+    it.each([
+      ['beside the guard, with the troops', 1, true],
+      ['across the screen with larger system text', 2, false],
+    ])('puts the power %s', async (_name, fontScale, isInColumn) => {
+      await openOn(820, 1180, 1, fontScale);
+      const columns = within(screen.getByTestId('garrison-columns'));
+      expect(columns.queryByText('6.800') !== null).toBe(isInColumn);
+      expect(columns.getByText('340 unidades')).toBeTruthy();
+    });
+
+    it('stands the guard on the end of the room it is given', async () => {
+      await openOn(820, 1180);
+      giveRoom(424, 780);
+      const { top, height, width } = guard() as Record<string, number>;
+      // The drawing, without the file's margins, takes the whole width.
+      expect(width! * ((974 - 94) / 1024)).toBeCloseTo(424);
+      expect(top! + height! * (1520 / 1536)).toBeCloseTo(780);
+    });
+
+    it("never draws the guard past the artwork's own pixels", async () => {
       await openOn(1600, 2560, 3);
-      expect(frame().maxWidth).toBeCloseTo(1024 / 3);
+      giveRoom(2000, 2000);
+      expect(guard().width).toBeCloseTo(1024 / 3);
+    });
+
+    it('drops the guard where the text leaves no room, and hides it from the reader', async () => {
+      await openOn(820, 1180);
+      giveRoom(424, 95);
+      expect(screen.UNSAFE_queryByType(Image)).toBeNull();
+      expect(screen.queryByTestId('garrison-guard')).toBeNull();
     });
   });
 

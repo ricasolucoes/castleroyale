@@ -9,10 +9,12 @@ import { clearTokens, getAccountKind, type AccountKind } from '@/features/auth/S
 import { useCameraStore } from '@/features/world/state/cameraStore';
 import { ActionError } from '@/shared/components/ActionError';
 import { BehindSheet } from '@/shared/components/BehindSheet';
+import { PALACE_ART } from '@/shared/components/buildingArt';
 import { Badge, type BadgeProps } from '@/shared/components/Badge';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
 import { DeleteAccountConfirm } from '@/shared/components/DeleteAccountConfirm';
+import { FittedArt } from '@/shared/components/FittedArt';
 import { LinkAccountButton } from '@/shared/components/LinkAccountButton';
 import { LogoutConfirm } from '@/shared/components/LogoutConfirm';
 import { TabQueryScreen } from '@/shared/components/TabQueryScreen';
@@ -199,13 +201,18 @@ export default function ProfileScreen() {
   const textVariant = isTablet ? 'heading' : 'body';
   // One size up, but still the weight of running text.
   const textStyle = { fontWeight: theme.typography.body.weight } as const;
-  const smallVariant = isTablet ? 'label' : 'caption';
+  const smallVariant = isTablet ? 'body' : 'caption';
 
   const styles = StyleSheet.create({
     // Side by side on a tablet; on a phone, one column in the same order.
     columns: { flexDirection: isTablet ? 'row' : 'column', gap: theme.spacing.lg },
     column: { gap: theme.spacing.lg, ...(isTablet && { flex: 1 }) },
     card: { gap: theme.spacing.md },
+    // Level with the account beside it, so both columns end on one line.
+    placeCard: {
+      gap: theme.spacing.md,
+      ...(isTablet && { flexGrow: 1, justifyContent: 'space-evenly' }),
+    },
     playerCard: { gap: theme.spacing.xs },
     accountHeader: {
       flexDirection: 'row',
@@ -213,9 +220,12 @@ export default function ProfileScreen() {
       justifyContent: 'space-between',
       gap: theme.spacing.md,
     },
-    row: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.md },
-    rowLabel: { ...textStyle, minWidth: theme.spacing['3xl'] + theme.spacing.lg },
-    rowValue: { flex: 1, gap: theme.spacing.xs },
+    // The label over its value on a tablet, which has the height for it.
+    row: isTablet
+      ? {}
+      : { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.md },
+    rowLabel: { ...textStyle, ...(!isTablet && { minWidth: theme.spacing['3xl'] + theme.spacing.lg }) },
+    rowValue: { gap: theme.spacing.xs, ...(!isTablet && { flex: 1 }) },
   });
 
   // With the confirmation open, its button is the one that was pressed.
@@ -227,7 +237,7 @@ export default function ProfileScreen() {
         {label}
       </Text>
       <View style={styles.rowValue}>
-        <Text variant={textVariant} style={textStyle}>
+        <Text variant={isTablet ? 'title' : 'body'} style={isTablet ? undefined : textStyle}>
           {value}
         </Text>
         {detail !== undefined && (
@@ -267,58 +277,61 @@ export default function ProfileScreen() {
           footer={!hasProfile && wayOut}
         >
           {(profile) => (
-            <View testID="profile-columns" style={styles.columns}>
-              <View style={styles.column}>
-                <Card style={styles.playerCard}>
-                  <Text variant={nameVariant}>{profile.player.name}</Text>
-                  <Text variant={smallVariant} color={theme.color.text.secondary}>
-                    {t('profile.player')}
-                  </Text>
-                </Card>
-
-                <Card style={styles.card}>
-                  {placeRow(t('profile.world'), profile.world.name)}
-                  {placeRow(
-                    t('profile.city'),
-                    t(profile.city.name_key),
-                    t('world.coordinates', { x: profile.city.x, y: profile.city.y }),
-                  )}
-                </Card>
-              </View>
-
-              <View style={styles.column}>
-                {account && (
-                  <Card style={styles.card}>
-                    <View style={styles.accountHeader}>
-                      <Text variant={nameVariant}>{t('profile.account')}</Text>
-                      {account.badge && (
-                        <Badge label={t(account.badge.label)} variant={account.badge.variant} />
-                      )}
-                    </View>
-                    <Text variant={textVariant} style={textStyle}>
-                      {t(account.copy)}
+            <>
+              {isTablet && <FittedArt testID="profile-art" art={PALACE_ART} />}
+              <View testID="profile-columns" style={styles.columns}>
+                <View style={styles.column}>
+                  <Card style={styles.playerCard}>
+                    <Text variant={isTablet ? 'display' : 'heading'}>{profile.player.name}</Text>
+                    <Text variant={smallVariant} color={theme.color.text.secondary}>
+                      {t('profile.player')}
                     </Text>
-                    {account.canLink && <LinkAccountButton isOffline={isOffline} onPress={openLink} />}
-                    <Button
-                      title={t('profile.privacy')}
-                      onPress={() => void Linking.openURL(`${PRIVACY_URL}?locale=${locale}`)}
-                      variant="secondary"
-                    />
                   </Card>
-                )}
-                {wayOut}
-                {account && (
-                  <Button
-                    ref={deleteButton}
-                    title={t('profile.delete_account')}
-                    onPress={askToDelete}
-                    variant="danger"
-                    // Beyond the gap of the column: the one action here that has no way back.
-                    style={{ marginTop: theme.spacing.lg }}
-                  />
-                )}
+
+                  <Card style={styles.placeCard}>
+                    {placeRow(t('profile.world'), profile.world.name)}
+                    {placeRow(
+                      t('profile.city'),
+                      t(profile.city.name_key),
+                      t('world.coordinates', { x: profile.city.x, y: profile.city.y }),
+                    )}
+                  </Card>
+                </View>
+
+                <View style={styles.column}>
+                  {account && (
+                    <Card style={styles.card}>
+                      <View style={styles.accountHeader}>
+                        <Text accessibilityRole="header" variant={nameVariant}>{t('profile.account')}</Text>
+                        {account.badge && (
+                          <Badge label={t(account.badge.label)} variant={account.badge.variant} />
+                        )}
+                      </View>
+                      <Text variant={textVariant} style={textStyle}>
+                        {t(account.copy)}
+                      </Text>
+                      {account.canLink && <LinkAccountButton isOffline={isOffline} onPress={openLink} />}
+                      <Button
+                        title={t('profile.privacy')}
+                        onPress={() => void Linking.openURL(`${PRIVACY_URL}?locale=${locale}`)}
+                        variant="secondary"
+                      />
+                    </Card>
+                  )}
+                  {wayOut}
+                  {account && (
+                    <Button
+                      ref={deleteButton}
+                      title={t('profile.delete_account')}
+                      onPress={askToDelete}
+                      variant="danger"
+                      // Beyond the gap of the column: the one action here that has no way back.
+                      style={{ marginTop: theme.spacing.lg }}
+                    />
+                  )}
+                </View>
               </View>
-            </View>
+            </>
           )}
         </TabQueryScreen>
       </BehindSheet>

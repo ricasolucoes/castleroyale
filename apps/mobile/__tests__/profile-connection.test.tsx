@@ -293,6 +293,8 @@ describe('the width of the profile', () => {
     expect(direction()).toBe('column');
     expect(maxWidth()).toBe(576);
     expect(sizeOf('Governador')).toBe(12);
+    expect(screen.queryByTestId('profile-art', { includeHiddenElements: true })).toBeNull();
+    expect(await screen.findByRole('header', { name: 'Conta' })).toBeTruthy();
   });
 
   it('is two columns from edge to edge on a tablet, with larger text', async () => {
@@ -302,9 +304,12 @@ describe('the width of the profile', () => {
 
     expect(direction()).toBe('row');
     expect(maxWidth()).toBeUndefined();
-    expect(sizeOf('Aureliano')).toBe(24);
-    expect(sizeOf('Governador')).toBe(14);
-    expect(sizeOf('Boreal')).toBe(18);
+    expect(sizeOf('Aureliano')).toBe(32);
+    expect(sizeOf('Governador')).toBe(16);
+    expect(sizeOf('Boreal')).toBe(24);
+    // An illustration, so only for the eye.
+    expect(screen.queryByTestId('profile-art')).toBeNull();
+    expect(screen.getByTestId('profile-art', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it.each([

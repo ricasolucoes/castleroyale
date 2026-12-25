@@ -70,7 +70,7 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
   const { isPending } = createAlliance;
   const missing = missingKey(name.trim(), tag.trim());
   const styles = StyleSheet.create({
-    form: { gap: theme.spacing.md },
+    form: { gap: isTablet ? theme.spacing.lg : theme.spacing.md },
     // Side by side on a tablet: the tag holds five characters, the name up to 32.
     fields: isTablet
       ? { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.lg }
@@ -105,6 +105,7 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
       <View testID="alliance-fields" style={styles.fields}>
         <View style={styles.name}>
           <TextField
+            isLarge={isTablet}
             label={t('alliance.name_label')}
             hint={t('alliance.name_hint')}
             error={errors.name && t(errors.name)}
@@ -126,6 +127,7 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
         <View style={styles.tag}>
           <TextField
             ref={tagInput}
+            isLarge={isTablet}
             label={t('alliance.tag_label')}
             hint={t('alliance.tag_hint')}
             error={errors.tag && t(errors.tag)}
@@ -146,13 +148,18 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
         </View>
       </View>
       <View style={styles.action}>
-        {errors.form && <ActionError message={t(errors.form)} />}
+        {errors.form && <ActionError isLarge={isTablet} message={t(errors.form)} />}
         {missing && (
-          <Text variant="label" color={theme.color.text.secondary}>
+          <Text
+            variant={isTablet ? 'heading' : 'label'}
+            color={theme.color.text.secondary}
+            style={{ fontWeight: theme.typography.label.weight }}
+          >
             {t(missing)}
           </Text>
         )}
         <Button
+          isLarge={isTablet}
           title={t(isPending ? 'alliance.creating' : 'alliance.create_cta')}
           accessibilityHint={missing ? t(missing) : undefined}
           loading={isPending}

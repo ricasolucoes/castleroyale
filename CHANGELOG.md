@@ -59,6 +59,10 @@
 - [x] **Aliança de um só membro** — diz que ainda não é possível receber outros
 - [x] **Pesquisa** — aviso de queda logo abaixo dos recursos e em duas linhas sem conexão, lista
       mais alta; sem a faixa de categorias quando a árvore inteira cabe na tela
+- [x] **Militar, Aliança e Perfil no tablet** — o conteúdo ocupa a altura da tela, com a
+      Embaixada, o Palácio e o soldado maiores e as ações na metade de baixo
+- [x] **Leitor de tela** — falha repetida volta a ser falada, tempos por extenso e estado
+      de cada tecnologia no próprio cartão; Escape fecha as folhas na web
 
 ### 🐛 Correções
 

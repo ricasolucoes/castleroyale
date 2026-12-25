@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccessibilityInfo, Dimensions, ScrollView, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, Image, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AllianceData, ErrorCode } from '@castleroyale/contracts';
@@ -330,5 +330,54 @@ describe('the alliance on a tablet', () => {
     expect(StyleSheet.flatten(intro.props['style']).maxWidth).toBe(576);
     const content = screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle'];
     expect(StyleSheet.flatten(content).maxWidth).toBeUndefined();
+  });
+
+  const HIDDEN_ART = { includeHiddenElements: true };
+  it.each([
+    ['the roster', JOINED, 'Membros'],
+    ['the founding form', NONE, 'Fundar uma aliança'],
+  ])('draws the embassy above %s, for the eye only and never on a phone', async (_name, data, title) => {
+    showOn(820, 1180);
+    request.mockResolvedValue(data);
+    open();
+    await screen.findByText(title);
+    expect(screen.queryByTestId('alliance-art')).toBeNull();
+    fireEvent(screen.getByTestId('alliance-art', HIDDEN_ART), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 788, height: 554 } },
+    });
+    // As tall as the room, less the air above and below the drawing.
+    const { height, top } = StyleSheet.flatten(screen.UNSAFE_getByType(Image).props['style']);
+    const scale = height / 1152;
+    expect((1039 - 245) * scale).toBeCloseTo(554 - 32 * 2);
+    expect(top + 245 * scale).toBeCloseTo(32);
+
+    act(() => showOn(360, 800));
+    expect(screen.queryByTestId('alliance-art', HIDDEN_ART)).toBeNull();
+  });
+
+  it('starts a full roster right after the name, with no room kept for the embassy', async () => {
+    showOn(820, 1180);
+    request.mockResolvedValue(withMembers(50));
+    open();
+    await screen.findByText('Membros');
+    // Its margins take back one of the two gaps around it, with or without a drawing.
+    const art = StyleSheet.flatten(screen.getByTestId('alliance-art', HIDDEN_ART).props['style']);
+    const { gap } = StyleSheet.flatten(
+      screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle'],
+    );
+    expect(art.marginVertical * 2).toBe(-gap);
+    expect(screen.UNSAFE_queryByType(Image)).toBeNull();
+  });
+
+  it.each([
+    ['a tablet', 820, 1180, 18],
+    ['a phone', 360, 800, 14],
+  ])('writes a refusal no smaller than the hints on %s', async (_name, width, height, size) => {
+    showOn(width, height);
+    await openFilled();
+    request.mockRejectedValueOnce(apiError('ALLIANCE_NAME_TAKEN'));
+    fireEvent.press(cta());
+    const refusal = await screen.findByText('Nome ou sigla já em uso. Troque um deles.');
+    expect(StyleSheet.flatten(refusal.props['style']).fontSize).toBe(size);
   });
 });

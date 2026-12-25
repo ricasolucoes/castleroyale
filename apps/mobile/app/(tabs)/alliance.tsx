@@ -4,6 +4,8 @@ import { KeyboardAvoidingView, View, type ScrollView, type TextInput } from 'rea
 import { AllianceRoster } from '@/features/alliance/components/AllianceRoster';
 import { CreateAllianceForm } from '@/features/alliance/components/CreateAllianceForm';
 import { useAllianceQuery } from '@/features/alliance/api/useAllianceQuery';
+import { EMBASSY_ART } from '@/shared/components/buildingArt';
+import { FittedArt } from '@/shared/components/FittedArt';
 import { TabQueryScreen } from '@/shared/components/TabQueryScreen';
 import { Text } from '@/shared/components/Text';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
@@ -62,6 +64,7 @@ export default function AllianceScreen() {
                 >
                   {t(can_create ? 'alliance.none' : 'alliance.cannot_create')}
                 </Text>
+                {isTablet && <FittedArt testID="alliance-art" art={EMBASSY_ART} />}
                 {can_create && <CreateAllianceForm tagInput={tagInput} onTagFocus={showAction} />}
               </>
             )

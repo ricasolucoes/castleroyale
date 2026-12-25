@@ -2,12 +2,17 @@ import { StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { AllianceData } from '@castleroyale/contracts';
 
+import { EMBASSY_ART } from '@/shared/components/buildingArt';
+import { FittedArt } from '@/shared/components/FittedArt';
 import { RowList } from '@/shared/components/RowList';
 import { Text } from '@/shared/components/Text';
 import { formatInteger } from '@/shared/utils/formatInteger';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
+
+/** Rows down a tablet's column up to which each one can be generous without a longer scroll. */
+const SHORT_COLUMN = 6;
 
 type AllianceRosterProps = {
   alliance: NonNullable<AllianceData['alliance']>;
@@ -26,6 +31,8 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
   // One size up on a tablet, but still the weight of running text.
   const textVariant = isTablet ? 'heading' : 'body';
   const textStyle = { fontWeight: theme.typography.body.weight } as const;
+  const half = Math.ceil(members.length / 2);
+  const isRoomy = isTablet && half <= SHORT_COLUMN;
   const styles = StyleSheet.create({
     identity: { gap: theme.spacing.xs },
     section: { gap: theme.spacing.sm },
@@ -37,7 +44,7 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
       gap: theme.spacing.md,
       minHeight: theme.minTouchTarget,
       paddingHorizontal: theme.spacing.md,
-      paddingVertical: isTablet ? theme.spacing.md : theme.spacing.sm,
+      paddingVertical: isRoomy ? theme.spacing.xl : isTablet ? theme.spacing.md : theme.spacing.sm,
     },
     name: { ...textStyle, flex: 1 },
     role: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
@@ -47,7 +54,6 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
   const isLeader = (member: (typeof members)[number]) => member.role === 'leader';
   const ordered = [...members.filter(isLeader), ...members.filter((member) => !isLeader(member))];
 
-  const half = Math.ceil(ordered.length / 2);
   const columns = isTablet ? [ordered.slice(0, half), ordered.slice(half)] : [ordered];
 
   const row = (member: (typeof members)[number]) => {
@@ -105,6 +111,8 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
           })}
         </Text>
       </View>
+
+      {isTablet && <FittedArt testID="alliance-art" art={EMBASSY_ART} />}
 
       <View style={styles.section}>
         <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'}>
