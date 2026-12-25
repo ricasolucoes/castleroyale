@@ -15,6 +15,23 @@ python3 tools/blender/montagem.py prova PREDIOS PECAS prova.png --tela 412x700  
 
 `montagem.py` precisa de Pillow e NumPy.
 
+## Peças do Mundo
+
+`mapa.py` tem o chão, as manchas de terreno, a água, a estrada, o relevo, as matas e os castelos do mapa. Uma casa tem 10 unidades e 256 px.
+
+```bash
+nice -n 10 $B -b --python-exit-code 1 -P tools/blender/castelo.py -- mapa --super 2 --amostras 24 --saida MAPA
+python3 tools/blender/montagem.py mapa MAPA apps/mobile/assets/map   # map_sprites.png, map_sprites.json e map_ground.jpg
+```
+
+- O app põe cada peça na sua casa em `rendering/scenery.ts`. A posição depende só do terreno e das coordenadas.
+- As manchas passam da casa e se desfazem, sem sombra (`plana=True`): a sombra escurecia a beira e mostrava cada carimbo.
+- O tamanho no mapa e o ponto do chão ficam em `MAPA`, em `montagem.py`.
+
+## Base dos prédios
+
+A placa do lote (`caixa` de 4,8 ou mais de lado, na altura do chão) vira terra que se desfaz na grama, e `meio_fio` põe pedras soltas e capim no lugar da guia inteira, que fazia cada prédio parecer uma ficha sobre o gramado. `PRADO` é a cor da grama da Cidade e do Mundo.
+
 ## Peças da cidade
 
 A tela monta a cena em camadas, porque a altura das fileiras muda com o aparelho. Cada nome é um alvo de `castelo.py`; `cidade` gera os quatro. Os arquivos ficam em `apps/mobile/assets/city/`, e os prédios em `apps/mobile/assets/city/buildings/`.
@@ -35,7 +52,7 @@ A tela monta a cena em camadas, porque a altura das fileiras muda com o aparelho
 ## Notas
 
 - Teste rápido: `--super 1 --amostras 10`.
-- Sem `--cpu`, usa a GPU por Metal. A primeira compilação dos shaders passou de 5 minutos na máquina carregada e foi interrompida; esse caminho não foi validado.
+- Sem `--cpu`, usa a GPU por Metal. A primeira compilação dos shaders levou 5 minutos em 2026-12-25; depois dela, a peça que levava 6 a 25 s na CPU leva quase o mesmo e deixa a CPU livre.
 - Cada imagem sai com um `.prompt.md` ao lado: script, SHA-256, commit, versão do Blender, data e parâmetros.
 - `montagem.py` otimiza todos os `*-level-*.png` da pasta; acima de 240 KB, arredonda a cor para 6 bits por canal.
 - Prédio novo: módulo em `predios/`, com `PREDIOS` e, se precisar, `ESCALA`, `COR` e `TIPO`. O formato está no cabeçalho de `castelo.py`. Módulo com erro é ignorado com aviso e só impede os prédios dele; nome não encontrado encerra com código 1.

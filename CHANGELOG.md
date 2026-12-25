@@ -23,8 +23,8 @@
       de que o treinamento ainda não existe
 - [x] **Aliança** — membros numa lista só, com o líder no topo e o jogador marcado; o
       formulário de fundação mostra as regras e o que falta preencher
-- [x] **Mapa do mundo** — estrada com aspecto de caminho de terra, planície mais discreta,
-      seleção que não encobre o castelo e malha do mapa durante o carregamento
+- [x] **Mapa do mundo** — terreno, matas, serras, rio, estrada e castelos em 3D no lugar dos
+      símbolos sobre quadrados, com o nome do governador e a sigla da aliança em cada cidade
 - [x] **Cidades no mapa** — a folha diz se a cidade é sua ou de outro jogador, e a sua tem
       "Entrar na cidade"
 - [x] **Militar e Aliança sem conexão** — os dados continuam na tela, com aviso

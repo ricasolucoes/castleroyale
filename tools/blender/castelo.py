@@ -62,6 +62,7 @@ COR = {                  # paleta única (linear aproximada, fator de base)
     "legume": (.70, .22, .04),
 }
 CALCADA = (.074, .083, .083)   # calçamento: escuro e frio, para guias claras e prédios marrons se destacarem
+PRADO = (.082, .132, .034)      # grama da Cidade e do Mundo, onde a base dos prédios se desfaz
 TIPO = {"patio": "grama"}   # cor nova -> acabamento; preenchido pelos módulos de predios/
 
 
@@ -109,7 +110,11 @@ class Malha:
                 uvs.extend((q.dot(tx), q.z) for q in p)
 
     def caixa(self, mat, c, s, ch=.025, tom=None, torto=0):
-        """Caixa com arestas chanfradas de verdade. c = centro da base."""
+        """Caixa com arestas chanfradas de verdade. c = centro da base. A placa do lote vira chão que se desfaz na grama."""
+        if tuple(c) == (0, 0, -.02) and min(s[0], s[1]) >= 4.8 and s[2] < .1:
+            z, q = c[2] + s[2], 4.6
+            self.faces("fundo:" + mat, [(-q, -q, z), (q, -q, z), (q, q, z), (-q, q, z)], [(0, 1, 2, 3)], tom=tom)
+            return
         hx, hy, hz = s[0] / 2, s[1] / 2, s[2] / 2
         ch = min(ch, hx * .6, hy * .6, hz * .6)
         V, idx = [], {}
@@ -656,7 +661,10 @@ class Malha:
             self.folhas((0.05, 0, .52), (.42, .24, .2), 130, .17, "palha")
 
     def meio_fio(self, lado, y=None, mat="bloco_escuro", alt=.16, larg=.24, vao=None, passo=.52):
-        """Quadrado de pedras de guia; vao = (início, fim) sem pedra no lado da frente."""
+        """Beira do lote: pedras soltas, meio enterradas, e capim; vao = (início, fim) livre no lado da frente.
+
+        Uma guia inteira em volta fazia cada prédio parecer uma ficha sobre a grama."""
+        solto = random.Random(int(lado * 100) + len(self.g))   # à parte: não muda o sorteio do resto do prédio
         L = lado / 2
         for s in range(4):
             with self.em(rot=90 * s):
@@ -665,7 +673,15 @@ class Malha:
                     x = -L + (i + .5) * lado / n
                     if s == 0 and vao and vao[0] < x < vao[1]:
                         continue
-                    self.caixa(mat, (x, -L, 0), (lado / n - .03, larg * self.r.uniform(.9, 1.1), alt * self.r.uniform(.8, 1.15)), .035, torto=.03)
+                    fundo, alto = larg * self.r.uniform(.9, 1.1), alt * self.r.uniform(.8, 1.15)
+                    self.r.uniform(-.03, .03), self.r.random()
+                    if solto.random() < .2:
+                        with self.em(x, -L + solto.gauss(0, .12), -.05, solto.uniform(-35, 35)):
+                            q = solto.uniform(.45, .8)
+                            self.caixa("bloco_escuro", (0, 0, 0), (q * lado / n, fundo * q * 1.3, alto), .05, tom=solto.random())
+                    for _ in range(5):
+                        with self.em(x + solto.gauss(0, .3), -L + solto.gauss(-.05, .2), 0, solto.uniform(0, 360), solto.uniform(1.1, 1.9)):
+                            moita(self, solto)
 
     def degraus(self, w, n=3, p=.18, a=.1, mat="bloco"):
         for i in range(n):
@@ -673,6 +689,14 @@ class Malha:
 
 
 # ------------------------------------------------------------------ prédios
+def moita(m, R, mat="grama"):
+    """Um tufo na origem, com sorteio próprio."""
+    for _ in range(5):
+        a, h = R.uniform(0, 6.28), R.uniform(.09, .19)
+        dx, dy, x, y = math.cos(a), math.sin(a), R.gauss(0, .06), R.gauss(0, .06)
+        m.faces(mat, [(x - dy * .02, y + dx * .02, 0), (x + dy * .02, y - dx * .02, 0), (x + dx * h * .5, y + dy * h * .5, h)], [(0, 1, 2)], tom=R.random())
+
+
 def capim(m, lado, n, evitar=lambda x, y: False, mat="grama"):
     R = m.r
     for _ in range(n):
@@ -1010,7 +1034,40 @@ def esc(c, k):
     return tuple(min(1, x * k) for x in c)
 
 
+def desfazer(mat, dentro, fora, ondas=.9, achatado=1., quadrado=True):
+    """O material some entre as distâncias dentro e fora do centro do modelo, com contorno irregular, e antes vira grama."""
+    t = mat.node_tree
+    N = Nos.__new__(Nos)
+    N.t = t
+    saida = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")
+    luz = saida.inputs[0].links[0].from_node
+    p = N.n("SeparateXYZ", i0=N.n("TexCoord").outputs["Object"])
+    e = 4. if quadrado else 2.
+    x, y = (N.conta("POWER", N.conta("ABSOLUTE", q), e) for q in (p.outputs[0], N.conta("MULTIPLY", p.outputs[1], achatado)))
+    d = N.conta("POWER", N.conta("ADD", x, y), 1 / e)
+    pos = N.n("NewGeometry").outputs["Position"]
+    for escala, forca in ((.55, ondas), (2.6, ondas * .55), (11., ondas * .3)):
+        r = N.n("TexNoise", Vector=pos, Scale=escala, Detail=2.).outputs[0]
+        d = N.conta("ADD", d, N.conta("MULTIPLY", N.conta("SUBTRACT", r, .5), forca * 2))
+    if quadrado and luz.type == "BSDF_PRINCIPLED" and luz.inputs["Base Color"].links:
+        c = luz.inputs["Base Color"].links[0].from_socket
+        t.links.new(N.mistura(N.faixa(d, dentro - .5, (dentro + fora) / 2), c, PRADO), luz.inputs["Base Color"])
+    mix = N.n("MixShader", i0=N.faixa(d, dentro, fora))
+    t.links.new(luz.outputs[0], mix.inputs[1])
+    t.links.new(N.n("BsdfTransparent").outputs[0], mix.inputs[2])
+    t.links.new(mix.outputs[0], saida.inputs[0])
+    return mat
+
+
 def material(nome, simples=False):
+    if nome.startswith("fundo:"):
+        if simples:
+            return material(nome[6:], True)
+        if nome not in bpy.data.materials:
+            mat = material(nome[6:]).copy()
+            mat.name = nome
+            desfazer(mat, 2.7, 3.35)
+        return bpy.data.materials[nome]
     chave = nome + ("_glb" if simples else "")
     if chave in bpy.data.materials:
         return bpy.data.materials[chave]
@@ -1167,6 +1224,8 @@ def criar(m, rot=0, nome="modelo"):
         at = me.attributes.new("tom", "FLOAT", "FACE")
         at.data.foreach_set("value", np.array(T, dtype=np.float32))
         me.materials.append(material(mat))
+        if mat.startswith("relevo"):
+            me.shade_smooth()
         ob = bpy.data.objects.new(me.name, me)
         ob["mat"] = mat
         ob.rotation_euler.z = math.radians(rot)
@@ -1247,9 +1306,10 @@ def render_predio(nome, a):
     return render_alfa(nome, a, PREDIOS[nome], (a.res, a.res), CELULA, BASE, -45, ESCALA.get(nome, 1))
 
 
-def render_alfa(nome, a, modelo, px, larg, base, rot, escala, lados=True):
+def render_alfa(nome, a, modelo, px, larg, base, rot, escala, lados=True, plana=False):
     """PNG transparente com sombra no alfa. larg = unidades na largura; base = altura, na imagem, da
-    origem do modelo; lados=False não atenua a sombra nas laterais (peça que vai de borda a borda)."""
+    origem do modelo; lados=False não atenua a sombra nas laterais (peça que vai de borda a borda);
+    plana=True não tem sombra, que escureceria a beira de uma mancha feita para se sobrepor a outras."""
     k = a.super
     alt = larg * px[1] / px[0]
     sc = cena(px[0] * k, px[1] * k, larg, alt / 2 - base, a.amostras, a.cpu)
@@ -1261,6 +1321,7 @@ def render_alfa(nome, a, modelo, px, larg, base, rot, escala, lados=True):
     bpy.ops.mesh.primitive_plane_add(size=max(40, larg * 2), location=(0, 0, -.03))
     pl = bpy.context.object
     pl.is_shadow_catcher = True
+    pl.hide_render = plana
     sc.render.filepath = tmp + "-t.png"
     bpy.ops.render.render(write_still=True)
     # segunda passada só para o alfa do objeto: a sombra é atenuada antes da borda
@@ -1314,7 +1375,7 @@ def exportar(objs, caminho):
 def render_peca(nome, a):
     p = PECAS[nome]
     if not p.get("opaca"):
-        return render_alfa(nome, a, p["modelo"], p["px"], p["larg"], p["base"], p.get("rot", 0), p.get("escala", 1), p.get("lados", True))
+        return render_alfa(nome, a, p["modelo"], p["px"], p["larg"], p["base"], p.get("rot", 0), p.get("escala", 1), p.get("lados", True), p.get("plana", False))
     sc = cena(*p["px"], p["larg"], 0, a.amostras, a.cpu)
     sc.render.film_transparent = False
     sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "JPEG", "RGB"
@@ -1330,7 +1391,8 @@ def render_peca(nome, a):
 TIPOS = {"pedra", "bloco", "telha", "madeira", "tabua", "palha", "reboco", "folha", "pano", "metal", "terra", "grama", "agua", "vidro", "luz"}
 FALHAS = {}              # módulo -> erro resumido
 ORIGEM = {}              # prédio ou peça -> arquivo do módulo
-PECAS = {}               # peças da cena da cidade, de cidade.py
+PECAS = {}               # peças da cena da cidade, de cidade.py, e do Mundo, de mapa.py
+GRUPOS = {}              # nome do módulo de peças -> os seus alvos
 
 
 def carregar_modulos():
@@ -1375,8 +1437,11 @@ def carregar_modulos():
             ESCALA.update(getattr(mod, "ESCALA", {}))
         ORIGEM.update({k: f for k in pr})
     import cidade
-    PECAS.update(cidade.PECAS)
-    ORIGEM.update({k: cidade.__file__ for k in PECAS})
+    import mapa
+    for mod in (cidade, mapa):
+        PECAS.update(mod.PECAS)
+        ORIGEM.update({k: mod.__file__ for k in mod.PECAS})
+        GRUPOS[mod.__name__] = list(mod.PECAS)
 
 
 def versao(raiz, fontes):
@@ -1427,7 +1492,7 @@ def main():
     if a.glb:
         os.makedirs(a.glb, exist_ok=True)
     carregar_modulos()
-    alvos = [*PREDIOS, *PECAS] if a.alvos == ["tudo"] else [y for x in a.alvos for y in (PECAS if x == "cidade" else [x])]
+    alvos = [*PREDIOS, *PECAS] if a.alvos == ["tudo"] else [y for x in a.alvos for y in GRUPOS.get(x, [x])]
     faltam = [x for x in alvos if x not in PREDIOS and x not in PECAS]
     if faltam:
         quebrados = "".join(f"\n  predios/{k}.py não carregou: {v}" for k, v in FALHAS.items())

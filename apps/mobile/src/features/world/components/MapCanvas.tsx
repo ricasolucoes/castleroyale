@@ -22,6 +22,8 @@ import {
 } from 'react-native-reanimated';
 import type { WorldTile } from '@castleroyale/contracts';
 
+import { CityPlates, type NamedMarker } from '@/features/world/components/CityPlates';
+import { useMapArt } from '@/features/world/components/useMapArt';
 import { ZoomControls } from '@/features/world/components/ZoomControls';
 import {
   clampCamera,
@@ -48,7 +50,8 @@ import {
   mapHairline,
 } from '@/features/world/rendering/castle';
 import { type TileBounds } from '@/features/world/rendering/cull';
-import { buildMapDrawCommands, type MapMarker } from '@/features/world/rendering/commands';
+import { buildMapDrawCommands } from '@/features/world/rendering/commands';
+import { drawField, drawPlacements } from '@/features/world/rendering/drawScenery';
 import { MARK_INK, mapInks } from '@/features/world/rendering/ink';
 import { lodForTileSize } from '@/features/world/rendering/lod';
 import {
@@ -58,6 +61,7 @@ import {
   ROAD_BED_WIDTH,
   type RoadLinks,
 } from '@/features/world/rendering/road';
+import { buildScenery } from '@/features/world/rendering/scenery';
 import {
   clampZoom,
   steppedZoom,
@@ -77,7 +81,7 @@ export type MapCanvasProps = {
   bounds: TileBounds;
   playerX: number;
   playerY: number;
-  cities?: readonly MapMarker[];
+  cities?: readonly NamedMarker[];
   /** Drawn as a reticle when it falls inside the loaded map. */
   selectedX?: number | null;
   selectedY?: number | null;
@@ -96,7 +100,7 @@ export type MapCanvasProps = {
 type Rect = { x: number; y: number; width: number; height: number };
 
 /**
- * Terrain marks.
+ * Terrain marks, for the map without its pictures: see `useMapArt`.
  *
  * Each terrain draws its own figure inside the tile, so terrain survives being
  * read in greyscale, by a colourblind player, or at a glance while panning.
@@ -265,6 +269,19 @@ function drawSelectionFrame(
   paint.setStrokeWidth(strokeWidth);
   canvas.drawPath(path, paint);
 }
+
+/** The veil of the selected tile, under its castle: over it, it would dull what the player picked. */
+function drawSelectionVeil(canvas: SkCanvas, inks: ReturnType<typeof mapInks>, tile: Rect): void {
+  const path = Skia.Path.Make();
+  path.addRect(tile);
+  const paint = Skia.Paint();
+  paint.setColor(Skia.Color(inks.pale));
+  paint.setAlphaf(0.2);
+  canvas.drawPath(path, paint);
+}
+
+/** How far over its tile a castle still answers to a touch, in tiles. */
+const CASTLE_ROOF = 0.45;
 
 /**
  * Animates the camera, keeping where it is going: whatever moves it next starts from
@@ -469,6 +486,11 @@ function MapScene({
     })();
   };
 
+  const art = useMapArt();
+  const scenery = useMemo(
+    () => buildScenery({ tiles, cities, bounds: extent }),
+    [tiles, cities, extent],
+  );
   const commands = useMemo(
     () => buildMapDrawCommands({ tiles, markers: cities, bounds: extent, tileSize, lod }),
     [tiles, cities, extent, tileSize, lod],
@@ -483,6 +505,39 @@ function MapScene({
     const drawsTerrainDetail = lod !== 'far';
     const hairline = mapHairline(tileSize);
     const inks = mapInks(theme);
+    const selection =
+      selectedX !== null &&
+      selectedY !== null &&
+      selectedX >= extent.minX &&
+      selectedX <= extent.maxX &&
+      selectedY >= extent.minY &&
+      selectedY <= extent.maxY
+        ? {
+            x: (selectedX - extent.minX) * tileSize,
+            y: (selectedY - extent.minY) * tileSize,
+            width: tileSize,
+            height: tileSize,
+          }
+        : null;
+    const finish = () => {
+      // The frame of the selected tile, over everything.
+      if (selection) {
+        drawSelectionFrame(canvas, inks, selection, { width, height }, Math.max(1.5, hairline * 1.5));
+      }
+      const nextPicture = recorder.finishRecordingAsPicture();
+      recorder.dispose();
+      return nextPicture;
+    };
+
+    // Nothing for the moment the pictures take to open: the other map would only blink.
+    if (art.status === 'loading') return finish();
+    if (art.status === 'ready') {
+      drawField(canvas, art.ground, { width, height, minX: extent.minX, minY: extent.minY }, tileSize);
+      drawPlacements(canvas, art.sprites, scenery.ground, tileSize);
+      if (selection) drawSelectionVeil(canvas, inks, selection);
+      drawPlacements(canvas, art.sprites, scenery.standing, tileSize);
+      return finish();
+    }
 
     // 1. Draw terrain base fills
     for (const command of commands) {
@@ -546,30 +601,8 @@ function MapScene({
     gridPaint.setStrokeWidth(1);
     canvas.drawPath(gridPath, gridPaint);
 
-    // 3. The veil of the selected tile, under its castle: over it, it would dull
-    // the very thing the player picked.
-    const selection =
-      selectedX !== null &&
-      selectedY !== null &&
-      selectedX >= extent.minX &&
-      selectedX <= extent.maxX &&
-      selectedY >= extent.minY &&
-      selectedY <= extent.maxY
-        ? {
-            x: (selectedX - extent.minX) * tileSize,
-            y: (selectedY - extent.minY) * tileSize,
-            width: tileSize,
-            height: tileSize,
-          }
-        : null;
-    if (selection) {
-      const veilPath = Skia.Path.Make();
-      veilPath.addRect(selection);
-      const veilPaint = Skia.Paint();
-      veilPaint.setColor(Skia.Color(inks.pale));
-      veilPaint.setAlphaf(0.2);
-      canvas.drawPath(veilPath, veilPaint);
-    }
+    // 3. The selected tile.
+    if (selection) drawSelectionVeil(canvas, inks, selection);
 
     // 4. Cities: a filled castle once a tile is big enough to hold one, a dot below that.
     for (const command of commands) {
@@ -607,18 +640,19 @@ function MapScene({
       canvas.drawPath(castlePath, edgePaint);
     }
 
-    // 5. The frame of the selected tile, over everything.
-    if (selection) {
-      drawSelectionFrame(canvas, inks, selection, { width, height }, Math.max(1.5, hairline * 1.5));
-    }
-
-    const nextPicture = recorder.finishRecordingAsPicture();
-    recorder.dispose();
-    return nextPicture;
-  }, [commands, theme, width, height, lod, tileSize, selectedX, selectedY, extent]);
+    return finish();
+  }, [art, scenery, commands, theme, width, height, lod, tileSize, selectedX, selectedY, extent]);
 
   const selectAt = (pointX: number, pointY: number) => {
-    const tile = tileAtPoint(pointX, pointY, camera.value, view, cities, theme.minTouchTarget);
+    const tile = tileAtPoint(
+      pointX,
+      pointY,
+      camera.value,
+      view,
+      cities,
+      theme.minTouchTarget,
+      art.status === 'ready' ? CASTLE_ROOF : 0,
+    );
     if (!tile) return;
 
     selectionFeedback();
@@ -717,6 +751,7 @@ function MapScene({
           </Canvas>
         </View>
       </GestureDetector>
+      {art.status === 'ready' && <CityPlates cities={cities} camera={camera} view={view} />}
       {selectedX === null && <ZoomControls limit={limit} onStep={stepZoom} />}
       {/* The sheet of a selected tile rises over this corner. */}
       {selectedX === null && (

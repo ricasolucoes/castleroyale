@@ -149,7 +149,9 @@ export function mapOrigin(camera: MapCamera, view: MapView): { x: number; y: num
  * The tile under a point of the frame, or null past the edge of the map.
  *
  * A city wins inside a full touch target around its centre. That only reaches
- * into a neighbour when the player has zoomed out below one target per tile.
+ * into a neighbour when the player has zoomed out below one target per tile. `roof` is how
+ * far over its own tile a castle stands, in tiles: there it is what the finger is on, unless
+ * another city is.
  */
 export function tileAtPoint(
   pointX: number,
@@ -158,6 +160,7 @@ export function tileAtPoint(
   view: MapView,
   cities: readonly { x: number; y: number }[],
   touchTarget: number,
+  roof = 0,
 ): { x: number; y: number } | null {
   const scale = view.tileSize * camera.zoom;
   const origin = mapOrigin(camera, view);
@@ -177,6 +180,10 @@ export function tileAtPoint(
 
   const x = Math.floor(tileX);
   const y = Math.floor(tileY);
+  const isCity = (cityX: number, cityY: number) =>
+    cities.some((city) => city.x === cityX && city.y === cityY);
+  if (y + 1 - tileY <= roof && isCity(x, y + 1) && !isCity(x, y)) return { x, y: y + 1 };
+
   const { minX, maxX, minY, maxY } = view.extent;
   return x >= minX && x <= maxX && y >= minY && y <= maxY ? { x, y } : null;
 }

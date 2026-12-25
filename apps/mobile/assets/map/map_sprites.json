@@ -1,0 +1,146 @@
+{
+  "patch_forest": {
+    "x": 16,
+    "y": 16,
+    "width": 448,
+    "height": 448,
+    "tiles": 1.75,
+    "foot": 0.5
+  },
+  "patch_hills": {
+    "x": 480,
+    "y": 16,
+    "width": 448,
+    "height": 448,
+    "tiles": 1.75,
+    "foot": 0.5
+  },
+  "patch_mountains": {
+    "x": 944,
+    "y": 16,
+    "width": 448,
+    "height": 448,
+    "tiles": 1.75,
+    "foot": 0.5
+  },
+  "shore": {
+    "x": 1360,
+    "y": 944,
+    "width": 320,
+    "height": 320,
+    "tiles": 1.25,
+    "foot": 0.5
+  },
+  "water": {
+    "x": 1696,
+    "y": 944,
+    "width": 320,
+    "height": 320,
+    "tiles": 1.25,
+    "foot": 0.5
+  },
+  "road": {
+    "x": 432,
+    "y": 1344,
+    "width": 128,
+    "height": 128,
+    "tiles": 0.5,
+    "foot": 0.5
+  },
+  "forest_a": {
+    "x": 944,
+    "y": 480,
+    "width": 320,
+    "height": 384,
+    "tiles": 1.5,
+    "foot": 0.7133
+  },
+  "forest_b": {
+    "x": 1280,
+    "y": 480,
+    "width": 320,
+    "height": 384,
+    "tiles": 1.5,
+    "foot": 0.7133
+  },
+  "forest_c": {
+    "x": 1616,
+    "y": 480,
+    "width": 320,
+    "height": 384,
+    "tiles": 1.5,
+    "foot": 0.7133
+  },
+  "hills_a": {
+    "x": 16,
+    "y": 944,
+    "width": 320,
+    "height": 384,
+    "tiles": 1.7,
+    "foot": 0.7133
+  },
+  "hills_b": {
+    "x": 352,
+    "y": 944,
+    "width": 320,
+    "height": 384,
+    "tiles": 1.7,
+    "foot": 0.7133
+  },
+  "mountains_a": {
+    "x": 688,
+    "y": 944,
+    "width": 320,
+    "height": 384,
+    "tiles": 1.8,
+    "foot": 0.7133
+  },
+  "mountains_b": {
+    "x": 1024,
+    "y": 944,
+    "width": 320,
+    "height": 384,
+    "tiles": 1.8,
+    "foot": 0.7133
+  },
+  "trees": {
+    "x": 16,
+    "y": 1344,
+    "width": 192,
+    "height": 192,
+    "tiles": 0.75,
+    "foot": 0.68
+  },
+  "rocks": {
+    "x": 224,
+    "y": 1344,
+    "width": 192,
+    "height": 192,
+    "tiles": 0.75,
+    "foot": 0.68
+  },
+  "castle_player": {
+    "x": 1408,
+    "y": 16,
+    "width": 448,
+    "height": 448,
+    "tiles": 1.75,
+    "foot": 0.68
+  },
+  "castle_ally": {
+    "x": 16,
+    "y": 480,
+    "width": 448,
+    "height": 448,
+    "tiles": 1.75,
+    "foot": 0.68
+  },
+  "castle_other": {
+    "x": 480,
+    "y": 480,
+    "width": 448,
+    "height": 448,
+    "tiles": 1.75,
+    "foot": 0.68
+  }
+}

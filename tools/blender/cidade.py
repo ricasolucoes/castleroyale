@@ -14,14 +14,13 @@ import random
 import bpy
 import numpy as np
 
-from castelo import BASE, CELULA, SEN_ELEV, Malha, Nos, capim, esc
+from castelo import BASE, CELULA, PRADO, SEN_ELEV, Malha, Nos, capim, esc
 
 LADO = 5.9               # guia dos prédios; eles usam ESCALA de 1,00 a 1,07, quase todos 1,00 ou 1,02
 ESC_MURO = 1.5           # a muralha tem a escala das torres do Palácio
-RUA = (.140, .158, .175)     # pedra das ruas: fria sob o sol quente, entre o verde do chão e a guia clara dos lotes
-GUIA = (.235, .25, .26)
-BARRO = (.125, .096, .062)
-PRADO = (.078, .099, .048)
+RUA = (.235, .215, .180)     # pedra das ruas: gasta e da cor da terra, para a rua não competir com os prédios
+GUIA = (.27, .25, .215)
+BARRO = (.205, .148, .082)
 
 
 def lote_vazio():
@@ -151,7 +150,7 @@ def _curva(pts, passo=.12):
 
 
 def rua(semente, caminhos, larg, alt):
-    """Rua de pedra irregular com beira de terra. Caminhos em (coluna 0..1, linha 0..1 de cima para baixo, meia largura)."""
+    """Trilha de terra com pedras esparsas e capim na beira. Caminhos em (coluna 0..1, linha 0..1 de cima para baixo, meia largura)."""
     m = Malha(semente)
     _materiais()
     R = m.r
@@ -180,12 +179,13 @@ def rua(semente, caminhos, larg, alt):
     Q = list(celulas(R, -X - .6, X + .6, -Y - .6, Y + .6, .57))
     q = np.array([c for c, _ in Q])
     for (c, P), a in zip(Q, dist(q[:, 0], q[:, 1])):
-        if a > .02 or (a > -.3 and R.random() < .07):
+        # trilha de terra com pedras em grupos, no meio: a rua toda calçada virava uma grade cinza sobre a cidade
+        grupo = math.sin(.62 * c[0] + fase[0]) + math.sin(.55 * c[1] + fase[1]) + .6 * math.sin(1.3 * c[0] - 1.1 * c[1] + fase[2])
+        if a > -.22 or grupo + R.uniform(-.7, .7) < .35:
             continue
-        guia = a > -.36
-        pedra_plana(m, "rua_guia" if guia else "rua_pedra", P, z=.13 if guia else .07 + R.uniform(-.015, .02))
+        pedra_plana(m, "rua_pedra", P, gap=.07, z=.05 + R.uniform(-.015, .015))
     beira = [(gx[j, i], gy[j, i]) for j, i in zip(*np.nonzero((D > .08) & (S < .12)))]
-    for px, py in R.sample(beira, int(len(beira) * .24)):                 # capim que invade a beira
+    for px, py in R.sample(beira, int(len(beira) * .5)):                 # capim que invade a beira
         with m.em(px, py, 0, 0, 1.5):
             capim(m, .1, 1, mat="prado_tufo")
     return m

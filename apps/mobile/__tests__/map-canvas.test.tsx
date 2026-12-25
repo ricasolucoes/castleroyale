@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { act, fireEvent, render, within, type RenderAPI } from '@testing-library/react-native';
 import { MapCanvas, type MapCanvasProps } from '../src/features/world/components/MapCanvas';
@@ -61,6 +61,8 @@ function land() {
   done?.(true);
 }
 
+/** Every picture drawn from the sheet of the map, in order. */
+const mockDrawImage = jest.fn();
 /** The colour of every path, its points and its stroke, in the order they are drawn. */
 const mockDrawPath = jest.fn();
 
@@ -84,8 +86,11 @@ jest.mock('@shopify/react-native-skia', () => {
     setAlphaf: jest.fn(),
     setStyle: jest.fn(),
     setStrokeCap: jest.fn(),
+    setShader: jest.fn(),
   };
   const makeRecordingCanvas = () => ({
+    drawRect: jest.fn(),
+    drawImageRectOptions: (...args: unknown[]) => mockDrawImage(...args),
     drawPath: (path: { points: [number, number][] }, paint: { color: string; strokeWidth: number }) =>
       mockDrawPath(paint.color, path.points, paint.strokeWidth),
     drawCircle: jest.fn(),
@@ -100,7 +105,11 @@ jest.mock('@shopify/react-native-skia', () => {
     Group: (props: any) => <View {...props} />,
     PaintStyle: { Fill: 0, Stroke: 1 },
     StrokeCap: { Butt: 0, Round: 1, Square: 2 },
+    FilterMode: { Linear: 1 },
+    MipmapMode: { Linear: 2 },
+    TileMode: { Repeat: 1 },
     Skia: {
+      Matrix: () => ({ translate: jest.fn(), scale: jest.fn() }),
       Path: {
         Make: () => {
           const points: [number, number][] = [];
@@ -128,6 +137,10 @@ jest.mock('@shopify/react-native-skia', () => {
     },
   };
 });
+
+/** Failed unless a test says otherwise: what it draws then is made of paths, which can be read. */
+let mockArt: unknown = { status: 'failed' };
+jest.mock('../src/features/world/components/useMapArt', () => ({ useMapArt: () => mockArt }));
 
 jest.mock('react-native-gesture-handler', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -171,8 +184,12 @@ jest.mock('react-native-gesture-handler', () => {
 jest.mock('react-native-reanimated', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ReactMock = require('react');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
   return {
     __esModule: true,
+    default: { View },
+    useAnimatedStyle: (read: () => unknown) => read(),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     useSharedValue: (init: any) => {
       const shared = ReactMock.useRef({ value: init }).current;
@@ -411,6 +428,64 @@ describe('MapCanvas Component', () => {
     act(() => useCameraStore.getState().resetTo(24, 18));
     view.rerender(<MapCanvas {...props} coveredBottom={180} />);
     expect(mockBeginRecording).toHaveBeenCalledTimes(recorded);
+  });
+
+  describe('with its pictures', () => {
+    const picture = { width: () => 1024, makeShaderOptions: jest.fn() };
+    const props = { tiles: TILES, bounds: HOME, playerX: 24, playerY: 18 };
+    const NAMED = [
+      { x: 24, y: 18, is_player_city: true, player_name: 'Aureliano', alliance_tag: 'AUR' },
+      { x: 25, y: 20, is_player_city: false, player_name: 'Beatriz', alliance_tag: 'AUR' },
+      { x: 22, y: 17, is_player_city: false, player_name: 'Baltasar', alliance_tag: null },
+      // From a server older than the names, and out of the loaded map.
+      { x: 21, y: 21, is_player_city: false },
+      { x: 90, y: 90, is_player_city: false, player_name: 'Longe' },
+    ];
+    beforeEach(() => {
+      mockDrawImage.mockClear();
+      mockDrawPath.mockClear();
+      mockArt = { status: 'ready', ground: picture, sprites: picture };
+    });
+    afterEach(() => {
+      mockArt = { status: 'failed' };
+    });
+    const inside = { includeHiddenElements: true };
+
+    it('names who lives in each city, and hides that from a screen reader, which has the list', () => {
+      const view = measure(render(<MapCanvas {...props} cities={NAMED} />));
+      expect(view.getAllByTestId('city-plate', inside)).toHaveLength(3);
+      for (const name of ['[AUR] Aureliano', '[AUR] Beatriz', 'Baltasar']) {
+        expect(view.getByText(name, inside)).toBeTruthy();
+        expect(view.queryByText(name)).toBeNull();
+      }
+    });
+
+    it('hangs the name under its city, in the middle', () => {
+      const view = measure(render(<MapCanvas {...props} cities={NAMED.slice(0, 1)} />));
+      const { width, transform } = StyleSheet.flatten(
+        view.getByTestId('city-plate', inside).props['style'],
+      );
+      const [{ translateX }, { translateY }] = transform;
+      expect(translateX + width / 2).toBeCloseTo(FRAME.width / 2);
+      expect(translateY).toBeCloseTo(FRAME.height / 2 + 22);
+    });
+
+    it('draws the castles from the sheet, and no line but the frame of the selected tile', () => {
+      const view = measure(render(<MapCanvas {...props} cities={NAMED} />));
+      expect(mockDrawImage.mock.calls.length).toBeGreaterThan(4);
+      expect(mockDrawPath).not.toHaveBeenCalled();
+      view.rerender(<MapCanvas {...props} cities={NAMED} selectedX={24} selectedY={18} />);
+      // The veil, and the frame in its two inks.
+      expect(mockDrawPath).toHaveBeenCalledTimes(3);
+    });
+
+    it('draws nothing while they open, instead of blinking from one map to the other', () => {
+      mockArt = { status: 'loading' };
+      const view = measure(render(<MapCanvas {...props} cities={NAMED} />));
+      expect(mockDrawImage).not.toHaveBeenCalled();
+      expect(mockDrawPath).not.toHaveBeenCalled();
+      expect(view.queryByTestId('city-plates', inside)).toBeNull();
+    });
   });
 
   describe.each(['light', 'dark'] as const)('gold in the %s theme', (scheme) => {

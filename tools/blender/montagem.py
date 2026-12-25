@@ -2,12 +2,14 @@
 
 uso: python3 montagem.py folha PASTA_DOS_PREDIOS [--chao city_ground_3d.jpg] [--so PREFIXO ...]
      python3 montagem.py pecas PASTA_DAS_PECAS
+     python3 montagem.py mapa PASTA_DAS_PECAS DESTINO
      python3 montagem.py prova PASTA_DOS_PREDIOS PASTA_DAS_PECAS SAIDA.png [--tela 412x700]
 folha otimiza todos os PASTA/*-level-*.png e grava folha.png com eles em 512, 206, 64 px e 64 px em cinza;
-sem --chao, o fundo é liso. pecas otimiza os PNG de peças da cidade que houver na pasta. prova monta a cena antiga, em grade e sem
+sem --chao, o fundo é liso. pecas otimiza os PNG de peças da cidade que houver na pasta. mapa junta as peças map_* em DESTINO/map_sprites.png, grava
+as posições em map_sprites.json e fecha a emenda de map_ground.jpg. prova monta a cena antiga, em grade e sem
 ruas, em 2x e sem alterar os arquivos: chão em cover, 4 colunas, 15 tipos de prédio e 3 lotes vazios, arvoredo e muralha.
 """
-import argparse, re, sys
+import argparse, datetime, json, re, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -122,6 +124,51 @@ def prova(P, pecas, destino, larg, alt):
     tela.save(destino, optimize=True)
 
 
+# nome -> (casas de largura, altura do chão na imagem a partir do alto, em partes); larg e base de mapa.py
+# o relevo aparece maior que a casa: assim vizinhos do mesmo terreno se encostam e a grade some
+MATA, COLINA, MONTANHA = ((t, 1 - 4.3 / 15) for t in (1.5, 1.7, 1.8))
+MAPA = {"patch_forest": (1.75, .5), "patch_hills": (1.75, .5), "patch_mountains": (1.75, .5), "shore": (1.25, .5), "water": (1.25, .5), "road": (.5, .5),
+        "forest_a": MATA, "forest_b": MATA, "forest_c": MATA, "hills_a": COLINA, "hills_b": COLINA, "mountains_a": MONTANHA, "mountains_b": MONTANHA,
+        "trees": (.75, 1 - 2.4 / 7.5), "rocks": (.75, 1 - 2.4 / 7.5),
+        "castle_player": (1.75, 1 - 5.6 / 17.5), "castle_ally": (1.75, 1 - 5.6 / 17.5), "castle_other": (1.75, 1 - 5.6 / 17.5)}
+
+
+def mapa(P, destino, margem=16, larg=2048):
+    """Folha única de sprites, com margem para os níveis de redução não misturarem vizinhos, e chão sem emenda."""
+    ims = sorted(((n, Image.open(P / f"map_{n}.png").convert("RGBA")) for n in MAPA), key=lambda i: -i[1].height)
+    pos, x, y, linha = {}, margem, margem, 0
+    for n, im in ims:
+        if x + im.width + margem > larg:
+            x, y, linha = margem, y + linha + margem, 0
+        pos[n] = (x, y)
+        x, linha = x + im.width + margem, max(linha, im.height)
+    f = Image.new("RGBA", (larg, y + linha + margem))
+    for n, im in ims:
+        f.paste(im, pos[n])
+    f = Image.fromarray(np.where(np.asarray(f)[..., 3:] == 0, 0, np.asarray(f)).astype(np.uint8), "RGBA")
+    paleta(f).save(destino / "map_sprites.png", optimize=True)
+    tam = dict(ims)
+    dados = {n: {"x": pos[n][0], "y": pos[n][1], "width": tam[n].width, "height": tam[n].height, "tiles": MAPA[n][0], "foot": round(MAPA[n][1], 4)} for n in MAPA}
+    (destino / "map_sprites.json").write_text(json.dumps(dados, indent=2) + "\n")
+    g = np.asarray(Image.open(P / "map_ground.jpg").convert("RGB")).astype(np.float32)
+    n = g.shape[0] * 4 // 5                  # 5 casas renderizadas, 4 usadas: a quinta se funde à primeira
+    e = g.shape[0] - n
+    t = np.linspace(0, 1, e)
+    t = (t * t * (3 - 2 * t))[:, None, None]
+    for _ in range(2):
+        a = g[:n].copy()
+        a[:e] = g[:e] * t + g[n:] * (1 - t)
+        g = a.transpose(1, 0, 2)
+    Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)).save(destino / "map_ground.jpg", quality=84, optimize=True)
+    desc = [f"- `{n}`: {(P / f'map_{n}.prompt.md').read_text().splitlines()[2]}" for n in MAPA]
+    origem = [l for l in (P / "map_forest_a.prompt.md").read_text().splitlines() if l.startswith(("- **Origem", "- **Script", "- **Commit", "- **Blender", "- **Par"))]
+    pe = [*origem, f"- **Data:** {datetime.date.today().isoformat()}"]
+    (destino / "map_sprites.prompt.md").write_text("\n".join(["# map_sprites.png", "", "Peças do Mundo numa folha só; posições em `map_sprites.json`. Alvos `mapa` de `castelo.py`.", "", *desc, "", *pe, "- **Pós-processamento:** `tools/blender/montagem.py mapa`, paleta de 256 cores RGBA"]) + "\n")
+    (destino / "map_ground.prompt.md").write_text("\n".join(["# map_ground.jpg", "", "Campo do Mundo visto de cima; 4 casas de lado, repete sem emenda. Alvo `map_ground` de `castelo.py`.", "", *pe, "- **Pós-processamento:** `tools/blender/montagem.py mapa` funde a quinta casa à primeira"]) + "\n")
+    for n in ("map_sprites.png", "map_ground.jpg"):
+        print(n, Image.open(destino / n).size, round((destino / n).stat().st_size / 1024), "KB")
+
+
 def conferir(img, P):
     for n, im in img.items():
         a = im.getchannel("A")
@@ -139,6 +186,9 @@ def main():
     f.add_argument("--so", nargs="+", default=(), metavar="PREFIXO", help="só os prédios com estes prefixos")
     f = sub.add_parser("pecas")
     f.add_argument("pasta", type=Path)
+    f = sub.add_parser("mapa")
+    f.add_argument("pasta", type=Path)
+    f.add_argument("destino", type=Path)
     f = sub.add_parser("prova")
     f.add_argument("predios", type=Path)
     f.add_argument("pecas", type=Path)
@@ -159,6 +209,8 @@ def main():
             if Image.open(f).mode != "P":
                 paleta(Image.open(f).convert("RGBA")).save(f, optimize=True)
         conferir({n: Image.open(a.pasta / f"{n}.png").convert("RGBA") for n in cheias + planas}, a.pasta)
+    elif a.modo == "mapa":
+        mapa(a.pasta, a.destino)
     else:
         prova(a.predios, a.pecas, a.saida, *map(int, a.tela.split("x")))
 
