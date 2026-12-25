@@ -116,9 +116,14 @@ async function failOrder(error: Error) {
 const queue = () => screen.queryByTestId('sheet-queue');
 const upgrade = () => screen.queryByRole('button', { name: /^Melhorar / });
 const refresh = () => screen.queryByRole('button', { name: 'Conferir a fila' });
-/** Answers the reread and waits for the strip behind the sheet to show it. */
+/**
+ * Answers the reread and waits for the scene to have it. The strip behind the sheet cannot
+ * tell: its queue may read the same as before.
+ */
 async function reread(...underConstruction: string[]) {
-  await act(async () => answer.resolve(cityWith(...underConstruction)));
+  const city = cityWith(...underConstruction);
+  await act(async () => answer.resolve(city));
+  await waitFor(() => expect(screen.UNSAFE_getByType(CityScene).props['city']).toEqual(city));
   const strip = within(screen.getByTestId('city-queue'));
   await strip.findByText(`${underConstruction.length} de 4 vagas em uso`);
 }
