@@ -22,7 +22,7 @@ export type TechnologyNodeCardProps = {
   ref?: ComponentProps<typeof Pressable>['ref'];
   technology: Technology;
   width: number;
-  /** One size up, on a tablet. */
+  /** On a tablet: larger, with the name beside the icon, for a card as wide as its category. */
   isLarge?: boolean;
   /** Resolves a prerequisite's code to its full record, for the name in what it requires. */
   technologyByCode: Map<string, Technology>;
@@ -114,7 +114,50 @@ export function TechnologyNodeCard({
   const level = `${technology.level}/${technology.max_level}`;
   const cornerSize = isLarge ? theme.spacing.xl : 20;
   const cornerIconSize = isLarge ? theme.spacing.lg : 12;
-  const requirementVariant = isLarge ? 'body' : 'caption';
+  const iconSize = isLarge ? theme.spacing['2xl'] : theme.spacing.xl;
+  const requirement = {
+    variant: isLarge ? 'heading' : 'caption',
+    color: theme.color.text.secondary,
+    // As large as a heading, but still a note.
+    style: isLarge && { fontWeight: theme.typography.body.weight },
+  } as const;
+
+  const icon = (
+    <MaterialCommunityIcons
+      name={technologyIcon(technology)}
+      size={iconSize}
+      color={theme.color.text.secondary}
+    />
+  );
+  const name = (
+    <Text
+      variant={isLarge ? 'title' : 'label'}
+      // Lighter than its category's title, which is as large.
+      style={isLarge && { fontWeight: theme.typography.label.weight }}
+    >
+      {t(technology.name_key)}
+    </Text>
+  );
+  const hasDetails = finishTimestamp !== null || missing.length > 0;
+  const details = (
+    <>
+      {finishTimestamp !== null && <Timer targetTimestamp={finishTimestamp} isLarge={isLarge} />}
+      {missing.slice(0, REQUIREMENTS_SHOWN).map((prerequisite) => {
+        const required = technologyByCode.get(prerequisite.code);
+        return (
+          <Text key={prerequisite.code} {...requirement}>
+            {t('technology.requires_level', {
+              technology: required ? t(required.name_key) : prerequisite.code,
+              level: prerequisite.level,
+            })}
+          </Text>
+        );
+      })}
+      {unlisted > 0 && (
+        <Text {...requirement}>{t('technology.requires_more', { count: unlisted })}</Text>
+      )}
+    </>
+  );
 
   return (
     <Pressable
@@ -144,19 +187,21 @@ export function TechnologyNodeCard({
     >
       <View
         style={{
-          gap: isLarge ? theme.spacing.sm : theme.spacing.xs,
-          padding: isLarge ? theme.spacing.md : theme.spacing.sm,
+          gap: theme.spacing.xs,
+          paddingVertical: theme.spacing.sm,
+          paddingHorizontal: isLarge ? theme.spacing.md : theme.spacing.sm,
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}>
-          <View style={{ flex: 1, alignItems: 'flex-start' }}>
-            <MaterialCommunityIcons
-              name={technologyIcon(technology)}
-              size={isLarge ? theme.spacing['2xl'] : theme.spacing.xl}
-              color={theme.color.text.secondary}
-            />
-          </View>
-          <Badge variant="neutral" label={level} isLarge={isLarge} style={{ alignSelf: 'center' }} />
+          {isLarge ? (
+            <>
+              {icon}
+              <View style={{ flex: 1, marginHorizontal: theme.spacing.xs }}>{name}</View>
+            </>
+          ) : (
+            <View style={{ flex: 1, alignItems: 'flex-start' }}>{icon}</View>
+          )}
+          <Badge variant="neutral" label={level} textVariant={isLarge ? 'heading' : undefined} style={{ alignSelf: 'center' }} />
           {offersResearch && (
             // An icon's own line is taller than its glyph, and could grow the row.
             <View
@@ -200,29 +245,14 @@ export function TechnologyNodeCard({
           )}
         </View>
 
-        <Text variant={isLarge ? 'heading' : 'label'}>{t(technology.name_key)}</Text>
-
-        {isInProgress && finishTimestamp !== null && <Timer targetTimestamp={finishTimestamp} />}
-
-        {missing.slice(0, REQUIREMENTS_SHOWN).map((prerequisite) => {
-          const required = technologyByCode.get(prerequisite.code);
-          return (
-            <Text
-              key={prerequisite.code}
-              variant={requirementVariant}
-              color={theme.color.text.secondary}
-            >
-              {t('technology.requires_level', {
-                technology: required ? t(required.name_key) : prerequisite.code,
-                level: prerequisite.level,
-              })}
-            </Text>
-          );
-        })}
-        {unlisted > 0 && (
-          <Text variant={requirementVariant} color={theme.color.text.secondary}>
-            {t('technology.requires_more', { count: unlisted })}
-          </Text>
+        {!isLarge && name}
+        {isLarge && hasDetails ? (
+          // Under the name, not under the icon.
+          <View style={{ gap: theme.spacing.xs, marginLeft: iconSize + theme.spacing.sm }}>
+            {details}
+          </View>
+        ) : (
+          details
         )}
       </View>
 

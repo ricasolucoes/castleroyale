@@ -1,5 +1,7 @@
 import React from 'react';
-import { render, fireEvent, within } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
+import type { WorldMapCity } from '@castleroyale/contracts';
+import { act, render, fireEvent, within } from '@testing-library/react-native';
 import { WorldTileDetailSheet } from '../src/features/world/components/WorldTileDetailSheet';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -106,6 +108,59 @@ describe('WorldTileDetailSheet', () => {
     expect(queryByText(/world\.distance_from_city/)).toBeNull();
     fireEvent.press(getByText('world.enter_city'));
     expect(onEnterCity).toHaveBeenCalledTimes(1);
+  });
+
+  describe("the city's owner", () => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    afterEach(() => act(() => Dimensions.set(initial)));
+
+    const theirs: WorldMapCity = {
+      id: 'c',
+      name_key: 'city.starter_name',
+      x: 10,
+      y: 20,
+      is_player_city: false,
+    };
+    const yours = { ...theirs, is_player_city: true };
+    const LEONOR = 'world.city_of {"player":"Leonor"}';
+    const LOBO = 'world.city_alliance {"tag":"LOBO"}';
+    const NONE = 'world.city_no_alliance';
+
+    describe.each([
+      ['a phone', 320, 693],
+      ['a tablet', 820, 1180],
+    ])('on %s', (_device, width, height) => {
+      it.each<[string, WorldMapCity, string, string | null]>([
+        ['name and tag', { ...theirs, player_name: 'Leonor', alliance_tag: 'LOBO' }, LEONOR, LOBO],
+        ['no alliance', { ...theirs, player_name: 'Leonor', alliance_tag: null }, LEONOR, NONE],
+        ['a name and no tag field', { ...theirs, player_name: 'Leonor' }, LEONOR, null],
+        ['neither field, as older servers', theirs, 'world.other_city', null],
+        ['both null', { ...theirs, player_name: null, alliance_tag: null }, 'world.other_city', null],
+        ['your own, with a tag', { ...yours, player_name: 'Eu', alliance_tag: 'LOBO' }, 'world.your_city', LOBO],
+        ['your own, with none', { ...yours, player_name: 'Eu', alliance_tag: null }, 'world.your_city', null],
+      ])('says what is known with %s', (_case, city, title, alliance) => {
+        const size = { width, height, scale: 1, fontScale: 1 };
+        act(() => Dimensions.set({ window: size, screen: size }));
+        const { getByRole, queryAllByText } = render(
+          <WorldTileDetailSheet
+            tile={mockTile}
+            status="ready"
+            open
+            city={city}
+            onClose={jest.fn()}
+            onRetry={jest.fn()}
+            onReset={jest.fn()}
+            onEnterCity={jest.fn()}
+          />,
+        );
+        // Never cut: the title wraps.
+        expect(getByRole('header')).toHaveTextContent(title);
+        expect(getByRole('header').props['numberOfLines']).toBeUndefined();
+        expect(
+          queryAllByText(/^world\.city_(alliance|no_alliance)/).map((text) => text.props['children']),
+        ).toEqual(alliance ? [alliance] : []);
+      });
+    });
   });
 
   describe('the terrain under a city', () => {

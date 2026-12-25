@@ -40,15 +40,31 @@ const CARDS_PER_ROW = 2;
  * The narrowest card that still holds the longest single word of any catalogue
  * name ("Weaponsmithing", "fortificaciones") between its padding and border.
  * Only the word grows with the system's font size.
+ *
+ * On a tablet the word shares its line with the icon, the level and the state's badge.
  */
 export function minTechnologyCardWidth(
   spacing: AppTheme['spacing'],
   fontScale: number,
   isLarge = false,
 ): number {
-  const longestWord = isLarge ? spacing['3xl'] * 3 : spacing['3xl'] * 2 + spacing.lg;
-  const padding = isLarge ? spacing.md : spacing.sm;
-  return Math.ceil(longestWord * fontScale) + (padding + 1) * 2;
+  if (!isLarge) {
+    const longestWord = spacing['3xl'] * 2 + spacing.lg;
+    return Math.ceil(longestWord * fontScale) + (spacing.sm + 1) * 2;
+  }
+
+  const longestWord = spacing['3xl'] * 4;
+  const level = spacing['2xl'];
+  const icon = spacing['2xl'] + spacing.sm;
+  const levelPadding = spacing.sm + (spacing.sm + 1) * 2;
+  const stateBadge = spacing.xs + spacing.xl;
+  return (
+    Math.ceil((longestWord + level) * fontScale) +
+    icon +
+    levelPadding +
+    stateBadge +
+    (spacing.md + 1) * 2
+  );
 }
 
 /** Two equal cards to a row, or one when two would break a word. */
@@ -63,9 +79,9 @@ export function inTierOrder(technologies: readonly Technology[]): Technology[] {
 }
 
 /**
- * One category: a heading, then its cards in ascending `tier`, two to a row. A
- * card alone in the last row keeps its half. `tier` is the server's own
- * topological-depth field; this never re-derives graph structure.
+ * One category: a heading, then its cards in ascending `tier`, two to a row on a
+ * phone and one on a tablet. A card alone in a row of two keeps its half. `tier` is
+ * the server's own topological-depth field; this never re-derives graph structure.
  * A category with zero technologies in the current dataset renders nothing.
  */
 export function TechnologyCategorySection({
@@ -88,12 +104,12 @@ export function TechnologyCategorySection({
 
   if (technologies.length === 0) return null;
 
-  const cardWidth = technologyCardWidth(width, minCardWidth, theme.spacing.sm);
+  const cardWidth = isLarge ? width : technologyCardWidth(width, minCardWidth, theme.spacing.sm);
 
   return (
     <View
       onLayout={onLayout}
-      style={{ width, gap: isLarge ? theme.spacing.md : theme.spacing.sm }}
+      style={{ width, gap: theme.spacing.sm }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: isLarge ? theme.spacing.sm : theme.spacing.xs }}>
         <MaterialCommunityIcons

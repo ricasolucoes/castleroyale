@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import type { WorldTile } from '@castleroyale/contracts';
+import type { WorldMapCity, WorldTile } from '@castleroyale/contracts';
 
 import { CastleFigure } from './CastleFigure';
 import { BottomSheet } from '@/shared/components/BottomSheet';
@@ -8,7 +8,7 @@ import { SheetColumns, SheetContent, SheetText } from '@/shared/components/Sheet
 import { SheetHeader } from '@/shared/components/SheetHeader';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
-import { useTranslation } from '@/i18n/useTranslation';
+import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
 
 export type TileDetailStatus = 'ready' | 'loading' | 'stale' | 'error' | 'empty';
 
@@ -16,7 +16,7 @@ export type WorldTileDetailSheetProps = {
   tile: WorldTile | null;
   status: TileDetailStatus;
   open: boolean;
-  city?: { id: string; name_key: string; x: number; y: number; is_player_city: boolean } | null;
+  city?: WorldMapCity | null;
   /** Steps from the player's city, or null when the city's position is unknown. */
   distance?: number | null;
   /** Reports how much of the scene the content covers, so it can move out of the way. */
@@ -27,6 +27,17 @@ export type WorldTileDetailSheetProps = {
   /** Leaves the map for the player's own city. */
   onEnterCity: () => void;
 };
+
+/**
+ * The alliance of the city's owner, or null when there is nothing to say: a server that
+ * does not send the field has not said the owner has none.
+ */
+function allianceFact(city: WorldMapCity, t: TranslateFn): string | null {
+  if (city.alliance_tag) return t('world.city_alliance', { tag: city.alliance_tag });
+  const isKnownToHaveNone =
+    !city.is_player_city && Boolean(city.player_name) && city.alliance_tag === null;
+  return isKnownToHaveNone ? t('world.city_no_alliance') : null;
+}
 
 export function WorldTileDetailSheet({
   tile,
@@ -48,10 +59,16 @@ export function WorldTileDetailSheet({
 
   // Whose city it is, not its name: the server gives every city the same one.
   const title = city
-    ? t(city.is_player_city ? 'world.your_city' : 'world.other_city')
+    ? city.is_player_city
+      ? t('world.your_city')
+      : city.player_name
+        ? t('world.city_of', { player: city.player_name })
+        : t('world.other_city')
     : status === 'ready' && tile
       ? t(`world.terrain_name_${tile.terrain}`)
       : t('world.selected_tile');
+
+  const alliance = city && allianceFact(city, t);
 
   const message = {
     loading: 'world.tile_loading',
@@ -75,6 +92,8 @@ export function WorldTileDetailSheet({
       {status === 'ready' && tile && (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
+            {/* A phone has no room for it here: there it stands under the title. */}
+            {isTablet && alliance && <SheetText variant="label">{alliance}</SheetText>}
             {city?.is_player_city && <SheetText variant="label">{t(city.name_key)}</SheetText>}
             <SheetText variant="label">
               {t('world.coordinates', { x: tile.x, y: tile.y })}
@@ -155,7 +174,7 @@ export function WorldTileDetailSheet({
                 <View style={{ marginLeft: -theme.spacing.xs }}>{castle}</View>
               )}
               <View style={{ flex: 1 }}>
-                <SheetHeader title={title} onClose={onClose} />
+                <SheetHeader title={title} detail={alliance} onClose={onClose} />
               </View>
             </View>
             {facts}

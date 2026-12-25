@@ -2,13 +2,15 @@ import React from 'react';
 import { type ViewStyle } from 'react-native';
 import { useTheme } from '@/theme';
 import { Box } from './Box';
-import { Text } from './Text';
+import { Text, type TextVariant } from './Text';
 
 export interface BadgeProps {
   label: string;
   variant?: 'neutral' | 'success' | 'warning' | 'danger';
   /** One size up, on a tablet. */
   isLarge?: boolean;
+  /** Replaces the size `isLarge` chooses, to match the text beside it. */
+  textVariant?: TextVariant | undefined;
   style?: ViewStyle;
 }
 
@@ -19,7 +21,7 @@ export interface BadgeProps {
  * `success` `text.inverse` stops at 4.42:1. `badge-contrast.test.tsx` holds
  * every variant to AA in both themes.
  */
-export function Badge({ label, variant = 'neutral', isLarge = false, style }: BadgeProps) {
+export function Badge({ label, variant = 'neutral', isLarge = false, textVariant, style }: BadgeProps) {
   const theme = useTheme();
 
   const getBorderColor = () => {
@@ -51,7 +53,7 @@ export function Badge({ label, variant = 'neutral', isLarge = false, style }: Ba
         style,
       ]}
     >
-      <Text variant={isLarge ? 'numeric' : 'caption'} color={theme.color.text.primary}>
+      <Text variant={textVariant ?? (isLarge ? 'numeric' : 'caption')} color={theme.color.text.primary}>
         {label}
       </Text>
     </Box>

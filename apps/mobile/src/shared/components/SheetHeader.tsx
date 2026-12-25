@@ -8,20 +8,29 @@ import { useTranslation } from '@/i18n/useTranslation';
 
 export type SheetHeaderProps = {
   title: string;
+  /** One short fact about the title, right under it. */
+  detail?: string | null;
   onClose: () => void;
 };
 
 /** What a detail sheet is about, and the way out of it. */
-export function SheetHeader({ title, onClose }: SheetHeaderProps) {
+export function SheetHeader({ title, detail, onClose }: SheetHeaderProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-      <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'} style={{ flex: 1 }}>
-        {title}
-      </Text>
+      <View style={{ flex: 1 }}>
+        <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'}>
+          {title}
+        </Text>
+        {detail && (
+          <Text variant={isTablet ? 'heading' : 'label'} color={theme.color.text.secondary}>
+            {detail}
+          </Text>
+        )}
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('common.close')}

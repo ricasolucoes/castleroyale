@@ -195,20 +195,19 @@ export default function TechnologyTreeScreen() {
   const clockSkewMs = technologyQuery.dataUpdatedAt - Date.parse(data.server_time);
 
   // As many category columns as the measured width can hold, each wide enough
-  // for two cards side by side: one on a phone, two on a tablet.
+  // for its row of cards: one column on a phone, two on a tablet.
   const sectionGap = theme.spacing.lg;
-  const columnsOf = (cardWidth: number) =>
-    Math.max(
-      1,
-      Math.floor((treeWidth + sectionGap) / (cardWidth * 2 + theme.spacing.sm + sectionGap)),
-    );
+  const columnsOf = (cardWidth: number, cardsPerRow: number) => {
+    const rowWidth = cardWidth * cardsPerRow + theme.spacing.sm * (cardsPerRow - 1);
+    return Math.max(1, Math.floor((treeWidth + sectionGap) / (rowWidth + sectionGap)));
+  };
   const largeCardWidth = minTechnologyCardWidth(theme.spacing, window.fontScale, true);
   // One size up on a tablet, unless that would leave it a phone's single column.
-  const isLarge = isTablet && columnsOf(largeCardWidth) > 1;
+  const isLarge = isTablet && columnsOf(largeCardWidth, 1) > 1;
   const minCardWidth = isLarge
     ? largeCardWidth
     : minTechnologyCardWidth(theme.spacing, window.fontScale);
-  const columns = columnsOf(minCardWidth);
+  const columns = columnsOf(minCardWidth, isLarge ? 1 : 2);
 
   function trackCategory({ contentOffset, layoutMeasurement }: NativeScrollEvent) {
     const scrolled = contentOffset.y;

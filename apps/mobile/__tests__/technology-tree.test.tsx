@@ -250,8 +250,8 @@ describe('TechnologyTreeScreen', () => {
   it.each([
     { screen: 360, card: 160 },
     { screen: 412, card: 186 },
-    { screen: 820, card: 189 },
-  ])('gives a lone card half a row, with its whole name, at $screen pt', ({ screen, card }) => {
+    { screen: 820, card: 386 },
+  ])('gives a lone card half a row, or a tablet\'s whole one, with its whole name, at $screen pt', ({ screen, card }) => {
     const { getByTestId, getByText } = render(<TechnologyTreeScreen />);
     fireEvent(getByTestId('technology-tree'), 'layout', {
       nativeEvent: { layout: { width: screen - 32, height: 600, x: 0, y: 0 } },
@@ -356,16 +356,36 @@ describe('TechnologyTreeScreen', () => {
       [820, 1180],
       [1180, 820],
     ])('goes one up on a tablet, at %d x %d', (width, height) => {
-      expect(sizesAt(width, height)).toEqual({ heading: 24, name: 18, level: 16, requirement: 16 });
+      expect(sizesAt(width, height)).toEqual({ heading: 24, name: 24, level: 18, requirement: 18 });
     });
 
     it('keeps the two columns of a tablet when the system font is enlarged', () => {
       expect(sizesAt(820, 1180, 1.3)).toEqual(PHONE);
     });
 
+    it.each([
+      [1.18, 24],
+      [1.19, 14],
+    ])('on a tablet of 820 pt, at font scale %d, writes a name in %d', (fontScale, name) => {
+      expect(sizesAt(820, 1180, fontScale).name).toBe(name);
+    });
+
+    it.each([
+      ['two to a row on a phone', 360, 800, 160, 16],
+      ['one to a row on a tablet, with a larger countdown', 820, 1180, 386, 18],
+    ])('stands %s', (_name, width, height, cardWidth, timer) => {
+      const size = { width, height, scale: 1, fontScale: 1 };
+      act(() => Dimensions.set({ window: size, screen: size }));
+      const tree = within(render(<TechnologyTreeScreen />).getByTestId('technology-tree'));
+      expect(
+        StyleSheet.flatten(tree.getByRole('button', { name: /military_tech/ }).props['style']).width,
+      ).toBe(cardWidth);
+      expect(StyleSheet.flatten(tree.getByText(/^\d\d:\d\d:\d\d$/).props['style']).fontSize).toBe(timer);
+    });
+
     it('leaves the longest word room to grow with its size', () => {
       expect(minTechnologyCardWidth(spacing, 1)).toBe(130);
-      expect(minTechnologyCardWidth(spacing, 1, true)).toBe(170);
+      expect(minTechnologyCardWidth(spacing, 1, true)).toBe(344);
     });
   });
 
