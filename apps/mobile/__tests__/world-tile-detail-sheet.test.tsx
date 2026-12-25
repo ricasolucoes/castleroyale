@@ -141,7 +141,7 @@ describe('WorldTileDetailSheet', () => {
       ])('says what is known with %s', (_case, city, title, alliance) => {
         const size = { width, height, scale: 1, fontScale: 1 };
         act(() => Dimensions.set({ window: size, screen: size }));
-        const { getByRole, queryAllByText } = render(
+        const { getAllByText, getByRole, queryAllByText } = render(
           <WorldTileDetailSheet
             tile={mockTile}
             status="ready"
@@ -153,6 +153,11 @@ describe('WorldTileDetailSheet', () => {
             onEnterCity={jest.fn()}
           />,
         );
+        // Right under the title, on both.
+        if (alliance) {
+          const texts = getAllByText(/./).map((text) => text.props['children']);
+          expect(texts.slice(0, 2)).toEqual([title, alliance]);
+        }
         // Never cut: the title wraps.
         expect(getByRole('header')).toHaveTextContent(title);
         expect(getByRole('header').props['numberOfLines']).toBeUndefined();
@@ -161,6 +166,54 @@ describe('WorldTileDetailSheet', () => {
         ).toEqual(alliance ? [alliance] : []);
       });
     });
+  });
+
+  it("says an alliance is the player's own, with the same castle as the map", () => {
+    const props = {
+      tile: mockTile,
+      status: 'ready' as const,
+      open: true,
+      playerTag: 'AUR',
+      onClose: jest.fn(),
+      onRetry: jest.fn(),
+      onReset: jest.fn(),
+      onEnterCity: jest.fn(),
+    };
+    const city = { id: 'c', name_key: 'n', x: 10, y: 20, is_player_city: false, player_name: 'Leonor' };
+    const view = render(<WorldTileDetailSheet {...props} city={{ ...city, alliance_tag: 'AUR' }} />);
+    expect(view.getByText('world.your_alliance {"tag":"AUR"}')).toBeTruthy();
+    expect(view.getByTestId('castle-ally')).toBeTruthy();
+
+    view.rerender(<WorldTileDetailSheet {...props} city={{ ...city, alliance_tag: 'LOBO' }} />);
+    expect(view.getByText('world.city_alliance {"tag":"LOBO"}')).toBeTruthy();
+    expect(view.getByTestId('castle-city')).toBeTruthy();
+
+    view.rerender(
+      <WorldTileDetailSheet {...props} city={{ ...city, is_player_city: true, alliance_tag: 'AUR' }} />,
+    );
+    expect(view.getByText('world.city_alliance {"tag":"AUR"}')).toBeTruthy();
+    expect(view.getByTestId('castle-player')).toBeTruthy();
+  });
+
+  it('reports the height of the whole sheet, handle included, and none once closed', () => {
+    const onHeightChange = jest.fn();
+    const props = {
+      tile: mockTile,
+      status: 'ready' as const,
+      onHeightChange,
+      onClose: jest.fn(),
+      onRetry: jest.fn(),
+      onReset: jest.fn(),
+      onEnterCity: jest.fn(),
+    };
+    const view = render(<WorldTileDetailSheet {...props} open />);
+    const { height } = view.getByTestId('gorhom-bottom-sheet').props['handleStyle'];
+    fireEvent(view.getByText('world.terrain_name_forest'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 200 } },
+    });
+    expect(onHeightChange).toHaveBeenLastCalledWith(200 + height);
+    view.rerender(<WorldTileDetailSheet {...props} open={false} />);
+    expect(onHeightChange).toHaveBeenLastCalledWith(0);
   });
 
   describe('the terrain under a city', () => {

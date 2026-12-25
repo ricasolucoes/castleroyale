@@ -30,6 +30,7 @@ import {
   mapOrigin,
   panCamera,
   revealTile,
+  SELECTION_GAP,
   tileAtPoint,
   tileExtent,
   tileSizeForFrame,
@@ -80,7 +81,7 @@ export type MapCanvasProps = {
   /** Drawn as a reticle when it falls inside the loaded map. */
   selectedX?: number | null;
   selectedY?: number | null;
-  /** Height of the sheet open over the map, so the selected tile is kept above it. */
+  /** Height of the sheet open over the map, so the selected tile is kept above it. 0 until measured. */
   coveredBottom?: number;
   /** Extra controls, in the corner opposite the one that returns to the city. */
   actions?: ReactNode;
@@ -211,9 +212,6 @@ function linksOf(rect: Rect, cells: ReadonlySet<string>): RoadLinks {
     right: cells.has(cellKey(rect, 1, 0)),
   };
 }
-
-/** How far outside the selected tile its frame sits: a castle fills the tile. */
-const SELECTION_GAP = 0.14;
 
 /**
  * Four corner brackets around the selected tile. Pale over a dark edge: gold would
@@ -398,7 +396,6 @@ function MapScene({
   );
 
   // Apart from the theme, so that a worklet does not copy all of it to the UI thread.
-  const { minTouchTarget: revealGap } = theme;
   const { base: glideTime } = theme.motion;
 
   // One effect for everything that moves the camera from outside a gesture: two
@@ -429,8 +426,9 @@ function MapScene({
         current.zoom === previousHome.zoom;
       // A new frame, new terrain or a sheet opening or closing moves the limits.
       const next =
-        selectedY !== null
-          ? revealTile(selectedY, current, view, revealGap)
+        // Before the sheet is measured, a first move would be to the wrong place.
+        selectedX !== null && selectedY !== null && view.coveredBottom > 0
+          ? revealTile({ x: selectedX, y: selectedY }, current, view)
           : isHome
             ? home
             : clampCamera(current, view);
@@ -445,7 +443,6 @@ function MapScene({
     resetCount,
     selectedX,
     selectedY,
-    revealGap,
     glideTime,
   ]);
 

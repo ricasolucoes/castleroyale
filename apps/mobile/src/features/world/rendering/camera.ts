@@ -181,11 +181,58 @@ export function tileAtPoint(
   return x >= minX && x <= maxX && y >= minY && y <= maxY ? { x, y } : null;
 }
 
-/** Slides the map up just enough to keep a selected tile clear of the open sheet. */
-export function revealTile(tileY: number, camera: MapCamera, view: MapView, gap: number): MapCamera {
+/** How far outside the selected tile its frame sits, as a fraction of the tile. */
+export const SELECTION_GAP = 0.14;
+/** The same, out to the dark edge of that frame. */
+const SELECTION_REACH = 0.2;
+
+/** What stays in sight around the frame of the selected tile, in tiles. */
+const REVEAL_SIDE = 1;
+const REVEAL_BELOW = 2;
+
+/**
+ * How far to slide, in points, for the span to lie between two limits: the least that
+ * does, and nothing for less than the eye can see. The near limit wins if both cannot hold.
+ */
+function slideBetween(start: number, size: number, near: number, far: number): number {
   'worklet';
+  const slide = Math.min(start - near, Math.max(0, start + size - far));
+  return Math.abs(slide) < 0.5 ? 0 : slide;
+}
+
+/**
+ * Slides the map just enough to show a selected tile with its frame and the ground around
+ * it: a tile on either side, two above the open sheet, and none of it under the panel at
+ * the top, which `edgeSlack` stands for. Where that does not fit, as at a high zoom, the
+ * ground gives way first, then the panel, and the tile last.
+ */
+export function revealTile(
+  tile: { x: number; y: number },
+  camera: MapCamera,
+  view: MapView,
+): MapCamera {
+  'worklet';
+  const { frame, extent } = view;
   const scale = view.tileSize * camera.zoom;
-  const bottom = mapOrigin(camera, view).y + (tileY + 1 - view.extent.minY) * scale;
-  const hidden = view.coveredBottom > 0 ? bottom + gap - (view.frame.height - view.coveredBottom) : 0;
-  return clampCamera({ ...camera, y: camera.y + Math.max(0, hidden) / scale }, view);
+  const origin = mapOrigin(camera, view);
+  const reach = SELECTION_REACH * scale;
+
+  const side = Math.max(0, Math.min(reach + REVEAL_SIDE * scale, (frame.width - scale) / 2));
+
+  const floor = Math.max(0, frame.height - view.coveredBottom);
+  const ceiling = Math.max(0, Math.min(view.edgeSlack, floor - scale - reach * 2));
+  const spare = Math.max(0, floor - ceiling - scale);
+  const above = Math.min(reach, spare / 2);
+  const below = Math.min(reach + REVEAL_BELOW * scale, spare - above);
+
+  const left = origin.x + (tile.x - extent.minX) * scale;
+  const top = origin.y + (tile.y - extent.minY) * scale;
+  return clampCamera(
+    {
+      zoom: camera.zoom,
+      x: camera.x + slideBetween(left, scale, side, frame.width - side) / scale,
+      y: camera.y + slideBetween(top, scale, ceiling + above, floor - below) / scale,
+    },
+    view,
+  );
 }

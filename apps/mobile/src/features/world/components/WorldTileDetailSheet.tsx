@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import type { WorldMapCity, WorldTile } from '@castleroyale/contracts';
 
@@ -6,6 +7,7 @@ import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
 import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { SheetHeader } from '@/shared/components/SheetHeader';
+import { castleMarker, type CastleMarker } from '@/features/world/rendering/castle';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
@@ -17,9 +19,11 @@ export type WorldTileDetailSheetProps = {
   status: TileDetailStatus;
   open: boolean;
   city?: WorldMapCity | null;
+  /** Tag of the player's alliance, or null when there is none or it is unknown. */
+  playerTag?: string | null;
   /** Steps from the player's city, or null when the city's position is unknown. */
   distance?: number | null;
-  /** Reports how much of the scene the content covers, so it can move out of the way. */
+  /** Reports how much of the scene the sheet covers, 0 once closed, so it can move out of the way. */
   onHeightChange?: (height: number) => void;
   onClose: () => void;
   onRetry: () => void;
@@ -32,8 +36,16 @@ export type WorldTileDetailSheetProps = {
  * The alliance of the city's owner, or null when there is nothing to say: a server that
  * does not send the field has not said the owner has none.
  */
-function allianceFact(city: WorldMapCity, t: TranslateFn): string | null {
-  if (city.alliance_tag) return t('world.city_alliance', { tag: city.alliance_tag });
+function allianceFact(
+  city: WorldMapCity,
+  marker: CastleMarker | null,
+  t: TranslateFn,
+): string | null {
+  if (city.alliance_tag) {
+    return t(marker === 'ally' ? 'world.your_alliance' : 'world.city_alliance', {
+      tag: city.alliance_tag,
+    });
+  }
   const isKnownToHaveNone =
     !city.is_player_city && Boolean(city.player_name) && city.alliance_tag === null;
   return isKnownToHaveNone ? t('world.city_no_alliance') : null;
@@ -44,6 +56,7 @@ export function WorldTileDetailSheet({
   status,
   open,
   city = null,
+  playerTag = null,
   distance = null,
   onHeightChange,
   onClose,
@@ -54,6 +67,11 @@ export function WorldTileDetailSheet({
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
+  const handleHeight = theme.spacing.xl;
+
+  useEffect(() => {
+    if (!open) onHeightChange?.(0);
+  }, [open, onHeightChange]);
 
   if (!open) return null;
 
@@ -68,7 +86,8 @@ export function WorldTileDetailSheet({
       ? t(`world.terrain_name_${tile.terrain}`)
       : t('world.selected_tile');
 
-  const alliance = city && allianceFact(city, t);
+  const marker = city && castleMarker(city, playerTag);
+  const alliance = city && allianceFact(city, marker, t);
 
   const message = {
     loading: 'world.tile_loading',
@@ -78,9 +97,9 @@ export function WorldTileDetailSheet({
     ready: null,
   }[status];
 
-  const castle = city && (
+  const castle = marker && (
     <CastleFigure
-      marker={city.is_player_city ? 'player' : 'city'}
+      marker={marker}
       tileSize={isTablet ? theme.spacing['3xl'] : theme.minTouchTarget}
       ground="sheet"
     />
@@ -92,8 +111,6 @@ export function WorldTileDetailSheet({
       {status === 'ready' && tile && (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
-            {/* A phone has no room for it here: there it stands under the title. */}
-            {isTablet && alliance && <SheetText variant="label">{alliance}</SheetText>}
             {city?.is_player_city && <SheetText variant="label">{t(city.name_key)}</SheetText>}
             <SheetText variant="label">
               {t('world.coordinates', { x: tile.x, y: tile.y })}
@@ -139,9 +156,15 @@ export function WorldTileDetailSheet({
   );
 
   return (
-    <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
+    <BottomSheet
+      accessibilityViewIsModal
+      enablePanDownToClose
+      // The library's own height, set here because the sheet covers that much more.
+      handleStyle={{ height: handleHeight }}
+      onClose={onClose}
+    >
       <View
-        onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}
+        onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height + handleHeight)}
         style={
           !isTablet && {
             gap: theme.spacing.sm,
@@ -152,7 +175,7 @@ export function WorldTileDetailSheet({
       >
         {isTablet ? (
           // The castle stands beside the facts, so the title starts where every sheet's does.
-          <SheetContent title={title} onClose={onClose}>
+          <SheetContent title={title} detail={alliance} onClose={onClose}>
             <SheetColumns
               hasWideMain
               main={

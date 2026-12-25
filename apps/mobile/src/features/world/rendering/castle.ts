@@ -5,7 +5,21 @@ import type { PathSink } from './path';
 
 type Rect = { x: number; y: number; width: number; height: number };
 
-export type CastleMarker = 'player' | 'city';
+/** `ally` is the city of another member of the player's alliance. */
+export type CastleMarker = 'player' | 'ally' | 'city';
+
+type MarkedCity = { is_player_city: boolean; alliance_tag?: string | null };
+
+/** The tag of the player's alliance, or null when there is none or the server omits it. */
+export function playerAllianceTag(cities: readonly MarkedCity[]): string | null {
+  return cities.find((city) => city.is_player_city)?.alliance_tag ?? null;
+}
+
+/** A tag names one alliance: the server keeps them unique within a world. */
+export function castleMarker(city: MarkedCity, playerTag: string | null): CastleMarker {
+  if (city.is_player_city) return 'player';
+  return playerTag && city.alliance_tag === playerTag ? 'ally' : 'city';
+}
 
 /** How far the crown and the outline reach past the tile, as a fraction of it. */
 export const CASTLE_BLEED = 0.05;
@@ -31,7 +45,8 @@ export const CASTLE_SEAM = 0.6;
  * Terrain is the same in both themes, so the player's gold and its edge both come
  * from the dark palette: the light gold is tuned for light surfaces and sinks into
  * terrain, and the light `hud.panel` is too pale around gold. The other cities
- * swap fill and edge with the theme.
+ * swap fill and edge with the theme, allies among them: no other token stands off both
+ * the edge and the terrain, so an ally is told by its flags.
  *
  * On a sheet the edge is `hud.edge`: `hud.panel` is almost the sheet's own colour,
  * and with it went the pole that holds the banner to the keep. The bare ground of the
@@ -115,8 +130,8 @@ export function addCastleFigure(
   path.quadTo(cx, bottom - gateH, cx + gateW * 0.5, bottom - gateH * 0.6);
   path.lineTo(cx + gateW * 0.5, bottom);
 
-  // What tells the two apart without colour: a crown over the player's own keep,
-  // a banner on a pole over anyone else's.
+  // What tells them apart without colour: a crown over the player's own keep, a flag
+  // with two tails on each tower of an ally, one small pennant over anyone else's keep.
   const top = bottom - keepH;
   if (marker === 'player') {
     const base = top - ch * 0.1;
@@ -134,6 +149,18 @@ export function addCastleFigure(
     crownGap?.lineTo(keepRight, top + ch * 0.08);
     crownGap?.lineTo(keepLeft, top + ch * 0.08);
     crownGap?.close();
+  } else if (marker === 'ally') {
+    for (const side of [-1, 1]) {
+      const pole = cx + side * (cw - towerW) * 0.5;
+      const flagTop = bottom - towerH - ch * 0.72;
+      const flagBottom = flagTop + ch * 0.34;
+      path.moveTo(pole, bottom - towerH);
+      path.lineTo(pole, flagTop);
+      path.lineTo(pole + side * cw * 0.3, flagTop);
+      path.lineTo(pole + side * cw * 0.18, (flagTop + flagBottom) / 2);
+      path.lineTo(pole + side * cw * 0.3, flagBottom);
+      path.lineTo(pole, flagBottom);
+    }
   } else {
     path.moveTo(cx, top);
     path.lineTo(cx, top - ch * 0.42);

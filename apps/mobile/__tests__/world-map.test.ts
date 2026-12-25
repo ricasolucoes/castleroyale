@@ -22,6 +22,12 @@ import {
   type MapMarker,
 } from '../src/features/world/rendering/commands';
 import {
+  addCastleFigure,
+  CASTLE_BLEED,
+  castleMarker,
+  playerAllianceTag,
+} from '../src/features/world/rendering/castle';
+import {
   readWorldRegion,
   worldRegionCacheKey,
   writeWorldRegion,
@@ -209,6 +215,58 @@ describe('map draw commands', () => {
     expect(playerCommands).toHaveLength(1);
     expect(playerCommands[0]).toMatchObject({ shape: 'disc' });
     expect(playerCommands[0]?.points).toHaveLength(1);
+  });
+
+  it('draws the cities of the player\'s alliance apart, after the others and under the player', () => {
+    const allied = [
+      { ...markers[0]!, alliance_tag: 'AUR' },
+      { ...markers[1]!, alliance_tag: 'AUR' },
+      { ...markers[2]!, alliance_tag: 'LOBO' },
+    ];
+    const kinds = buildMapDrawCommands({ tiles, markers: allied, bounds, tileSize, lod: 'mid' })
+      .filter(isMarkerCommand)
+      .map((command) => [command.marker, command.points.length]);
+    expect(kinds).toEqual([['city', 1], ['ally', 1], ['player', 1]]);
+  });
+
+  it.each([
+    ['the same tag', 'AUR', 'AUR', 'ally'],
+    ['another tag', 'AUR', 'LOBO', 'city'],
+    ['no alliance', 'AUR', null, 'city'],
+    ['no tag field', 'AUR', undefined, 'city'],
+    ['a player with no alliance', null, 'AUR', 'city'],
+    ['neither with one', null, null, 'city'],
+    ['a server that sends no tags', undefined, undefined, 'city'],
+  ])('marks a city with %s', (_case, own, theirs, marker) => {
+    const tagged = (is_player_city: boolean, tag?: string | null) => ({
+      is_player_city,
+      ...(tag !== undefined && { alliance_tag: tag }),
+    });
+    const [yours, other] = [tagged(true, own), tagged(false, theirs)];
+    const tag = playerAllianceTag([other, yours]);
+    expect(castleMarker(other, tag)).toBe(marker);
+    expect(castleMarker(yours, tag)).toBe('player');
+  });
+
+  it('gives an ally two flags, inside the room a castle has around its tile', () => {
+    const draw = (marker: 'player' | 'ally' | 'city') => {
+      const points: [number, number][] = [];
+      const add = (x: number, y: number) => points.push([x, y]);
+      addCastleFigure(
+        { moveTo: add, lineTo: add, quadTo: () => 0, close: () => 0 },
+        marker,
+        { x: 0, y: 0, width: 1, height: 1 },
+      );
+      return points;
+    };
+    // Above every tower: only what tells the castles apart.
+    const flags = draw('ally').filter(([, y]) => y < 0.4);
+    expect(flags.filter(([x]) => x < 0.5)).toHaveLength(flags.length / 2);
+    expect(draw('city').filter(([x, y]) => x < 0.5 && y < 0.4)).toHaveLength(0);
+    for (const [x, y] of draw('ally')) {
+      // Half of the edge, which is a tenth of the tile, stays within the tile.
+      expect(Math.min(x, 1 - x, y, 1 - y)).toBeGreaterThanOrEqual(0.05 - CASTLE_BLEED);
+    }
   });
 
   it('draws the same cities at the near LOD, with nothing around them', () => {

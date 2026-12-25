@@ -11,9 +11,15 @@ import type { WorldTile } from '@castleroyale/contracts';
 
 import { cullTiles, type TileBounds } from './cull';
 import { groupTileBatches } from './batches';
+import { castleMarker, playerAllianceTag, type CastleMarker } from './castle';
 import type { MapLod } from './lod';
 
-export type MapMarker = { x: number; y: number; is_player_city: boolean };
+export type MapMarker = {
+  x: number;
+  y: number;
+  is_player_city: boolean;
+  alliance_tag?: string | null;
+};
 
 export type MapDrawCommand =
   | {
@@ -23,7 +29,7 @@ export type MapDrawCommand =
     }
   | {
       kind: 'marker';
-      marker: 'player' | 'city';
+      marker: CastleMarker;
       shape: 'dot' | 'disc';
       points: { cx: number; cy: number; r: number }[];
     };
@@ -60,7 +66,7 @@ function toMarkerPoint(
 
 function pushMarkerCommand(
   commands: MapDrawCommand[],
-  marker: 'player' | 'city',
+  marker: CastleMarker,
   shape: 'dot' | 'disc',
   source: readonly MapMarker[],
   bounds: TileBounds,
@@ -80,7 +86,7 @@ function pushMarkerCommand(
 /**
  * Deterministic and pure: identical input always produces a deep-equal
  * output. Order: terrain batches (already sorted by terrain), then city
- * commands, then player commands.
+ * commands, then ally commands, then player commands.
  */
 export function buildMapDrawCommands(input: BuildMapDrawCommandsInput): MapDrawCommand[] {
   const { tiles, markers, bounds, tileSize, lod } = input;
@@ -100,15 +106,19 @@ export function buildMapDrawCommands(input: BuildMapDrawCommandsInput): MapDrawC
   }
 
   const visibleMarkers = markers.filter((marker) => isMarkerInBounds(marker, bounds));
-  const playerMarkers = visibleMarkers.filter((marker) => marker.is_player_city);
-  const cityMarkers = visibleMarkers.filter((marker) => !marker.is_player_city);
+  const playerTag = playerAllianceTag(markers);
+  const markersOf = (kind: CastleMarker) =>
+    visibleMarkers.filter((marker) => castleMarker(marker, playerTag) === kind);
+  const playerMarkers = markersOf('player');
 
   if (lod === 'far') {
     pushMarkerCommand(commands, 'player', 'dot', playerMarkers, bounds, tileSize, tileSize / 4);
     return commands;
   }
 
-  pushMarkerCommand(commands, 'city', 'dot', cityMarkers, bounds, tileSize, tileSize / 4);
+  for (const kind of ['city', 'ally'] as const) {
+    pushMarkerCommand(commands, kind, 'dot', markersOf(kind), bounds, tileSize, tileSize / 4);
+  }
   pushMarkerCommand(commands, 'player', 'disc', playerMarkers, bounds, tileSize, tileSize / 3);
 
   return commands;

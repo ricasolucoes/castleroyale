@@ -156,13 +156,97 @@ describe('world map camera', () => {
     expect(tileAtPoint(10, 90, corner, view, [], 44)).toEqual({ x: 12, y: 6 });
   });
 
-  it('moves a selected tile clear of the sheet, and leaves a visible one alone', () => {
-    const view = viewFor(360, 670, { coveredBottom: 200 });
-    expect(revealTile(18, REST, view, 44)).toEqual(REST);
+  describe('with a tile selected', () => {
+    const SHEET = 254;
+    /** Room around the tile, in tiles: to each side of the frame, and down to the sheet. */
+    const room = (tile: { x: number; y: number }, camera: MapCamera, view: MapView) => {
+      const origin = mapOrigin(camera, view);
+      const scale = view.tileSize * camera.zoom;
+      const left = origin.x + (tile.x - view.extent.minX) * scale;
+      const top = origin.y + (tile.y - view.extent.minY) * scale;
+      return {
+        left: left / scale,
+        right: (view.frame.width - left - scale) / scale,
+        // Below the panel in the top corner.
+        top: (top - view.edgeSlack) / scale,
+        bottom: (view.frame.height - view.coveredBottom - top - scale) / scale,
+      };
+    };
+    const open = (width: number, height: number, overrides: Partial<MapView> = {}) =>
+      viewFor(width, height, { edgeSlack: 88, coveredBottom: SHEET, ...overrides });
 
-    const camera = revealTile(24, REST, view, 44);
-    const bottom = mapOrigin(camera, view).y + (25 - EXTENT.minY) * 44;
-    expect(bottom).toBeCloseTo(670 - 200 - 44);
+    it.each([
+      ['left', { x: 20, y: 17 }, 'x', -1],
+      ['right', { x: 28, y: 17 }, 'x', 1],
+      ['top', { x: 24, y: 11 }, 'y', -1],
+      ['bottom', { x: 24, y: 24 }, 'y', 1],
+    ] as const)('slides one near the %s only that way, until it has room', (_side, tile, axis, way) => {
+      const view = open(360, 670);
+      const camera = revealTile(tile, REST, view);
+      expect(Math.sign(camera[axis])).toBe(way);
+      expect(camera[axis === 'x' ? 'y' : 'x']).toBe(0);
+      const { left, right, top, bottom } = room(tile, camera, view);
+      expect(Math.min(left, right)).toBeGreaterThan(1.14);
+      expect(top).toBeGreaterThan(0.14);
+      expect(bottom).toBeGreaterThan(2.14);
+      // Once there, a second measure of the same sheet moves nothing.
+      expect(revealTile(tile, camera, view)).toEqual(camera);
+    });
+
+    it('leaves one alone that already has the room', () => {
+      expect(revealTile({ x: 25, y: 16 }, REST, open(360, 670))).toEqual(REST);
+      expect(revealTile({ x: 24, y: 18 }, REST, open(820, 1050))).toEqual(REST);
+    });
+
+    it.each([
+      [360, 688],
+      [412, 803],
+    ])('shows the city three left and two below the one selected in %ix%i', (width, height) => {
+      const view = open(width, height);
+      const { left, bottom } = room({ x: 21, y: 20 }, revealTile({ x: 24, y: 18 }, REST, view), view);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(bottom).toBeGreaterThanOrEqual(0);
+    });
+
+    it.each([
+      [320, 580],
+      [360, 688],
+      [412, 803],
+      [820, 1050],
+    ])('gives up ground, never the tile, at the closest zoom in %ix%i', (width, height) => {
+      const view = open(width, height);
+      for (const tile of [{ x: 20, y: 14 }, { x: 28, y: 22 }, { x: 24, y: 18 }]) {
+        const around = room(tile, revealTile(tile, { ...REST, zoom: MAX_MAP_ZOOM }, view), view);
+        for (const side of Object.values(around)) expect(side).toBeGreaterThan(0.1);
+      }
+    });
+
+    it('goes under the panel before it is cut, in a frame too short for both', () => {
+      const view = open(915, 300, { coveredBottom: 230 });
+      const { top, bottom } = room({ x: 24, y: 18 }, revealTile({ x: 24, y: 18 }, REST, view), view);
+      expect(top * view.tileSize + view.edgeSlack).toBeGreaterThanOrEqual(0);
+      expect(bottom).toBeGreaterThanOrEqual(0);
+    });
+
+    it.each([
+      [EXTENT.minX, EXTENT.minY],
+      [EXTENT.maxX, EXTENT.maxY],
+    ])('stops at the edge of the map for tile %i,%i, still in sight', (x, y) => {
+      const view = open(360, 670);
+      const camera = revealTile({ x, y }, REST, view);
+      expect(clampCamera(camera, view)).toEqual(camera);
+      const { left, right, top, bottom } = room({ x, y }, camera, view);
+      expect(Math.min(left, right)).toBeCloseTo(0);
+      expect(Math.min(top, bottom)).toBeGreaterThanOrEqual(0);
+    });
+
+    it('stays where it is when the sheet closes, away from the edge of the map', () => {
+      const view = open(360, 670);
+      for (const tile of [{ x: 20, y: 11 }, { x: 28, y: 24 }]) {
+        const camera = revealTile(tile, REST, view);
+        expect(clampCamera(camera, { ...view, coveredBottom: 0 })).toEqual(camera);
+      }
+    });
   });
 
   it.each([

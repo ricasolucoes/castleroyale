@@ -705,6 +705,101 @@ describe('MapCanvas Component', () => {
     });
   });
 
+  describe('the camera with a tile selected', () => {
+    const props = { tiles: TILES, bounds: HOME, playerX: 24, playerY: 18 };
+    const SHEET = 254;
+    // By the left edge of the frame, and under where the sheet opens.
+    const BY_THE_EDGE = { selectedX: 21, selectedY: 20 };
+    const open = () => {
+      const view = measure(render(<MapCanvas {...props} />));
+      settle();
+      return view;
+    };
+    const show = (view: RenderAPI, extra: Partial<MapCanvasProps> = {}) => {
+      view.rerender(<MapCanvas {...props} {...extra} />);
+      settle();
+    };
+    const camera = () => mockUi.camera!.value;
+    /** The selected tile and its frame, 0.2 of a tile wide, in points of the frame of the map. */
+    const framed = (x: number, y: number) => {
+      const left = FRAME.width / 2 + (x - 24 - 0.5 - camera().x) * 44;
+      const top = FRAME.height / 2 + (y - 18 - 0.5 - camera().y) * 44;
+      return { left: left - 8.8, right: left + 52.8, top: top - 8.8, bottom: top + 52.8 };
+    };
+
+    it('waits for the height of the sheet', () => {
+      const view = open();
+      show(view, { ...BY_THE_EDGE, coveredBottom: 0 });
+      expect(camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+      expect(mockUi.durations).toEqual([]);
+    });
+
+    it('moves once when the height arrives, to a tile of room at the side and two above the sheet', () => {
+      const view = open();
+      show(view, { ...BY_THE_EDGE, coveredBottom: 0 });
+      show(view, { ...BY_THE_EDGE, coveredBottom: SHEET });
+      expect(framed(21, 20).left).toBeCloseTo(44);
+      expect(framed(21, 20).bottom).toBeCloseTo(FRAME.height - SHEET - 2 * 44);
+      expect(camera().zoom).toBe(1);
+
+      show(view, { ...BY_THE_EDGE, coveredBottom: SHEET });
+      expect(mockUi.durations).toEqual([{ duration: 200 }]);
+    });
+
+    it('stays put for a tile that already has that room', () => {
+      const view = open();
+      show(view, { selectedX: 24, selectedY: 16, coveredBottom: 0 });
+      show(view, { selectedX: 24, selectedY: 16, coveredBottom: SHEET });
+      expect(camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+      expect(mockUi.durations).toEqual([]);
+    });
+
+    it('does not go back home when the sheet closes', () => {
+      const view = open();
+      show(view, { ...BY_THE_EDGE, coveredBottom: SHEET });
+      const revealed = camera();
+      expect(revealed).not.toEqual({ x: 0, y: 0, zoom: 1 });
+      mockUi.durations = [];
+
+      show(view, { selectedX: null, selectedY: null, coveredBottom: 0 });
+      expect(camera()).toBe(revealed);
+      expect(mockUi.durations).toEqual([]);
+      expect(view.getByLabelText('world.reset_to_city')).toBeTruthy();
+    });
+
+    it('goes on from there to another tile, and never back when the new sheet is shorter', () => {
+      const view = open();
+      show(view, { ...BY_THE_EDGE, coveredBottom: SHEET });
+      const { y } = camera();
+      mockUi.durations = [];
+
+      // Now by the right edge, and clear of the panel at the top.
+      show(view, { selectedX: 26, selectedY: 16, coveredBottom: SHEET });
+      expect(framed(26, 16).right).toBeCloseTo(FRAME.width - 44);
+      expect(camera().y).toBeCloseTo(y);
+      expect(mockUi.durations).toHaveLength(1);
+
+      const second = camera();
+      show(view, { selectedX: 26, selectedY: 16, coveredBottom: SHEET - 60 });
+      expect(camera()).toBe(second);
+      expect(mockUi.durations).toHaveLength(1);
+    });
+
+    it('takes a second tile from where the first was being taken', () => {
+      const view = open();
+      mockUi.holdsAnimations = true;
+      show(view, { ...BY_THE_EDGE, coveredBottom: SHEET });
+      const first = mockUi.flight!.end;
+      expect(camera()).not.toEqual(first);
+
+      show(view, { selectedX: 21, selectedY: 21, coveredBottom: SHEET });
+      expect(mockUi.flight!.end.x).toBeCloseTo(first.x);
+      expect(mockUi.flight!.end.y).toBeCloseTo(first.y + 1);
+      land();
+      expect(framed(21, 21).bottom).toBeCloseTo(FRAME.height - SHEET - 2 * 44);
+    });
+  });
+
   // The panel in the top corner, with its third line, ends 90pt down a phone's map and
   // 110pt down a tablet's.
   it.each([

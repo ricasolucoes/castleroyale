@@ -139,6 +139,7 @@
     "other_city": "Another player's city",
     "city_of": "{player}'s city",
     "city_alliance": "Alliance {tag}",
+    "your_alliance": "Your alliance: {tag}",
     "city_no_alliance": "No alliance",
     "map_error": "The map could not be loaded.",
     "map_empty": "No territory here yet.",

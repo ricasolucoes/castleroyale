@@ -9,6 +9,7 @@ import { WorldArtGallery } from '@/features/world/components/WorldArtGallery';
 import { WorldArtLink } from '@/features/world/components/WorldArtLink';
 import { WorldMap } from '@/features/world/components/WorldMap';
 import { useWorldViewport } from '@/features/world/data/useWorldViewport';
+import { playerAllianceTag } from '@/features/world/rendering/castle';
 import { useCameraStore } from '@/features/world/state/cameraStore';
 import { WorldTileDetailSheet } from '@/features/world/components/WorldTileDetailSheet';
 import { Button } from '@/shared/components/Button';
@@ -184,6 +185,7 @@ export default function WorldScreen() {
         <WorldTileDetailSheet
           tile={selectedTile}
           city={selectedCity}
+          playerTag={playerAllianceTag(world.cities)}
           status={
             selectedTile
               ? 'ready'

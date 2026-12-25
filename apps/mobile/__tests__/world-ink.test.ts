@@ -70,7 +70,7 @@ describe.each(['dark', 'light'] as const)('map inks in the %s theme', (name) => 
 
 it.each(['dark', 'light'] as const)('keeps the castle in one piece on the %s sheet', (name) => {
   const { surface } = palette[name];
-  for (const marker of ['player', 'city'] as const) {
+  for (const marker of ['player', 'ally', 'city'] as const) {
     const { fill, edge } = castleInk(marker, { color: palette[name] }, 'sheet');
     // The pole and the gaps are drawn in the edge alone, so it has to show on both.
     expect(contrast(rgb(edge), rgb(surface.raised))).toBeGreaterThan(1.6);
