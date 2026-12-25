@@ -262,6 +262,7 @@
     "queue_full": "Queue full",
     "upgrading": "Starting...",
     "upgrade_accessible": "Upgrade {building}",
+    "upgrade_offline": "Connect to the internet to upgrade.",
     "upgrading_to": "Upgrading to level {level}",
     "category_core": "Core",
     "category_economy": "Economy",
@@ -316,6 +317,7 @@
     "cannot_afford": "Not enough resources",
     "requires": "Requires: {names}",
     "research_accessible": "Research {technology}",
+    "research_offline": "Connect to the internet to research.",
     "tree_title": "Research",
     "tree_empty": "No technologies available yet.",
     "tree_empty_hint": "Check back after the next update.",
@@ -348,7 +350,12 @@
     "stale": "Research may be out of date.",
     "research_target": "{technology}, level {level}",
     "requires_level": "Requires {technology} level\u00a0{level}",
-    "requires_more": "and {count} more"
+    "requires_more": "and {count} more",
+    "card_accessible_researchable": "{technology}, level {level} of {max}, research available",
+    "idle_ready": "Tap a technology with an arrow.",
+    "idle_cannot_afford": "Not enough resources to research.",
+    "idle_max_level": "Every technology is at its maximum level.",
+    "idle_free": "No research in progress."
   },
   "progression": {
     "level_of": "Level {level} of {max}",
@@ -366,6 +373,7 @@
     "unconfirmed": "The order may have arrived. Check the queue before repeating it.",
     "not_queued": "The order is not in the queue.",
     "check_queue": "Check the queue",
+    "check_queue_offline": "Connect to the internet to check the queue.",
     "cause_server": "Server error.",
     "cause_unreachable": "There was no answer from the server.",
     "cause_offline": "No internet connection."

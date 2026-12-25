@@ -106,8 +106,43 @@ function ResearchSheet({ code = 'agriculture', open = true, started = false }: S
   );
 }
 
+/** What the browser tells the app about the connection. The test's window has no events. */
+const connection = {
+  listeners: new Map<string, Set<() => void>>(),
+  real: {
+    addEventListener: Object.getOwnPropertyDescriptor(globalThis.window, 'addEventListener'),
+    removeEventListener: Object.getOwnPropertyDescriptor(globalThis.window, 'removeEventListener'),
+  },
+  install() {
+    this.listeners.clear();
+    const { listeners } = this;
+    Object.defineProperty(globalThis.window, 'addEventListener', {
+      configurable: true,
+      value: (type: string, listener: () => void) =>
+        listeners.set(type, (listeners.get(type) ?? new Set()).add(listener)),
+    });
+    Object.defineProperty(globalThis.window, 'removeEventListener', {
+      configurable: true,
+      value: (type: string, listener: () => void) => listeners.get(type)?.delete(listener),
+    });
+  },
+  restore() {
+    for (const [key, real] of Object.entries(this.real)) {
+      if (real) Object.defineProperty(globalThis.window, key, real);
+      else Reflect.deleteProperty(globalThis.window, key);
+    }
+  },
+  report(onLine: boolean) {
+    act(() => {
+      setOnLine(onLine);
+      this.listeners.get(onLine ? 'online' : 'offline')?.forEach((listener) => listener());
+    });
+  },
+};
+
 let client: QueryClient;
 beforeEach(() => {
+  connection.install();
   request.mockReset();
   client = new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity }, mutations: { gcTime: Infinity } },
@@ -115,14 +150,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => onlineManager.setOnline(true));
+  connection.restore();
   setOnLine(undefined);
   client.clear();
 });
 
 describe.each([
-  { sheet: 'building', Sheet: BuildingSheet, key: 'city', cta: /^Melhorar /, busy: 'Iniciando...', other: 'quarry' },
-  { sheet: 'research', Sheet: ResearchSheet, key: 'technology', cta: /^Pesquisar /, busy: 'Iniciando...', other: 'mining' },
-])('a $sheet order', ({ Sheet, key, cta, busy, other }) => {
+  { sheet: 'building', Sheet: BuildingSheet, key: 'city', cta: /^Melhorar /, busy: 'Iniciando...', other: 'quarry', offlineReason: 'Conecte-se à internet para melhorar.' },
+  { sheet: 'research', Sheet: ResearchSheet, key: 'technology', cta: /^Pesquisar /, busy: 'Iniciando...', other: 'mining', offlineReason: 'Conecte-se à internet para pesquisar.' },
+])('a $sheet order', ({ Sheet, key, cta, busy, other, offlineReason }) => {
   const at = (props: SheetState = {}) => (
     <QueryClientProvider client={client}>
       <Sheet {...props} />
@@ -135,8 +171,9 @@ describe.each([
     return screen.getByRole('button', { name: 'Conferir a fila' });
   };
 
-  async function fail(error: unknown) {
+  async function fail(error: unknown, beforePress = () => {}) {
     const view = render(at());
+    beforePress();
     request.mockRejectedValueOnce(error);
     await act(async () => fireEvent.press(button()));
     await screen.findByRole('alert');
@@ -145,17 +182,20 @@ describe.each([
 
   it('fails at once without a connection, and is not sent on reconnection', async () => {
     onlineManager.setOnline(false);
-    setOnLine(false);
-    await fail(new NetworkError('x'));
+    // The press comes before the sheet hears of it.
+    await fail(new NetworkError('x'), () => setOnLine(false));
 
     expect(screen.getByText('Sem conexão com a internet. Conecte-se e tente novamente.')).toBeTruthy();
     expect(screen.getByText('A ordem não foi enviada.')).toBeTruthy();
-    expect(button()).toBeEnabled();
+    // That is the reason, already: it is not said twice.
+    expect(button()).toBeDisabled();
+    expect(screen.queryByText(offlineReason)).toBeNull();
     expect(screen.queryByText(busy)).toBeNull();
     expect(orders()).toHaveLength(1);
 
-    setOnLine(true);
+    connection.report(true);
     await act(async () => onlineManager.setOnline(true));
+    expect(button()).toBeEnabled();
     expect(orders()).toHaveLength(1);
     // The connection is back, but that is still why this order failed.
     expect(screen.getByText('A ordem não foi enviada.')).toBeTruthy();
@@ -176,6 +216,46 @@ describe.each([
     expect(outcome === UNCONFIRMED ? refresh() : button()).toBeEnabled();
   });
 
+  it('waits for the connection with the reason, and comes back with it', async () => {
+    render(at());
+    expect(button()).toBeEnabled();
+    expect(screen.queryByText(offlineReason)).toBeNull();
+
+    connection.report(false);
+    expect(button()).toBeDisabled();
+    expect(button().props['accessibilityHint']).toBe(offlineReason);
+    expect(screen.getByText(offlineReason)).toBeTruthy();
+    fireEvent.press(button());
+    expect(orders()).toHaveLength(0);
+
+    connection.report(true);
+    expect(button()).toBeEnabled();
+    expect(screen.queryByText(offlineReason)).toBeNull();
+  });
+
+  it('keeps a failure of another cause beside the reason, and after the connection is back', async () => {
+    await fail(apiError(409, 'INSUFFICIENT_RESOURCES'));
+    connection.report(false);
+    expect(screen.getByText('A ordem não foi aceita.')).toBeTruthy();
+    expect(screen.getByText(offlineReason)).toBeTruthy();
+    connection.report(true);
+    expect(screen.getByText('A ordem não foi aceita.')).toBeTruthy();
+    expect(screen.queryByText(offlineReason)).toBeNull();
+    expect(button()).toBeEnabled();
+  });
+
+  it('holds back the check of the queue in the same way', async () => {
+    const reason = 'Conecte-se à internet para conferir a fila.';
+    await fail(new NetworkError('x'));
+    expect(refresh()).toBeEnabled();
+    connection.report(false);
+    expect(refresh()).toBeDisabled();
+    expect(screen.getByText(reason)).toBeTruthy();
+    connection.report(true);
+    expect(refresh()).toBeEnabled();
+    expect(screen.queryByText(reason)).toBeNull();
+  });
+
   it('does not say it was not sent when the connection dropped afterwards', async () => {
     render(at());
     let drop: (error: Error) => void = () => undefined;
@@ -187,6 +267,8 @@ describe.each([
     await act(async () => drop(new NetworkError('x')));
     expect(await screen.findByText(UNCONFIRMED)).toBeTruthy();
     expect(screen.getByText('Sem conexão com a internet.')).toBeTruthy();
+    expect(refresh()).toBeDisabled();
+    expect(screen.queryByText(/^Conecte-se/)).toBeNull();
   });
 
   it('stops waiting for a server that never answers', async () => {

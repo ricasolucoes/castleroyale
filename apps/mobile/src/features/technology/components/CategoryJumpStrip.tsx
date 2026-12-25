@@ -115,10 +115,23 @@ export function CategoryJumpStrip({ current, cardsShown, onSelect }: CategoryJum
       : [];
   }, [stripWidth, labelWidths, inset, edge, gap]);
 
+  // What the strip was last scrolled for.
+  const shown = useRef<{ current: string | null; cardsShown: number } | null>(null);
   useEffect(() => {
     const index = CATEGORY_ORDER.findIndex((category) => category === current);
-    if (chips.length === 0 || index < 0) return;
-    void scrollTo(stripRef.current, { x: stripOffset(chips, index, stripWidth, edge) });
+    // The labels can be measured before the strip. With no width there is no offset to
+    // work out, and scrolling to a wrong one left the strip there when it opened.
+    if (chips.length === 0 || index < 0 || stripWidth === 0) return;
+
+    const last = shown.current;
+    shown.current = { current, cardsShown };
+    const position = { x: stripOffset(chips, index, stripWidth, edge) };
+    // Movement is for a change of category. A new measure just puts the strip in place.
+    if (last !== null && (last.current !== current || last.cardsShown !== cardsShown)) {
+      void scrollTo(stripRef.current, position);
+    } else {
+      stripRef.current?.scrollTo({ ...position, animated: false });
+    }
   }, [current, cardsShown, chips, stripWidth, edge]);
 
   return (

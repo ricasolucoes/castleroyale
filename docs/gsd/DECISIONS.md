@@ -209,3 +209,28 @@ colour is the outline.
 **Impact:** Every screen with a badge. The palette is unchanged.
 `apps/mobile/__tests__/badge-contrast.test.tsx` enforces AA per variant and theme.
 **ADR:** none needed.
+
+### 2026-12-24 — Phase 10 — The tree marks what can be researched now
+
+**Type:** Change
+**What:** `10-UI-SPEC.md` §C kept "can be ordered now" out of the card, one tap deeper
+in the sheet, and its Color table excluded `accent.gold`. An available card now carries
+the city's upgrade arrow when its sheet would offer "Research", and the band above the
+tree says what to do while nothing is under research, or to connect when the device is
+known to be offline. One rule, `researchState.ts`,
+decides the card, the band and the sheet's button.
+**Why:** With the queue free, finding what was affordable meant opening up to 16 sheets.
+The city already answers the same question with the same arrow.
+**Impact:** Phase 10's §C, §D and Color table, annotated in place. The four states and
+their shapes are unchanged. Presentation only: the server still decides every order.
+**ADR:** none needed.
+
+### 2026-12-24 — Phase 02 — A button is 8pt wider, so its busy mark has room
+
+**Type:** Change
+**What:** `Button` has 20pt of side padding (`lg` + `xs`) instead of 16. While loading,
+the mark takes its room from there and leaves 8pt on each side instead of 2.
+**Why:** On a button as wide as its label, such as the refresh of the stale-data notice,
+the busy label touched the outline. Growing only while busy would move the notice.
+**Impact:** Every button sized by its label is 8pt wider. Full-width ones look the same.
+**ADR:** none needed.

@@ -3,18 +3,19 @@ import { Pressable, ScrollView, useWindowDimensions, View, type NativeScrollEven
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import type { ResourceBundle } from '@castleroyale/contracts';
 
 import { ResourceBar } from '@/features/economy/components/ResourceBar';
 import { useCityQuery } from '@/features/city/api/useCityQuery';
 import { useTechnologyQuery } from '@/features/technology/api/useTechnologyQuery';
 import { ActiveResearchRow } from '@/features/technology/components/ActiveResearchRow';
 import { CategoryJumpStrip, CATEGORY_ORDER } from '@/features/technology/components/CategoryJumpStrip';
+import { IdleResearchRow } from '@/features/technology/components/IdleResearchRow';
 import {
   minTechnologyCardWidth,
   TechnologyCategorySection,
 } from '@/features/technology/components/TechnologyCategorySection';
 import { TechnologyDetailSheet } from '@/features/technology/components/TechnologyDetailSheet';
+import { idleResearchHintFor, researchState } from '@/features/technology/researchState';
 import { useTechnologySelectionStore } from '@/features/technology/state/technologySelectionStore';
 import { useCardAboveSheet } from '@/features/technology/useCardAboveSheet';
 import { FailureMessage } from '@/shared/components/FailureMessage';
@@ -25,8 +26,6 @@ import { scrollTo } from '@/shared/utils/scrollTo';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
-
-const EMPTY_RESOURCES: ResourceBundle = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
 
 /** Opened by its address on the web, the route has nothing behind it to go back to. */
 function goBack() {
@@ -164,6 +163,16 @@ export default function TechnologyTreeScreen() {
   }
 
   const data = technologyQuery.data;
+  const resources = cityQuery.data?.resources.current ?? null;
+  const researchStates = new Map(
+    data.technologies.map((tech) => [
+      tech.code,
+      researchState(tech, { technologyByCode, activeResearch: data.research, resources }),
+    ]),
+  );
+  const researchableCodes = new Set(
+    [...researchStates].filter(([, state]) => state === 'ready').map(([code]) => code),
+  );
   // Measured when the snapshot arrived, not on each render: see CityScene.
   const clockSkewMs = technologyQuery.dataUpdatedAt - Date.parse(data.server_time);
 
@@ -183,7 +192,7 @@ export default function TechnologyTreeScreen() {
     : minTechnologyCardWidth(theme.spacing, window.fontScale);
   const columns = columnsOf(minCardWidth);
 
-  function trackCategory({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) {
+  function trackCategory({ contentOffset, layoutMeasurement }: NativeScrollEvent) {
     const scrolled = contentOffset.y;
     if (chosen.current) {
       const left = Math.abs(chosen.current.y - scrolled);
@@ -196,29 +205,23 @@ export default function TechnologyTreeScreen() {
       chosen.current = null;
     }
 
-    // The last sections never reach the top. The line a section has to reach goes
-    // down with the scroll: the top of the view at the start, its bottom at the end.
-    const scrollable = contentSize.height - layoutMeasurement.height;
-    const progress = scrollable > 0 ? Math.min(1, Math.max(0, scrolled / scrollable)) : 0;
-    // The room added for an open sheet is behind it, so the view ends where it starts.
-    const line = scrolled + progress * (layoutMeasurement.height - cardAboveSheet.room) + sectionGap;
-    // The web rounds the offset, so the end can be a fraction of a point short.
-    const atEnd = scrollable > 0 && scrollable - scrolled <= 1;
-
-    // The lowest section above the line. Side by side, the first one, but the
-    // last one at the end of the scroll.
+    // The first section whose title is whole in view. Two side by side share a line, and
+    // the first of them is also the first in the order. The room added for an open sheet
+    // is behind it, so the view ends where it starts.
+    const titleHeight = theme.typography[isLarge ? 'title' : 'heading'].lineHeight;
+    const bottom = scrolled + layoutMeasurement.height - cardAboveSheet.room;
     let top: string | null = null;
-    let topOffset = -1;
     for (const category of CATEGORY_ORDER) {
       const offset = sectionOffsets.current[category];
-      if (
-        offset !== undefined &&
-        offset <= line &&
-        (offset > topOffset || (atEnd && offset === topOffset))
-      ) {
-        top = category;
-        topOffset = offset;
+      if (offset === undefined) continue;
+      const title = treePadding.top + offset;
+      // The web rounds the offset, so a title at the very edge can be a fraction past it.
+      if (title >= scrolled - 1) {
+        // None in view: what fills it is the section before.
+        if (top === null || title + titleHeight <= bottom) top = category;
+        break;
       }
+      top = category;
     }
     setScrolledCategory(top);
   }
@@ -253,13 +256,17 @@ export default function TechnologyTreeScreen() {
         />
       )}
       {headerRow}
-      {data.research && (
+      {data.research ? (
         <ActiveResearchRow
           research={data.research}
           technology={technologyByCode.get(data.research.technology_code)}
           clockSkewMs={clockSkewMs}
           onPress={openActiveResearch}
         />
+      ) : (
+        data.technologies.length > 0 && (
+          <IdleResearchRow hint={idleResearchHintFor([...researchStates.values()])} />
+        )
       )}
 
       {data.technologies.length === 0 ? (
@@ -321,6 +328,7 @@ export default function TechnologyTreeScreen() {
                   technologies={data.technologies.filter((tech) => tech.category === category)}
                   technologyByCode={technologyByCode}
                   activeResearch={data.research}
+                  researchableCodes={researchableCodes}
                   selectedCode={selected?.code ?? null}
                   selectedCardRef={cardAboveSheet.cardRef}
                   clockSkewMs={clockSkewMs}
@@ -340,7 +348,7 @@ export default function TechnologyTreeScreen() {
         technologyByCode={technologyByCode}
         activeResearch={data.research}
         clockSkewMs={clockSkewMs}
-        resources={cityQuery.data?.resources.current ?? EMPTY_RESOURCES}
+        resources={resources}
         open={selected !== null}
         onHeightChange={cardAboveSheet.setSheetHeight}
         onClose={clearSelection}

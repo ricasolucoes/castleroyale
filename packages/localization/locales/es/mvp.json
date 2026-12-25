@@ -264,6 +264,7 @@
     "queue_full": "Cola llena",
     "upgrading": "Iniciando...",
     "upgrade_accessible": "Mejorar {building}",
+    "upgrade_offline": "Conéctate a internet para mejorar.",
     "upgrading_to": "Mejorando al nivel {level}",
     "category_core": "Principal",
     "category_economy": "Economía",
@@ -318,6 +319,7 @@
     "cannot_afford": "Recursos insuficientes",
     "requires": "Requiere: {names}",
     "research_accessible": "Investigar {technology}",
+    "research_offline": "Conéctate a internet para investigar.",
     "tree_title": "Investigación",
     "tree_empty": "Aún no hay tecnologías disponibles.",
     "tree_empty_hint": "Vuelve después de la próxima actualización.",
@@ -350,7 +352,12 @@
     "stale": "Puede haber cambios.",
     "research_target": "{technology}, nivel {level}",
     "requires_level": "Requiere {technology} nivel\u00a0{level}",
-    "requires_more": "y {count} más"
+    "requires_more": "y {count} más",
+    "card_accessible_researchable": "{technology}, nivel {level} de {max}, investigación disponible",
+    "idle_ready": "Toca una tecnología con flecha.",
+    "idle_cannot_afford": "Faltan recursos para investigar.",
+    "idle_max_level": "Todas las tecnologías están al máximo.",
+    "idle_free": "No hay investigación en curso."
   },
   "progression": {
     "level_of": "Nivel {level} de {max}",
@@ -368,6 +375,7 @@
     "unconfirmed": "La orden puede haber llegado. Revisa la cola antes de repetirla.",
     "not_queued": "La orden no está en la cola.",
     "check_queue": "Revisar la cola",
+    "check_queue_offline": "Conéctate a internet para revisar la cola.",
     "cause_server": "Error del servidor.",
     "cause_unreachable": "No hubo respuesta del servidor.",
     "cause_offline": "Sin conexión a internet."

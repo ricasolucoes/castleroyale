@@ -190,6 +190,12 @@ sticky at the top and is the widest continuous horizontal element on screen. Tha
 also correct: with nothing in flight, the player's question becomes *what can I
 start?*, and the strip is the fastest route to the category they care about.
 
+> **Changed 2026-12-24: the band above the strip answers it.** With nothing under
+> research, the band of the research in progress stays, same shape, and says what to
+> do, or that nothing is affordable. Before the city has loaded it only says that
+> nothing is under research. With the device known to be offline, it asks for a
+> connection instead of a tap; what is not an invitation to tap stays.
+
 Nothing else competes for that role. The screen header is deliberately `heading`
 rather than `display` (see Typography) partly so it does not — a 32px title would
 pull the eye to a word the player already knows, having just tapped to get here.
@@ -269,6 +275,10 @@ scrolling tier lanes — the "Netflix-row" pattern, not a graph.**
    "did my other techs disappear" confusion. See Flagged Assumption 4 for the one
    piece of this (highlighting *which* chip is currently in view while scrolling)
    that is genuinely optional polish.
+
+   > **Changed 2026-12-24:** the current chip is the first category whose title is
+   > whole in view, at the end of the scroll too. A chip that was tapped, or the
+   > category of a card that was opened, stays current until the player scrolls away.
 
    **Each chip is a 44×44pt minimum touch target**, met by an explicit
    `minHeight: theme.minTouchTarget` plus `hitSlop` where the visual chip is
@@ -539,6 +549,14 @@ level badge), then exactly one of: the `→ {prerequisite}` caption (tier > 0,
 not in-progress) **or** a live remaining-time `numeric` string via `Timer`
 (in-progress only — the prerequisite hint is moot once the tech is already running).
 
+> **Changed 2026-12-24: an arrow on what can be ordered now.** An available card
+> whose sheet would offer "Research" (row 6 of §D) carries the city's `UpgradeArrow`
+> where the corner badge goes; without a connection, its outline. It is still not a
+> fifth state: the other available cards have nothing there. Completed keeps a filled
+> disc with a check, so it and the arrow differ by shape. The arrow brings the city's
+> accent (`accent.gold` on the dark theme), which the Color table had left out: the
+> same mark has to mean the same thing on both screens.
+
 ### D. `TechnologyDetailSheet` — CTA precedence (mutually exclusive, evaluated top to bottom)
 
 Directly extends the `BottomSheet` pattern `CitySlotDetailSheet` already
@@ -569,6 +587,12 @@ const affordable = shortfalls.length === 0;
 While the mutation is in flight (`research.isPending`), state 6's title swaps to
 `t('technology.researching')` and `disabled` becomes `true` — identical pattern to
 Phase 09's `building.upgrading` swap, no new `Button` prop.
+
+> **Changed 2026-12-24:** the table lives in `researchState.ts`, read by the sheet, the
+> card's arrow and the band. Until the city has loaded, row 5 cannot be told from row 6:
+> "Research" shows disabled, with no claim that resources are missing. With the device
+> known to be offline, row 6 and "Check the queue" are disabled with the reason above
+> them, unless the failure on screen already gives it.
 
 **Ordering rationale:** structural/terminal blockers (max, already-running-this-one,
 locked-by-prerequisite) are checked before temporal/resource blockers (another

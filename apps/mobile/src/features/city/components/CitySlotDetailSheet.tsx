@@ -13,6 +13,7 @@ import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
 import { WideDetailLabels } from '@/shared/components/DetailRow';
 import { LabelledTimer } from '@/shared/components/LabelledTimer';
+import { OrderButton } from '@/shared/components/OrderButton';
 import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
@@ -230,18 +231,20 @@ export function CitySlotDetailSheet({
                   <Button isLarge={isTablet} variant="secondary" disabled title={t('building.cannot_afford')} />
                 )}
                 {state === 'ready' && (
-                  <Button
-                    isLarge={isTablet}
+                  <OrderButton
                     variant="primary"
+                    isOfflineExplained={failure?.cause === 'offline'}
                     // One button for both, so it keeps the keyboard focus.
                     {...(isInDoubt
                       ? {
                           title: t('order.check_queue'),
+                          offlineReason: t('order.check_queue_offline'),
                           loading: upgrade.isRereading,
                           onPress: upgrade.reread,
                         }
                       : {
                           title: order.isPending ? t('building.upgrading') : t('building.upgrade'),
+                          offlineReason: t('building.upgrade_offline'),
                           loading: order.isPending,
                           accessibilityLabel: t('building.upgrade_accessible', {
                             building: t(building.name_key),

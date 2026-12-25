@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import { ApiError } from '@/api/client';
-import { describeFailure, isDeviceOffline } from '@/shared/utils/failure';
+import { describeFailure, isDeviceOffline, type FailureCause } from '@/shared/utils/failure';
 
 /** What the device said about its connection when the order was sent. */
 export type OrderContext = { sentOffline: boolean };
@@ -23,6 +23,7 @@ export type OrderOutcome = 'unsent' | 'refused' | 'unconfirmed';
 
 export type OrderFailure = {
   outcome: OrderOutcome;
+  cause: FailureCause;
   /** Translation key of the cause. */
   message: string;
   /** Translation key of what became of the order. */
@@ -39,6 +40,7 @@ export function describeOrderFailure(error: unknown, sentOffline: boolean): Orde
 
   return {
     outcome,
+    cause,
     // The usual messages say "try again", which could send an order that arrived twice.
     message: outcome === 'unconfirmed' ? `order.cause_${cause}` : message,
     detail: `order.${outcome}`,

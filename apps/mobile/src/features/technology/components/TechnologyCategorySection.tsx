@@ -22,6 +22,8 @@ export type TechnologyCategorySectionProps = {
   technologies: Technology[];
   technologyByCode: Map<string, Technology>;
   activeResearch: ActiveResearch | null;
+  /** The technologies that can be ordered now. */
+  researchableCodes: ReadonlySet<string>;
   /** The technology open in the sheet, or null. */
   selectedCode: string | null;
   /** Receives the card open in the sheet, when it is in this category. */
@@ -69,6 +71,7 @@ export function TechnologyCategorySection({
   technologies,
   technologyByCode,
   activeResearch,
+  researchableCodes,
   selectedCode,
   selectedCardRef,
   clockSkewMs,
@@ -115,6 +118,7 @@ export function TechnologyCategorySection({
             isLarge={isLarge}
             technologyByCode={technologyByCode}
             activeResearch={activeResearch}
+            canResearch={researchableCodes.has(tech.code)}
             isSelected={tech.code === selectedCode}
             clockSkewMs={clockSkewMs}
             onPress={onSelectTechnology}

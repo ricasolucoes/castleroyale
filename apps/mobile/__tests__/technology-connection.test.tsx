@@ -250,3 +250,35 @@ describe('a research whose fate is unknown', () => {
     expect(orders()).toHaveLength(1);
   });
 });
+
+describe('the arrow of a card without a connection', () => {
+  const realOnLine = Object.getOwnPropertyDescriptor(globalThis.navigator, 'onLine');
+  afterEach(() => {
+    screen.unmount();
+    mockCity = undefined;
+    client.clear();
+    if (realOnLine) Object.defineProperty(globalThis.navigator, 'onLine', realOnLine);
+    else Reflect.deleteProperty(globalThis.navigator, 'onLine');
+  });
+
+  it.each([
+    [true, 'Agricultura, nível 1 de 3, pesquisa disponível', 'Toque em uma tecnologia com a seta.'],
+    [false, undefined, 'Conecte-se à internet para pesquisar.'],
+  ])('with the device online: %s, reads out %s', async (onLine, label, band) => {
+    Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
+    const PLENTY = { food: 900, wood: 900, stone: 900, iron: 900, gold: 900 };
+    mockCity = { resources: { current: PLENTY } as unknown as CityData['resources'] };
+    useTechnologySelectionStore.setState({ selectedTechnology: null });
+    request.mockReset().mockResolvedValue({
+      ...TREE,
+      technologies: [{ ...TREE.technologies[0], level: 1, state: 'available' }],
+    });
+    open();
+
+    const tree = within(await screen.findByTestId('technology-tree'));
+    // Still marked, by an outline: `UpgradeArrow` draws it, as in the city.
+    expect(tree.getByTestId('technology-card-arrow')).toBeTruthy();
+    expect(tree.getByRole('button').props['accessibilityLabel']).toBe(label);
+    expect(screen.getByText(band)).toBeTruthy();
+  });
+});

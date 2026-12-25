@@ -88,14 +88,12 @@ jest.mock('../src/features/technology/api/useTechnologyQuery', () => ({
   useTechnologyQuery: () => mockTechnologyQueryState,
 }));
 
+const PLENTY = {
+  resources: { current: { food: 500, wood: 500, stone: 500, iron: 500, gold: 500 } },
+};
+let mockCity: typeof PLENTY | undefined = PLENTY;
 jest.mock('../src/features/city/api/useCityQuery', () => ({
-  useCityQuery: () => ({
-    data: {
-      resources: {
-        current: { food: 500, wood: 500, stone: 500, iron: 500, gold: 500 },
-      },
-    },
-  }),
+  useCityQuery: () => ({ data: mockCity }),
 }));
 
 jest.mock('../src/features/economy/components/ResourceBar', () => ({ ResourceBar: () => null }));
@@ -485,9 +483,177 @@ describe('the research in progress', () => {
     expect(useTechnologySelectionStore.getState().selectedTechnology).toBe('defense_tech');
   });
 
-  it('takes no room when nothing is being researched', () => {
+  it('gives its place to a band of the same shape when nothing is being researched', () => {
+    const shape = (view: ReturnType<typeof render>, text: string | RegExp) => {
+      let node = view.getByText(text).parent;
+      while (node && !StyleSheet.flatten(node.props['style'])?.minHeight) node = node.parent;
+      const { opacity: _opacity, ...style } = StyleSheet.flatten(node!.props['style']);
+      return style;
+    };
+    const active = render(<TechnologyTreeScreen />);
+    const before = shape(active, /^technology\.research_target/);
+    active.unmount();
+
     mockTechnologyQueryState.data = { ...buildTreeData(), research: null };
-    expect(render(<TechnologyTreeScreen />).queryByTestId('active-research')).toBeNull();
+    const idle = render(<TechnologyTreeScreen />);
+    expect(idle.queryByTestId('active-research')).toBeNull();
+    expect(before.minHeight).toBeGreaterThanOrEqual(44);
+    expect(shape(idle, 'technology.idle_ready')).toEqual(before);
+  });
+});
+
+describe('what can be researched now', () => {
+  const show = (technologies: Technology[], research: ActiveResearch | null = null) => {
+    useTechnologySelectionStore.setState({ selectedTechnology: null });
+    mockTechnologyQueryState = {
+      ...mockTechnologyQueryState,
+      data: { ...buildTreeData(), technologies, research },
+    };
+    return render(<TechnologyTreeScreen />);
+  };
+  const cost = (wood: number) =>
+    ({
+      next_level: {
+        cost: { food: 0, wood, stone: 0, iron: 0, gold: 0 },
+        research_time_seconds: 30,
+        effects: [],
+      },
+    }) as unknown as Partial<Technology>;
+  const card = (view: ReturnType<typeof render>, code: string) => {
+    let node = within(view.getByTestId('technology-tree')).getByText(`technologies.${code}`).parent;
+    while (node && node.props?.['accessibilityRole'] !== 'button') node = node.parent;
+    return node!;
+  };
+  const hasArrow = (view: ReturnType<typeof render>, code: string) =>
+    within(card(view, code)).queryByTestId('technology-card-arrow') !== null;
+  const offersResearch = (view: ReturnType<typeof render>) =>
+    view.queryByText('technology.research') !== null;
+
+  afterEach(() => {
+    mockCity = PLENTY;
+  });
+
+  const open = () => buildTechnology({ code: 'open', level: 1 });
+  const locked = () =>
+    buildTechnology({ code: 'locked', state: 'locked', prerequisites: [{ code: 'open', level: 2 }] });
+  const done = () => buildTechnology({ code: 'done', state: 'completed', level: 3 });
+  const dear = () => buildTechnology({ code: 'dear', ...cost(501) });
+
+  it('has the arrow on exactly the cards whose sheet offers the research', () => {
+    const view = show([open(), locked(), done(), dear()]);
+    const marked = ['open', 'locked', 'done', 'dear'].filter((code) => {
+      const isMarked = hasArrow(view, code);
+      act(() => useTechnologySelectionStore.setState({ selectedTechnology: code }));
+      expect(offersResearch(view)).toBe(isMarked);
+      act(() => useTechnologySelectionStore.getState().clearSelection());
+      return isMarked;
+    });
+    expect(marked).toEqual(['open']);
+  });
+
+  it('drops every arrow while something is under research', () => {
+    const research = buildTreeData().research!;
+    const view = show([open(), buildTechnology({ code: 'defense_tech', state: 'in_progress' })], research);
+    expect(view.queryAllByTestId('technology-card-arrow')).toHaveLength(0);
+    expect(view.queryByTestId('idle-research')).toBeNull();
+  });
+
+  it('says it to a screen reader, and only then', () => {
+    const view = show([open(), dear()]);
+    expect(card(view, 'open').props['accessibilityLabel']).toBe(
+      'technology.card_accessible_researchable {"technology":"technologies.open","level":1,"max":3}',
+    );
+    expect(card(view, 'dear').props['accessibilityLabel']).toBeUndefined();
+  });
+
+  it('keeps the size of the card', () => {
+    const view = show([open(), dear()]);
+    const style = (code: string) => StyleSheet.flatten(card(view, code).props['style']);
+    expect(style('open')).toEqual(style('dear'));
+    // No taller than the technology's icon, which the row already holds.
+    const arrow = StyleSheet.flatten(view.getByTestId('technology-card-arrow').props['style']);
+    expect(arrow.height).toBeLessThanOrEqual(spacing.xl);
+  });
+
+  it.each([
+    ['something fits', () => [open(), dear()], 'ready'],
+    ['nothing fits', () => [dear(), locked(), done()], 'cannot_afford'],
+    ['everything is done', () => [done()], 'max_level'],
+  ])('says what to do when %s', (_case, technologies, hint) => {
+    const band = within(show(technologies()).getByTestId('idle-research'));
+    expect(band.getByText(`technology.idle_${hint}`)).toBeTruthy();
+    expect(band.queryByTestId('icon-arrow-up-bold') !== null).toBe(hint === 'ready');
+  });
+
+  describe('when the browser reports the connection', () => {
+    const listeners = new Set<() => void>();
+    const stubs = [
+      [globalThis.window, 'addEventListener', (_type: string, listener: () => void) => listeners.add(listener)],
+      [globalThis.window, 'removeEventListener', (_type: string, listener: () => void) => listeners.delete(listener)],
+      [globalThis.navigator, 'onLine', true],
+    ] as const;
+    const real = stubs.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+    const setOnLine = (value: boolean) =>
+      act(() => {
+        Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value });
+        listeners.forEach((listener) => listener());
+      });
+
+    beforeEach(() => {
+      for (const [target, key, value] of stubs) {
+        Object.defineProperty(target, key, { configurable: true, value });
+      }
+    });
+    afterEach(() => {
+      stubs.forEach(([target, key], index) => {
+        const descriptor = real[index];
+        if (descriptor) Object.defineProperty(target, key, descriptor);
+        else Reflect.deleteProperty(target, key);
+      });
+      listeners.clear();
+    });
+
+    it('invites no tap without a connection, and does again once it is back', () => {
+      const view = show([open(), dear()]);
+      const band = within(view.getByTestId('idle-research'));
+      const shape = () => StyleSheet.flatten(view.getByTestId('idle-research').props['style']);
+      const online = shape();
+      expect(band.getByText('technology.idle_ready')).toBeTruthy();
+
+      setOnLine(false);
+      expect(band.getByText('technology.research_offline')).toBeTruthy();
+      expect(band.getByTestId('icon-cloud-off-outline')).toBeTruthy();
+      expect(band.queryByText('technology.idle_ready')).toBeNull();
+      expect(band.queryByTestId(/^icon-arrow/)).toBeNull();
+      expect(shape()).toEqual(online);
+
+      setOnLine(true);
+      expect(band.getByText('technology.idle_ready')).toBeTruthy();
+      expect(band.getByTestId('icon-arrow-up-bold')).toBeTruthy();
+      expect(band.queryByText('technology.research_offline')).toBeNull();
+    });
+
+    it.each([
+      ['cannot_afford', () => [dear()]],
+      ['max_level', () => [done()]],
+    ])('keeps saying %s without a connection', (hint, technologies) => {
+      const band = within(show(technologies()).getByTestId('idle-research'));
+      setOnLine(false);
+      expect(band.getByText(`technology.idle_${hint}`)).toBeTruthy();
+      expect(band.queryByText('technology.research_offline')).toBeNull();
+    });
+  });
+
+  it('does not claim that resources are missing before the city arrives', () => {
+    mockCity = undefined;
+    const view = show([open(), dear()]);
+    expect(view.getByText('technology.idle_free')).toBeTruthy();
+    expect(view.queryAllByTestId('technology-card-arrow')).toHaveLength(0);
+
+    act(() => useTechnologySelectionStore.setState({ selectedTechnology: 'open' }));
+    expect(view.queryByText('technology.cannot_afford')).toBeNull();
+    expect(view.queryByText('progression.missing')).toBeNull();
+    expect(view.getByLabelText(/^technology\.research_accessible/)).toBeDisabled();
   });
 });
 
@@ -575,24 +741,41 @@ describe('the current category', () => {
   it('starts at the first and follows the scroll both ways', () => {
     const { scroll, current } = open();
     expect(current()).toEqual(['economy']);
-    scroll(260);
+    // The title of `military` is at 158, with the 8 above the tree.
+    scroll(100);
+    expect(current()).toEqual(['military']);
+    scroll(159);
+    expect(current()).toEqual(['military']);
+    scroll(160);
     expect(current()).toEqual(['defense']);
-    scroll(50);
+    scroll(0);
     expect(current()).toEqual(['economy']);
   });
 
-  it('gives every section its turn on the way down, and the end to the last one', () => {
+  it('marks the section at the top at the end of the scroll too, not the last one', () => {
     const { scroll, current } = open();
     const seen = new Set<string>();
     for (let y = 0; y <= 1160; y += 10) {
       scroll(y);
       current().forEach((category) => seen.add(category));
     }
-    expect([...seen]).toEqual([...CATEGORY_ORDER]);
-    expect(current()).toEqual(['siege']);
+    // The view starts at 1160, two points under the top of the title of `exploration`.
+    expect([...seen]).toEqual(CATEGORY_ORDER.slice(0, 7));
+    expect(current()).toEqual(['alliance']);
   });
 
-  it('with two columns, takes the first of each row and the last one at the end', () => {
+  it('keeps the section that fills the view when no title is in it', () => {
+    const { scroll, current } = open([0, 150, 1200, 1300, 1400, 1500, 1600, 1700]);
+    scroll(300);
+    expect(current()).toEqual(['military']);
+    // The next title shows only a part, then the whole of it.
+    scroll(500);
+    expect(current()).toEqual(['military']);
+    scroll(520);
+    expect(current()).toEqual(['defense']);
+  });
+
+  it('with two columns, takes the first of each row, at the end too', () => {
     const { scroll, current } = open([0, 0, 450, 450, 900, 900, 1350, 1350]);
     scroll(0);
     expect(current()).toEqual(['economy']);
@@ -601,7 +784,7 @@ describe('the current category', () => {
     scroll(1100);
     expect(current()).toEqual(['alliance']);
     scroll(1159.5);
-    expect(current()).toEqual(['siege']);
+    expect(current()).toEqual(['alliance']);
   });
 
   it('keeps a chosen section that cannot reach the top, until the player scrolls away', () => {
@@ -612,7 +795,7 @@ describe('the current category', () => {
     for (const y of [300, 900, 1160]) scroll(y);
     expect(current()).toEqual(['siege']);
     scroll(700);
-    expect(current()).toEqual(['exploration']);
+    expect(current()).toEqual(['construction']);
   });
 
   it.each([360, 412, 820])('ends the strip in the middle of a chip at %i pt', (strip) => {
@@ -645,6 +828,32 @@ describe('the current category', () => {
       expect((strip - last.x) / last.width).toBeGreaterThan(0.33);
       expect((strip - last.x) / last.width).toBeLessThan(0.51);
     }
+  });
+
+  it('opens on the first chip, whatever is measured first, and moves only for another category', async () => {
+    const view = open();
+    const strip = view
+      .UNSAFE_getAllByType(ScrollView)
+      .find((node) => node.props['horizontal'])!;
+    const scrollTo = jest.fn();
+    Object.assign(strip.instance, { scrollTo });
+    const layout = (width: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } });
+    // The labels first: with no width yet, the first chip would look out of place.
+    for (const category of CATEGORY_ORDER) {
+      let label = view.getAllByText(`technology.category_${category}`)[0]?.parent ?? null;
+      while (label && !label.props['onLayout']) label = label.parent;
+      fireEvent(label!, 'layout', layout(90));
+    }
+    await act(async () => undefined);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent(strip, 'layout', layout(360));
+    await act(async () => undefined);
+    expect(scrollTo.mock.calls).toEqual([[{ x: 0, animated: false }]]);
+
+    fireEvent.press(view.getAllByText('technology.category_siege')[0]!);
+    await act(async () => undefined);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ animated: true }));
   });
 
   it('leaves the chips alone when they all fit', () => {

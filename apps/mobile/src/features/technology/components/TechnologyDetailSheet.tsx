@@ -11,9 +11,10 @@ import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
 import { DetailRow } from '@/shared/components/DetailRow';
 import { LabelledTimer } from '@/shared/components/LabelledTimer';
+import { OrderButton } from '@/shared/components/OrderButton';
 import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
-import { missingPrerequisites } from '@/features/technology/prerequisites';
+import { researchState } from '@/features/technology/researchState';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useOrder } from '@/shared/utils/useOrder';
 import { useTheme } from '@/theme';
@@ -26,8 +27,8 @@ export type TechnologyDetailSheetProps = {
   activeResearch: ActiveResearch | null;
   /** Device clock minus server clock, measured when the snapshot arrived. */
   clockSkewMs: number;
-  /** `city.resources.current` — the last server snapshot, never the ticked bar. */
-  resources: ResourceBundle;
+  /** `city.resources.current` — the last server snapshot, never the ticked bar. Null before the first. */
+  resources: ResourceBundle | null;
   open: boolean;
   /** Reports how much of the screen the open sheet covers. */
   onHeightChange?: (height: number) => void;
@@ -52,7 +53,7 @@ function formatEffect(effect: TechnologyEffect, t: TranslateFn): string {
 /**
  * Directly extends the `BottomSheet` pattern `CitySlotDetailSheet` already
  * established — same component, unmodified, new content. Renders exactly one
- * of six CTA states, in 10-UI-SPEC.md §D's precedence order.
+ * CTA state, in 10-UI-SPEC.md §D's precedence order, which `researchState` holds.
  */
 export function TechnologyDetailSheet({
   technology,
@@ -106,11 +107,10 @@ export function TechnologyDetailSheet({
     );
   }
 
-  const isMax = technology.level >= technology.max_level;
+  const state = researchState(technology, { technologyByCode, activeResearch, resources });
+  const isMax = state === 'max_level';
   const isThisTechActive = activeResearch?.technology_code === technology.code;
-  const isIdle = !isMax && !isThisTechActive;
-  const isLocked = missingPrerequisites(technology, technologyByCode).length > 0;
-  const busyElsewhere = activeResearch !== null && !isThisTechActive;
+  const isIdle = !isMax && state !== 'under_research';
   // Once the tree shows it under research, "it may have arrived" is answered.
   const failure =
     order.failure?.outcome === 'unconfirmed' && isThisTechActive ? null : order.failure;
@@ -120,8 +120,7 @@ export function TechnologyDetailSheet({
   const isInDoubt = failure?.outcome === 'unconfirmed' && !isReread;
   const isNotQueued = failure?.outcome === 'unconfirmed' && isReread;
   const nextLevel = technology.next_level ?? null;
-  const missing = nextLevel ? missingResources(nextLevel.cost, resources) : {};
-  const affordable = Object.keys(missing).length === 0;
+  const missing = nextLevel && resources ? missingResources(nextLevel.cost, resources) : {};
 
   const finishTimestamp = activeResearch
     ? Date.parse(activeResearch.finishes_at) + clockSkewMs
@@ -217,7 +216,7 @@ export function TechnologyDetailSheet({
                     </DetailRow>
                   )}
 
-                  {isIdle && !isLocked && activeResearch && finishTimestamp !== null && (
+                  {state === 'busy' && activeResearch && finishTimestamp !== null && (
                     <View style={{ gap: theme.spacing.xs }}>
                       <SheetText variant="label">
                         {t('technology.busy_with', {
@@ -267,23 +266,24 @@ export function TechnologyDetailSheet({
             actions={
               isIdle && (
                 <>
-                  {isLocked && (
+                  {state === 'locked' && (
                     <Button isLarge={isTablet} variant="secondary" disabled title={t('technology.locked')} />
                   )}
-                  {!isLocked && busyElsewhere && (
+                  {state === 'busy' && (
                     <Button isLarge={isTablet} variant="secondary" disabled title={t('technology.busy')} />
                   )}
-                  {!isLocked && !busyElsewhere && !affordable && (
+                  {state === 'cannot_afford' && (
                     <Button isLarge={isTablet} variant="secondary" disabled title={t('technology.cannot_afford')} />
                   )}
-                  {!isLocked && !busyElsewhere && affordable && (
-                    <Button
-                      isLarge={isTablet}
+                  {(state === 'ready' || state === 'unknown_resources') && (
+                    <OrderButton
                       variant="primary"
+                      isOfflineExplained={failure?.cause === 'offline'}
                       // One button for both, so it keeps the keyboard focus.
                       {...(isInDoubt
                         ? {
                             title: t('order.check_queue'),
+                            offlineReason: t('order.check_queue_offline'),
                             loading: research.isRereading,
                             onPress: research.reread,
                           }
@@ -291,6 +291,8 @@ export function TechnologyDetailSheet({
                             title: order.isPending
                               ? t('technology.researching')
                               : t('technology.research'),
+                            offlineReason: t('technology.research_offline'),
+                            disabled: state !== 'ready',
                             loading: order.isPending,
                             accessibilityLabel: t('technology.research_accessible', {
                               technology: t(technology.name_key),

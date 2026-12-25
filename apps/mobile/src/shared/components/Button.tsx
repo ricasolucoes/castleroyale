@@ -85,7 +85,8 @@ function LoadingMark({ color }: { color: string }) {
  *
  * `loading` keeps the variant's colours, which is what tells it from a button that
  * is only disabled. Its mark takes its room from the side padding, so the button
- * keeps its size.
+ * keeps its size. The padding at rest is what that takes: it leaves the mark and the
+ * label no closer than `sm` to the edge.
  *
  * On the web it also stays focusable, and ignores the presses itself: a disabled
  * `<button>` drops the keyboard focus to the page, and the action is one the player
@@ -155,6 +156,8 @@ export function Button({
   };
 
   const colors = getColors();
+  const sidePadding = theme.spacing.lg + theme.spacing.xs;
+  const markGap = theme.spacing.xs;
 
   return (
     <Pressable
@@ -174,11 +177,11 @@ export function Button({
     >
       {({ pressed }) => (
         <Box
-          px="lg"
           py="md"
           borderRadius="md"
           style={{
             minHeight: theme.minTouchTarget,
+            paddingHorizontal: sidePadding,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: colors.background,
@@ -187,8 +190,8 @@ export function Button({
             opacity: pressed && !isDisabled && !loading ? 0.8 : 1,
             ...(loading && {
               flexDirection: 'row',
-              gap: theme.spacing.sm,
-              paddingHorizontal: theme.spacing.lg - (MARK_SIZE + theme.spacing.sm) / 2,
+              gap: markGap,
+              paddingHorizontal: sidePadding - (MARK_SIZE + markGap) / 2,
             }),
           }}
         >

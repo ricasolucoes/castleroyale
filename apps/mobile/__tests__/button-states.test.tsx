@@ -230,6 +230,8 @@ describe('Button while loading', () => {
     expect(2 * loading['paddingHorizontal']! + mark.width + loading['gap']!).toBe(
       2 * normal['paddingHorizontal']!,
     );
+    // Never closer to the edge than this.
+    expect(loading['paddingHorizontal']).toBeGreaterThanOrEqual(8);
     expect(mark.height).toBeLessThanOrEqual(label.lineHeight);
     for (const key of ['paddingVertical', 'minHeight', 'borderWidth']) {
       expect(loading[key]).toBe(normal[key]);

@@ -3,6 +3,7 @@ import { Pressable, View, type ViewStyle } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 
+import { UpgradeArrow } from '@/features/city/components/UpgradeArrow';
 import { missingPrerequisites } from '@/features/technology/prerequisites';
 import { Badge } from '@/shared/components/Badge';
 import { ProgressEdge } from '@/shared/components/ProgressEdge';
@@ -10,6 +11,7 @@ import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
 import { technologyIcon } from '@/shared/components/technologyIcons';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
+import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -28,6 +30,11 @@ export type TechnologyNodeCardProps = {
   activeResearch: ActiveResearch | null;
   /** Device clock minus server clock, measured when the snapshot arrived. */
   clockSkewMs: number;
+  /**
+   * The research can be ordered now, by the same rule as the sheet's button. Without
+   * a connection the card still marks it, but no longer offers it.
+   */
+  canResearch?: boolean;
   /** Its sheet is open. */
   isSelected?: boolean;
   onPress: (code: string) => void;
@@ -59,6 +66,8 @@ function cornerBadgeStyle(size: number, fill: string, ring?: string): ViewStyle 
  * in at least one shape channel (border style, badge shape/presence, progress
  * bar presence) — never colour alone. The technology's icon stays `text.secondary`
  * in every state, exactly as `CitySlot`'s building glyph never changes tint.
+ *
+ * The arrow is no state of its own: it says that an available one can be ordered now.
  */
 export function TechnologyNodeCard({
   ref,
@@ -68,11 +77,13 @@ export function TechnologyNodeCard({
   technologyByCode,
   activeResearch,
   clockSkewMs,
+  canResearch = false,
   isSelected = false,
   onPress,
 }: TechnologyNodeCardProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isOffline = useIsDeviceOffline();
 
   const isInProgress = technology.state === 'in_progress';
   const isLocked = technology.state === 'locked';
@@ -109,6 +120,16 @@ export function TechnologyNodeCard({
       ref={ref}
       accessibilityRole="button"
       aria-selected={isSelected}
+      // Only where the arrow adds something to what the card already reads out.
+      accessibilityLabel={
+        canResearch && !isOffline
+          ? t('technology.card_accessible_researchable', {
+              technology: t(technology.name_key),
+              level: technology.level,
+              max: technology.max_level,
+            })
+          : undefined
+      }
       onPress={() => onPress(technology.code)}
       style={{
         width,
@@ -135,6 +156,20 @@ export function TechnologyNodeCard({
             />
           </View>
           <Badge variant="neutral" label={level} isLarge={isLarge} style={{ alignSelf: 'center' }} />
+          {canResearch && (
+            // An icon's own line is taller than its glyph, and could grow the row.
+            <View
+              testID="technology-card-arrow"
+              style={{
+                width: cornerSize,
+                height: cornerSize,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <UpgradeArrow size={cornerSize} />
+            </View>
+          )}
           {isLocked && (
             <View style={cornerBadgeStyle(cornerSize, theme.color.surface.overlay, theme.color.border.strong)}>
               <MaterialCommunityIcons

@@ -264,6 +264,7 @@
     "queue_full": "Fila cheia",
     "upgrading": "Iniciando...",
     "upgrade_accessible": "Melhorar {building}",
+    "upgrade_offline": "Conecte-se à internet para melhorar.",
     "upgrading_to": "Melhorando para o nível {level}",
     "category_core": "Principal",
     "category_economy": "Economia",
@@ -318,6 +319,7 @@
     "cannot_afford": "Recursos insuficientes",
     "requires": "Requer: {names}",
     "research_accessible": "Pesquisar {technology}",
+    "research_offline": "Conecte-se à internet para pesquisar.",
     "tree_title": "Pesquisa",
     "tree_empty": "Nenhuma tecnologia disponível ainda.",
     "tree_empty_hint": "Volte após a próxima atualização.",
@@ -350,7 +352,12 @@
     "stale": "A pesquisa pode ter mudado.",
     "research_target": "{technology}, nível {level}",
     "requires_level": "Requer {technology} nível\u00a0{level}",
-    "requires_more": "e mais {count}"
+    "requires_more": "e mais {count}",
+    "card_accessible_researchable": "{technology}, nível {level} de {max}, pesquisa disponível",
+    "idle_ready": "Toque em uma tecnologia com a seta.",
+    "idle_cannot_afford": "Faltam recursos para pesquisar.",
+    "idle_max_level": "Todas as tecnologias estão no nível máximo.",
+    "idle_free": "Nenhuma pesquisa em andamento."
   },
   "progression": {
     "level_of": "Nível {level} de {max}",
@@ -368,6 +375,7 @@
     "unconfirmed": "A ordem pode ter chegado. Confira a fila antes de repetir.",
     "not_queued": "A ordem não está na fila.",
     "check_queue": "Conferir a fila",
+    "check_queue_offline": "Conecte-se à internet para conferir a fila.",
     "cause_server": "Erro no servidor.",
     "cause_unreachable": "Não houve resposta do servidor.",
     "cause_offline": "Sem conexão com a internet."

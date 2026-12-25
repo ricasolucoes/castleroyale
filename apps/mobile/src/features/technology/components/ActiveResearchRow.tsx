@@ -1,13 +1,14 @@
-import { Pressable, View } from 'react-native';
+import { Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 
 import { ProgressEdge } from '@/shared/components/ProgressEdge';
-import { Text } from '@/shared/components/Text';
 import { formatDuration, Timer } from '@/shared/components/Timer';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
+
+import { ResearchBand } from './ResearchBand';
 
 export type ActiveResearchRowProps = {
   research: ActiveResearch;
@@ -44,32 +45,26 @@ export function ActiveResearchRow({
       accessibilityRole="button"
       accessibilityLabel={`${t('technology.busy_with', target)}. ${t('technology.finishes_in')} ${formatDuration(finishTimestamp - nowMs)}`}
       onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: theme.minTouchTarget,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.spacing.sm,
-        paddingHorizontal: theme.spacing.lg,
-        // The progress bar takes the bottom edge.
-        paddingTop: theme.spacing.xs,
-        paddingBottom: theme.spacing.sm,
-        overflow: 'hidden',
-        backgroundColor: theme.color.surface.raised,
-        opacity: pressed ? 0.75 : 1,
-      })}
+      style={{ minHeight: theme.minTouchTarget }}
     >
-      <MaterialCommunityIcons
-        name="progress-clock"
-        size={theme.spacing.xl}
-        color={theme.color.text.secondary}
-      />
-      <View style={{ flex: 1 }}>
-        <Text variant="label">{t('technology.research_target', target)}</Text>
-      </View>
-      <Timer targetTimestamp={finishTimestamp} />
-      <ProgressEdge
-        percent={progressPercent(research.started_at, research.finishes_at, nowMs, clockSkewMs)}
-      />
+      {({ pressed }) => (
+        <ResearchBand
+          style={{ opacity: pressed ? 0.75 : 1 }}
+          icon={
+            <MaterialCommunityIcons
+              name="progress-clock"
+              size={theme.spacing.xl}
+              color={theme.color.text.secondary}
+            />
+          }
+          text={t('technology.research_target', target)}
+        >
+          <Timer targetTimestamp={finishTimestamp} />
+          <ProgressEdge
+            percent={progressPercent(research.started_at, research.finishes_at, nowMs, clockSkewMs)}
+          />
+        </ResearchBand>
+      )}
     </Pressable>
   );
 }
