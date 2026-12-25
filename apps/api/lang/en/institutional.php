@@ -203,7 +203,7 @@ return [
         'sections' => [
             ['title' => 'What we collect', 'body' => 'We collect only the data needed to operate the service, answer support requests and keep the platform secure.'],
             ['title' => 'How we use data', 'body' => 'We use this information to provide the service, investigate issues and communicate important changes. We do not sell personal data.'],
-            ['title' => 'Your choices', 'body' => 'You may request information about your data and ask for corrections through our official support channels.'],
+            ['title' => 'Your choices', 'body' => 'You may request information about your data and ask for corrections through our official support channels. You can delete your account, along with your city and progress, in the app under Profile > Delete account, or request deletion through the contact email on the store listing.'],
         ],
     ],
     'terms' => [

@@ -203,7 +203,7 @@ return [
         'sections' => [
             ['title' => 'Qué recopilamos', 'body' => 'Recopilamos únicamente los datos necesarios para brindar el servicio, responder consultas de soporte y asegurar la plataforma.'],
             ['title' => 'Cómo usamos los datos', 'body' => 'Usamos la información para mantener el servicio, resolver incidencias y notificar novedades. Nunca comercializamos datos personales.'],
-            ['title' => 'Tus opciones', 'body' => 'Puedes consultar qué datos conservamos y solicitar correcciones por nuestras vías oficiales de soporte.'],
+            ['title' => 'Tus opciones', 'body' => 'Puedes consultar qué datos conservamos y solicitar correcciones por nuestras vías oficiales de soporte. Puedes eliminar tu cuenta, con la ciudad y el progreso, en la app en Perfil > Eliminar cuenta, o pedir la eliminación por el correo de contacto de la ficha en la tienda.'],
         ],
     ],
     'terms' => [

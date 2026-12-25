@@ -203,7 +203,7 @@ return [
         'sections' => [
             ['title' => 'O que coletamos', 'body' => 'Coletamos apenas os dados necessários para operar o serviço, responder ao suporte e manter a segurança da plataforma.'],
             ['title' => 'Como usamos os dados', 'body' => 'Usamos essas informações para prestar o serviço, investigar problemas e comunicar mudanças importantes. Não vendemos dados pessoais.'],
-            ['title' => 'Suas escolhas', 'body' => 'Você pode pedir informações sobre seus dados e solicitar correções pelos canais oficiais de suporte.'],
+            ['title' => 'Suas escolhas', 'body' => 'Você pode pedir informações sobre seus dados e solicitar correções pelos canais oficiais de suporte. Você pode excluir sua conta, com a cidade e o progresso, no app em Perfil > Excluir conta, ou pedir a exclusão pelo e-mail de contato da ficha na loja.'],
         ],
     ],
     'terms' => [
