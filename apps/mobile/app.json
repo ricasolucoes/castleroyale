@@ -12,15 +12,22 @@
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "br.com.ricasolucoes.castleroyale",
+      "bundleIdentifier": "com.sierratecnologia.castleroyale",
+      "buildNumber": "3",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UIViewControllerBasedStatusBarAppearance": true
+        "UIViewControllerBasedStatusBarAppearance": true,
+        "NSFaceIDUsageDescription": "Castle Royale uses Face ID to unlock the account saved on this device."
       }
+    },
+    "locales": {
+      "en": "./locales/en.json",
+      "pt-BR": "./locales/pt-BR.json",
+      "es": "./locales/es.json"
     },
     "android": {
       "package": "com.sierratecnologia.castleroyale",
-      "versionCode": 1,
+      "versionCode": 3,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -61,17 +68,29 @@
     },
     "plugins": [
       "./plugins/withReleaseSigning",
+      "./plugins/withoutPushEntitlement",
       "expo-router",
       "expo-secure-store",
       "expo-font",
       "expo-localization",
       "expo-image",
       [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#0E1116",
           "image": "./assets/splash-icon.png",
-          "imageWidth": 200
+          "imageWidth": 200,
+          "ios": {
+            "image": "./assets/splash-ios.png"
+          }
         }
       ]
     ],

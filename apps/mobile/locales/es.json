@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Castle Royale usa Face ID para desbloquear la cuenta guardada en este dispositivo."
+  }
+}
