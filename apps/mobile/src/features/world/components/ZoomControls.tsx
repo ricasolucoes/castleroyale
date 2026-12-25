@@ -19,8 +19,7 @@ const STEPS = [
 /**
  * Zoom without a pinch, for a hand that holds the phone.
  *
- * It sits in the top corner opposite the panel, which never reaches this far: the
- * bottom one belongs to the way back to the city, which comes and goes with the
+ * It sits in a top corner: the bottom one belongs to the way back to the city, which comes and goes with the
  * first zoom and would move the buttons from under the finger.
  *
  * One plate with no gap, and a fill of its own: a touch that misses a button by

@@ -26,8 +26,8 @@ export type MapView = {
   /** Tile edge at zoom 1, in points. */
   tileSize: number;
   /**
-   * How far past the top and bottom of the map a drag may go, in points: the HUD
-   * sits there, and would otherwise hide the tiles of those edges for good.
+   * How far past the top and bottom of the map a drag may go, in points: the buttons
+   * sit there, and would otherwise hide the tiles of those edges for good.
    */
   edgeSlack: number;
   /** Points at the bottom of the frame covered by the open sheet. */
@@ -88,7 +88,7 @@ export function clampCamera(camera: MapCamera, view: MapView): MapCamera {
 
 /**
  * Where the camera rests: on the city, or as near to it as the map's edge lets a
- * full frame be. The HUD's slack is for reaching an edge, not for opening on it.
+ * full frame be. The slack is for reaching an edge, not for opening on it.
  */
 export function homeCamera(view: MapView): MapCamera {
   'worklet';
@@ -188,6 +188,7 @@ const SELECTION_REACH = 0.2;
 
 /** What stays in sight around the frame of the selected tile, in tiles. */
 const REVEAL_SIDE = 1;
+const REVEAL_ABOVE = 0.25;
 const REVEAL_BELOW = 2;
 
 /**
@@ -202,9 +203,8 @@ function slideBetween(start: number, size: number, near: number, far: number): n
 
 /**
  * Slides the map just enough to show a selected tile with its frame and the ground around
- * it: a tile on either side, two above the open sheet, and none of it under the panel at
- * the top, which `edgeSlack` stands for. Where that does not fit, as at a high zoom, the
- * ground gives way first, then the panel, and the tile last.
+ * it: a tile on either side, two above the open sheet and a sliver at the top. Where the
+ * height does not hold that, as at a high zoom, the tile goes to the middle of what is free.
  */
 export function revealTile(
   tile: { x: number; y: number },
@@ -220,10 +220,12 @@ export function revealTile(
   const side = Math.max(0, Math.min(reach + REVEAL_SIDE * scale, (frame.width - scale) / 2));
 
   const floor = Math.max(0, frame.height - view.coveredBottom);
-  const ceiling = Math.max(0, Math.min(view.edgeSlack, floor - scale - reach * 2));
-  const spare = Math.max(0, floor - ceiling - scale);
-  const above = Math.min(reach, spare / 2);
-  const below = Math.min(reach + REVEAL_BELOW * scale, spare - above);
+  const spare = Math.max(0, floor - scale);
+  const roomAbove = reach + REVEAL_ABOVE * scale;
+  const roomBelow = reach + REVEAL_BELOW * scale;
+  const fits = roomAbove + roomBelow <= spare;
+  const above = fits ? roomAbove : spare / 2;
+  const below = fits ? roomBelow : spare / 2;
 
   const left = origin.x + (tile.x - extent.minX) * scale;
   const top = origin.y + (tile.y - extent.minY) * scale;
@@ -231,7 +233,7 @@ export function revealTile(
     {
       zoom: camera.zoom,
       x: camera.x + slideBetween(left, scale, side, frame.width - side) / scale,
-      y: camera.y + slideBetween(top, scale, ceiling + above, floor - below) / scale,
+      y: camera.y + slideBetween(top, scale, above, floor - below) / scale,
     },
     view,
   );

@@ -93,7 +93,7 @@ describe('world map camera', () => {
     }
   });
 
-  it('lets a drag past the top and bottom, where the HUD is, and never past the sides', () => {
+  it('lets a drag past the top and bottom, where the buttons are, and never past the sides', () => {
     const view = viewFor(360, 670, { edgeSlack: 88 });
     const [left, top] = gaps(panCamera(REST, 9999, 9999, view), view);
     expect(left).toBeCloseTo(0);
@@ -167,8 +167,7 @@ describe('world map camera', () => {
       return {
         left: left / scale,
         right: (view.frame.width - left - scale) / scale,
-        // Below the panel in the top corner.
-        top: (top - view.edgeSlack) / scale,
+        top: top / scale,
         bottom: (view.frame.height - view.coveredBottom - top - scale) / scale,
       };
     };
@@ -221,10 +220,33 @@ describe('world map camera', () => {
       }
     });
 
-    it('goes under the panel before it is cut, in a frame too short for both', () => {
+    it('keeps a sliver of ground between the frame of the tile and the top edge', () => {
+      const view = open(360, 670);
+      const tile = { x: 24, y: 11 };
+      expect(room(tile, revealTile(tile, REST, view), view).top).toBeCloseTo(0.2 + 0.25);
+    });
+
+    it.each([
+      [360, 659],
+      [412, 774],
+    ])('puts it in the middle of the free height when the room does not fit in %ix%i', (width, height) => {
+      const view = open(width, height);
+      for (const tile of [{ x: 25, y: 20 }, { x: 24, y: 17 }]) {
+        const camera = revealTile(tile, { ...REST, zoom: MAX_MAP_ZOOM }, view);
+        const { top, bottom } = room(tile, camera, view);
+        expect(top).toBeCloseTo(bottom);
+        expect(top).toBeGreaterThan(0.2);
+        // A second measure of the same sheet moves nothing.
+        const again = revealTile(tile, camera, view);
+        expect(again.x).toBeCloseTo(camera.x);
+        expect(again.y).toBeCloseTo(camera.y);
+      }
+    });
+
+    it('is not cut in a frame with hardly more than its height', () => {
       const view = open(915, 300, { coveredBottom: 230 });
       const { top, bottom } = room({ x: 24, y: 18 }, revealTile({ x: 24, y: 18 }, REST, view), view);
-      expect(top * view.tileSize + view.edgeSlack).toBeGreaterThanOrEqual(0);
+      expect(top).toBeGreaterThanOrEqual(0);
       expect(bottom).toBeGreaterThanOrEqual(0);
     });
 

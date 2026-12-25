@@ -13,7 +13,7 @@ export type SheetContentProps = SheetHeaderProps & { children: ReactNode };
  * behind it, and `SheetColumns` uses the width. A phone on its side has no columns,
  * so there the body stops growing before a label and its value drift apart.
  */
-export function SheetContent({ title, detail = null, onClose, children }: SheetContentProps) {
+export function SheetContent({ title, detail = null, figure, onClose, children }: SheetContentProps) {
   const theme = useTheme();
   const isTablet = useIsTablet();
 
@@ -27,7 +27,7 @@ export function SheetContent({ title, detail = null, onClose, children }: SheetC
         paddingBottom: theme.spacing.lg,
       }}
     >
-      <SheetHeader title={title} detail={detail} onClose={onClose} />
+      <SheetHeader title={title} detail={detail} figure={figure} onClose={onClose} />
       {children}
     </View>
   );

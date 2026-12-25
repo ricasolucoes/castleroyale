@@ -773,7 +773,7 @@ describe('MapCanvas Component', () => {
       const { y } = camera();
       mockUi.durations = [];
 
-      // Now by the right edge, and clear of the panel at the top.
+      // Now by the right edge, and clear of the top.
       show(view, { selectedX: 26, selectedY: 16, coveredBottom: SHEET });
       expect(framed(26, 16).right).toBeCloseTo(FRAME.width - 44);
       expect(camera().y).toBeCloseTo(y);
@@ -800,12 +800,11 @@ describe('MapCanvas Component', () => {
     });
   });
 
-  // The panel in the top corner, with its third line, ends 90pt down a phone's map and
-  // 110pt down a tablet's.
+  // As far as the zoom buttons are tall.
   it.each([
     ['a phone', PHONE, 14, 88],
     ['a phone on its side', { ...PHONE, width: 915, height: 412 }, 14, 88],
-    ['a tablet', TABLET, 18, 132],
+    ['a tablet', TABLET, 18, 88],
   ])('sizes the way back and the room past the top edge for %s', (_name, window, size, room) => {
     mockWindow = window;
     const view = measure(

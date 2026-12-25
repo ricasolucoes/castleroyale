@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dimensions } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import type { WorldMapCity } from '@castleroyale/contracts';
 import { act, render, fireEvent, within } from '@testing-library/react-native';
 import { WorldTileDetailSheet } from '../src/features/world/components/WorldTileDetailSheet';
@@ -141,7 +141,7 @@ describe('WorldTileDetailSheet', () => {
       ])('says what is known with %s', (_case, city, title, alliance) => {
         const size = { width, height, scale: 1, fontScale: 1 };
         act(() => Dimensions.set({ window: size, screen: size }));
-        const { getAllByText, getByRole, queryAllByText } = render(
+        const { getAllByText, getByRole, getByTestId, queryAllByText } = render(
           <WorldTileDetailSheet
             tile={mockTile}
             status="ready"
@@ -158,6 +158,13 @@ describe('WorldTileDetailSheet', () => {
           const texts = getAllByText(/./).map((text) => text.props['children']);
           expect(texts.slice(0, 2)).toEqual([title, alliance]);
         }
+        // The castle right before the title, in the same row.
+        let row = getByTestId(city.is_player_city ? 'castle-player' : 'castle-city').parent;
+        while (row && StyleSheet.flatten(row.props['style'])?.flexDirection !== 'row') row = row.parent;
+        const beside = within(row!);
+        expect(beside.getByRole('header')).toBeTruthy();
+        expect(beside.getByLabelText('common.close')).toBeTruthy();
+        expect(beside.queryByText(/^world\.coordinates/)).toBeNull();
         // Never cut: the title wraps.
         expect(getByRole('header')).toHaveTextContent(title);
         expect(getByRole('header').props['numberOfLines']).toBeUndefined();

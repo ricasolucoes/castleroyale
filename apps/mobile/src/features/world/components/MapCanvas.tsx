@@ -329,9 +329,8 @@ function MapScene({
   const width = (extent.maxX - extent.minX + 1) * tileSize;
   const height = (extent.maxY - extent.minY + 1) * tileSize;
 
-  // Clears the panel in the top corner. With its third line, larger text on a tablet
-  // takes that panel 110pt down the map.
-  const edgeSlack = theme.minTouchTarget * (isTablet ? 3 : 2);
+  // The height of the zoom buttons, which also clears the ones at the bottom.
+  const edgeSlack = theme.minTouchTarget * 2;
 
   const view = useMemo<MapView>(
     () => ({

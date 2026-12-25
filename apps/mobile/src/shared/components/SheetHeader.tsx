@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -10,17 +11,20 @@ export type SheetHeaderProps = {
   title: string;
   /** One short fact about the title, right under it. */
   detail?: string | null;
+  /** A picture of it, before the title. */
+  figure?: ReactNode;
   onClose: () => void;
 };
 
 /** What a detail sheet is about, and the way out of it. */
-export function SheetHeader({ title, detail, onClose }: SheetHeaderProps) {
+export function SheetHeader({ title, detail, figure, onClose }: SheetHeaderProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+      {figure}
       <View style={{ flex: 1 }}>
         <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'}>
           {title}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { onlineManager } from '@tanstack/react-query';
 import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 
@@ -245,16 +245,90 @@ describe('world screen', () => {
     expect(getByText('gallery')).toBeTruthy();
   });
 
+  describe('the band above the map', () => {
+    const waiting = { data: undefined, error: null, isPaused: false, isOutdated: false };
+    const LINES = ['name', 'sync_working', 'sync_stale'];
+    /** The lines of the band a player sees. */
+    const seen = (view: ReturnType<typeof render>) =>
+      LINES.filter(
+        (line) => view.queryByTestId(`world-band-${line}`) !== null &&
+          StyleSheet.flatten(view.getByTestId(`world-band-${line}`).props['style']).opacity === 1,
+      );
+
+    it.each([
+      ['nothing to say', loaded([tile]), 'name'],
+      ['a refresh under way', { ...loaded([tile]), isRefetching: true }, 'sync_working'],
+      ['a saved map', loaded([tile], 'stale'), 'sync_stale'],
+      ['a saved map being refreshed', { ...loaded([tile], 'stale'), isRefetching: true }, 'sync_stale'],
+      ['no map yet', { isPending: true }, 'name'],
+      ['no terrain', loaded([]), 'name'],
+    ])('says one thing beside the city with %s', (_case, state, line) => {
+      viewport(state);
+      const view = render(<WorldScreen />);
+      expect(seen(view)).toEqual([line]);
+      expect(within(view.getByTestId('world-band')).getByText('world.your_city_at')).toBeTruthy();
+    });
+
+    it('keeps every line laid out, uncut, so its height never depends on which one is seen', () => {
+      viewport(loaded([tile]));
+      const view = render(<WorldScreen />);
+      for (const line of LINES) {
+        const box = view.getByTestId(`world-band-${line}`, { includeHiddenElements: true });
+        const style = StyleSheet.flatten(box.props['style']);
+        expect(style.width).toBe('100%');
+        expect(style.position).toBeUndefined();
+        expect(style.marginLeft).toBe(line === 'name' ? undefined : '-100%');
+        const text = within(box).getByText(/./, { includeHiddenElements: true });
+        expect(text.props['numberOfLines']).toBeUndefined();
+      }
+    });
+
+    it('is in the flow, opaque, and wraps once enlarged text needs the width', () => {
+      viewport(loaded([tile]));
+      const basis = () => {
+        const { getByTestId, unmount } = render(<WorldScreen />);
+        const band = getByTestId('world-band');
+        expect(band).toHaveStyle({ flexWrap: 'wrap', backgroundColor: palette.light.hud.panel });
+        expect(StyleSheet.flatten(band.props['style']).position).toBeUndefined();
+        const width = StyleSheet.flatten(getByTestId('world-band-name').parent!.parent!.props['style'])
+          .flexBasis as number;
+        unmount();
+        return width;
+      };
+      const normal = basis();
+      mockWindow = { ...PHONE, fontScale: 2 };
+      expect(basis()).toBe(normal * 2);
+    });
+
+    it('holds its place before the world is known, with nothing in it', () => {
+      mockWorldQuery.mockReturnValue(waiting);
+      viewport({ isPending: true });
+      const view = render(<WorldScreen />);
+      const style = () => StyleSheet.flatten(view.getByTestId('world-band').props['style']);
+      const { backgroundColor, borderBottomColor, ...empty } = style();
+      // The colour of the scene behind it: an empty bar would read as a fault.
+      expect([backgroundColor, borderBottomColor]).toEqual(Array(2).fill(palette.light.bg.sunken));
+      expect(seen(view)).toEqual(['name']);
+      expect(view.queryByText('world.your_city_at')).toBeNull();
+
+      mockWorldQuery.mockReturnValue({ ...waiting, data: world });
+      view.rerender(<WorldScreen />);
+      const { hud } = palette.light;
+      expect(style()).toEqual({ ...empty, backgroundColor: hud.panel, borderBottomColor: hud.edge });
+    });
+  });
+
   it.each([
     ['a phone', PHONE, 14, 12],
     ['a phone on its side', { ...PHONE, width: 915, height: 412 }, 14, 12],
     ['a tablet', TABLET, 18, 16],
-  ])('sizes the panel and the atlas plate for %s', (_name, window, name, detail) => {
+  ])('sizes the band and the atlas plate for %s', (_name, window, name, detail) => {
     mockWindow = window;
     viewport(loaded([tile], 'stale'));
     const { getByLabelText, getByText } = render(<WorldScreen />);
 
-    expect(getByText('Aurora')).toHaveStyle({ fontSize: name });
+    // Laid out under the note that takes its place.
+    expect(getByText('Aurora', { includeHiddenElements: true })).toHaveStyle({ fontSize: name });
     for (const text of ['world.your_city_at', 'world.sync_stale', 'world.art_open']) {
       expect(getByText(text)).toHaveStyle({ fontSize: detail });
     }

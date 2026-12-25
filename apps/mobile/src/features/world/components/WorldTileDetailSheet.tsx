@@ -98,11 +98,20 @@ export function WorldTileDetailSheet({
   }[status];
 
   const castle = marker && (
-    <CastleFigure
-      marker={marker}
-      tileSize={isTablet ? theme.spacing['3xl'] : theme.minTouchTarget}
-      ground="sheet"
-    />
+    // The castle is narrower than its tile: this lines it up with the text below. On a tablet
+    // it is as tall as the title with the alliance, and without one it adds no height to it.
+    <View
+      style={{
+        marginLeft: -theme.spacing.xs,
+        ...(isTablet && { marginVertical: -theme.spacing.sm }),
+      }}
+    >
+      <CastleFigure
+        marker={marker}
+        tileSize={isTablet ? theme.spacing['3xl'] : theme.minTouchTarget}
+        ground="sheet"
+      />
+    </View>
   );
 
   const facts = (
@@ -174,32 +183,16 @@ export function WorldTileDetailSheet({
         }
       >
         {isTablet ? (
-          // The castle stands beside the facts, so the title starts where every sheet's does.
-          <SheetContent title={title} detail={alliance} onClose={onClose}>
+          <SheetContent title={title} detail={alliance} figure={castle} onClose={onClose}>
             <SheetColumns
               hasWideMain
-              main={
-                <View
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}
-                >
-                  {castle}
-                  <View style={{ flex: 1, gap: theme.spacing.sm }}>{facts}</View>
-                </View>
-              }
+              main={<View style={{ gap: theme.spacing.sm }}>{facts}</View>}
               actions={actions}
             />
           </SheetContent>
         ) : (
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-              {castle && (
-                // The castle is narrower than its tile: this lines it up with the text below.
-                <View style={{ marginLeft: -theme.spacing.xs }}>{castle}</View>
-              )}
-              <View style={{ flex: 1 }}>
-                <SheetHeader title={title} detail={alliance} onClose={onClose} />
-              </View>
-            </View>
+            <SheetHeader title={title} detail={alliance} figure={castle} onClose={onClose} />
             {facts}
             {actions}
           </>

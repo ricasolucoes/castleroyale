@@ -6,7 +6,6 @@ import { terrainColors } from '@castleroyale/tooling/design-tokens';
 import { CitySlot, CitySlotArt } from '../src/features/city/components/CitySlot';
 import type { CityPlot } from '../src/features/city/rendering/grid';
 import { getBuildingAsset } from '../src/features/city/buildingAssets';
-import { HudPanel } from '../src/shared/components/HudPanel';
 
 jest.mock('../src/i18n/useTranslation', () => ({
   useTranslation: () => ({
@@ -58,38 +57,6 @@ describe('terrain is readable without colour', () => {
       'river',
       'road',
     ]);
-  });
-});
-
-describe('HUD never blocks the scene', () => {
-  it('is transparent to touch so the world underneath stays draggable', () => {
-    const tree = render(
-      <HudPanel corner="top-left">
-        <></>
-      </HudPanel>,
-    ).toJSON();
-
-    // The panel floats over a pannable map and a scrollable city. If it ever
-    // stops being pointer-transparent, a thumb landing on it dies there
-    // instead of dragging the world.
-    expect(tree).not.toBeNull();
-    expect(Array.isArray(tree)).toBe(false);
-    expect((tree as { props: Record<string, unknown> }).props['pointerEvents']).toBe('none');
-  });
-
-  it('pins itself to the corner it was asked for', () => {
-    const tree = render(
-      <HudPanel corner="bottom-right">
-        <></>
-      </HudPanel>,
-    ).toJSON() as unknown as { props: { style: Record<string, unknown>[] } };
-
-    const style = Object.assign({}, ...[tree.props.style].flat(Infinity).filter(Boolean));
-    expect(style['position']).toBe('absolute');
-    expect(style['bottom']).toBeGreaterThan(0);
-    expect(style['right']).toBeGreaterThan(0);
-    expect(style['top']).toBeUndefined();
-    expect(style['left']).toBeUndefined();
   });
 });
 

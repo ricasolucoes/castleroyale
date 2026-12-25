@@ -7,6 +7,7 @@ import { apiRequest } from '@/api/client';
 import { MapLoading } from '@/features/world/components/MapLoading';
 import { WorldArtGallery } from '@/features/world/components/WorldArtGallery';
 import { WorldArtLink } from '@/features/world/components/WorldArtLink';
+import { WorldBand } from '@/features/world/components/WorldBand';
 import { WorldMap } from '@/features/world/components/WorldMap';
 import { useWorldViewport } from '@/features/world/data/useWorldViewport';
 import { playerAllianceTag } from '@/features/world/rendering/castle';
@@ -14,13 +15,10 @@ import { useCameraStore } from '@/features/world/state/cameraStore';
 import { WorldTileDetailSheet } from '@/features/world/components/WorldTileDetailSheet';
 import { Button } from '@/shared/components/Button';
 import { FailureMessage } from '@/shared/components/FailureMessage';
-import { HudPanel } from '@/shared/components/HudPanel';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
-import { Text } from '@/shared/components/Text';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useHasFailedRefresh } from '@/shared/utils/useIsOutdated';
-import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -36,7 +34,6 @@ const EXPECTED_RADIUS = 8;
 export default function WorldScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isTablet = useIsTablet();
   const [showAtlas, setShowAtlas] = useState(false);
   const [sheetHeight, setSheetHeight] = useState(0);
   const selectedX = useCameraStore((state) => state.selectedX);
@@ -77,7 +74,14 @@ export default function WorldScreen() {
   );
 
   if (!world) {
-    if (!worldQuery.isOutdated) return loading;
+    if (!worldQuery.isOutdated) {
+      return (
+        <View style={{ flex: 1 }}>
+          <WorldBand worldName={null} city={null} note={null} />
+          {loading}
+        </View>
+      );
+    }
     return (
       <FailureMessage
         error={worldQuery.error}
@@ -127,8 +131,13 @@ export default function WorldScreen() {
           }}
         />
       )}
+      <WorldBand
+        worldName={world.world.name}
+        city={{ x: playerX, y: playerY }}
+        note={!hasMap ? null : showsStale ? 'sync_stale' : isSyncing ? 'sync_working' : null}
+      />
       <View style={{ flex: 1 }}>
-        {/* The map is the screen. Everything else floats over it. */}
+        {/* The controls and the sheet float over the map. What only informs stays above it. */}
         {hasMap ? (
           <WorldMap
             tiles={tiles}
@@ -164,23 +173,6 @@ export default function WorldScreen() {
             }
           />
         )}
-
-        <HudPanel corner="top-left">
-          <Text variant={isTablet ? 'heading' : 'label'} numberOfLines={1}>
-            {world.world.name}
-          </Text>
-          <Text variant={isTablet ? 'body' : 'caption'} color={theme.color.text.secondary}>
-            {t('world.your_city_at', { x: playerX, y: playerY })}
-          </Text>
-          {hasMap && (isSyncing || showsStale) && (
-            <Text
-              variant={isTablet ? 'body' : 'caption'}
-              color={showsStale ? theme.color.warning : theme.color.text.secondary}
-            >
-              {showsStale ? t('world.sync_stale') : t('world.sync_working')}
-            </Text>
-          )}
-        </HudPanel>
 
         <WorldTileDetailSheet
           tile={selectedTile}
