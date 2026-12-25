@@ -1,7 +1,5 @@
-import { Button } from '@/shared/components/Button';
 import { ConfirmSheet } from '@/shared/components/ConfirmSheet';
 import { LinkAccountButton } from '@/shared/components/LinkAccountButton';
-import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTranslation } from '@/i18n/useTranslation';
 
 export type LogoutConfirmProps = {
@@ -15,8 +13,8 @@ export type LogoutConfirmProps = {
 };
 
 /**
- * Stands between a player with no known login and losing the city for good. Once
- * they choose to leave, only the button they pressed stays, showing progress.
+ * Stands between a player with no known login and losing the city for good. Linking
+ * is the way to keep it; without a connection, cancelling is.
  */
 export function LogoutConfirm({
   accountKind,
@@ -27,28 +25,19 @@ export function LogoutConfirm({
   onCancel,
 }: LogoutConfirmProps) {
   const { t } = useTranslation();
-  const isTablet = useIsTablet();
 
   return (
     <ConfirmSheet
-      isLarge={isTablet}
       testID="logout-confirm"
       title={t(isLoggingOut ? 'profile.logging_out' : 'profile.logout_confirm_title')}
       message={t(isLoggingOut ? 'profile.logging_out_next' : `profile.logout_confirm_${accountKind}`)}
+      confirmTitle={t('profile.logout_anyway')}
       isBusy={isLoggingOut}
+      isCancelMain={isOffline}
+      onConfirm={onLogout}
       onCancel={onCancel}
     >
-      {!isLoggingOut && <LinkAccountButton isOffline={isOffline} onPress={onLink} />}
-      <Button
-        isLarge={isTablet}
-        title={t('profile.logout_anyway')}
-        variant="danger"
-        loading={isLoggingOut}
-        onPress={onLogout}
-      />
-      {!isLoggingOut && (
-        <Button isLarge={isTablet} title={t('common.cancel')} variant="secondary" onPress={onCancel} />
-      )}
+      <LinkAccountButton isOffline={isOffline} isHeld={isLoggingOut} onPress={onLink} />
     </ConfirmSheet>
   );
 }

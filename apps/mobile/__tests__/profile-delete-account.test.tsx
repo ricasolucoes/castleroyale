@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -101,6 +102,17 @@ describe('deleting the account from the profile', () => {
     expect(mockClearTokens).not.toHaveBeenCalled();
   });
 
+  it('puts cancelling first, and deleting last and set apart', async () => {
+    await open();
+    fireEvent.press(button('Excluir conta'));
+
+    const [cancel, erase, ...rest] = sheet().getAllByRole('button');
+    expect(rest).toHaveLength(0);
+    expect(cancel).toHaveTextContent('Cancelar');
+    expect(erase).toBe(confirm());
+    expect(StyleSheet.flatten(erase!.props['style']).marginTop).toBeGreaterThan(0);
+  });
+
   it('deletes once, forgets the session and returns to the sign-in screen', async () => {
     await open();
     fireEvent.press(button('Excluir conta'));
@@ -124,7 +136,8 @@ describe('deleting the account from the profile', () => {
     fireEvent.press(confirm());
 
     expect(await sheet().findByRole('header', { name: 'Excluindo a conta...' })).toBeTruthy();
-    expect(sheet().getAllByRole('button')).toHaveLength(1);
+    // In place, so the button that was pressed stays under the finger.
+    expect(sheet().getByRole('button', { name: 'Cancelar' })).toBeDisabled();
     expect(confirm()).toBeBusy();
     fireEvent.press(confirm());
     expect(deletions()).toHaveLength(1);

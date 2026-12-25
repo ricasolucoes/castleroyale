@@ -4,6 +4,7 @@ import { Button } from '@/shared/components/Button';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { describeFailure } from '@/shared/utils/failure';
 import { useFailedAgain } from '@/shared/utils/useFailedAgain';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTranslation } from '@/i18n/useTranslation';
 
 export type FailureMessageProps = {
@@ -24,6 +25,7 @@ export type FailureMessageProps = {
  */
 export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessageProps) {
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const [isRetrying, setIsRetrying] = useState(false);
   // The button only stops taking presses on the next render, too late for two at once.
   const isAsking = useRef(false);
@@ -57,7 +59,14 @@ export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessa
       title={isNamed ? title : t(failure.title)}
       detail={t(isNamed ? failure.message : failure.detail)}
       attempt={attempt}
-      action={<Button title={t('common.retry')} loading={isRetrying} onPress={() => void retry()} />}
+      action={
+        <Button
+          isLarge={isTablet}
+          title={t('common.retry')}
+          loading={isRetrying}
+          onPress={() => void retry()}
+        />
+      }
     />
   );
 }

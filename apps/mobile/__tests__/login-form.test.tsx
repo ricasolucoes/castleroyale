@@ -405,6 +405,27 @@ describe('with an account stored on the device', () => {
     expect(mockSaveTokens).toHaveBeenCalledWith('a', 'r');
   });
 
+  it('offers going back to it first and filled, and creating another last and set apart', async () => {
+    render(<LoginScreen />);
+    press(GUEST);
+    const sheet = within(await screen.findByTestId('new-guest-confirm'));
+    const buttons = sheet.getAllByRole('button');
+    const bronze = [palette.light, palette.dark].map((theme) => theme.accent.bronze);
+    const isFilled = buttons.map((node) => {
+      const box = node.children[0] as unknown as { props: { style: object } };
+      return bronze.includes(
+        (StyleSheet.flatten(box.props.style) as { backgroundColor: string }).backgroundColor,
+      );
+    });
+
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toHaveTextContent(RETURN);
+    expect(buttons[1]).toHaveTextContent('Cancelar');
+    expect(buttons[2]).toHaveTextContent('Criar mesmo assim');
+    expect(isFilled).toEqual([true, false, false]);
+    expect(StyleSheet.flatten(buttons[2]!.props['style']).marginTop).toBeGreaterThan(0);
+  });
+
   it('says beside the form that an email replaces it, and signs in directly', async () => {
     render(<LoginScreen />);
     expect(screen.getByText(WARNING)).toBeTruthy();

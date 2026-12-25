@@ -34,6 +34,7 @@ import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
 import { useFocusReturn } from '@/shared/utils/useFocusReturn';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useScreenReader } from '@/shared/utils/useScreenReader';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -101,6 +102,7 @@ export function LoginScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState<SignInMethod | null>(null);
@@ -432,16 +434,16 @@ export function LoginScreen() {
           testID="new-guest-confirm"
           title={t('auth.replace_title')}
           message={t('auth.replace_copy')}
+          confirmTitle={t('auth.replace_anyway')}
           bottomInset={insets.bottom}
+          onConfirm={() => void createGuest()}
           onCancel={cancelNewGuest}
         >
-          <Button title={t('auth.return_to_account')} onPress={returnToAccount} />
           <Button
-            title={t('auth.replace_anyway')}
-            variant="danger"
-            onPress={() => void createGuest()}
+            isLarge={isTablet}
+            title={t('auth.return_to_account')}
+            onPress={returnToAccount}
           />
-          <Button title={t('common.cancel')} variant="secondary" onPress={cancelNewGuest} />
         </ConfirmSheet>
       )}
     </KeyboardAvoidingView>

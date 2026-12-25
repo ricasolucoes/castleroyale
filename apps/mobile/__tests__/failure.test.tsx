@@ -110,6 +110,21 @@ describe('how it is shown', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
+  it.each([
+    ['a phone', 412, 915, 14],
+    ['a phone on its side', 915, 412, 14],
+    ['a tablet', 820, 1180, 18],
+  ])('sizes the retry for %s', (_name, width, height, fontSize) => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    const size = { width, height, scale: 1, fontScale: 1 };
+    Dimensions.set({ window: size, screen: size });
+    render(<FailureMessage error={new UnexpectedResponseError(502)} onRetry={jest.fn()} />);
+
+    const label = screen.getByText('Tentar novamente');
+    expect(StyleSheet.flatten(label.props['style']).fontSize).toBe(fontSize);
+    act(() => Dimensions.set(initial));
+  });
+
   it('offers the retry as the main action of the scene', () => {
     const onRetry = jest.fn();
     render(<FailureMessage error={new UnexpectedResponseError(502)} onRetry={onRetry} />);

@@ -1,8 +1,9 @@
 import React from 'react';
-import { AccessibilityInfo, Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Dimensions, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { palette } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, apiRequest } from '../src/api/client';
 import ProfileScreen from '../app/(tabs)/profile';
@@ -81,6 +82,20 @@ const sheet = () => within(screen.getByTestId('logout-confirm'));
 const confirmLeave = () => sheet().getByRole('button', { name: 'Sair mesmo assim' });
 const LINK = 'Vincular e-mail e senha';
 const LINK_OFFLINE = 'Conecte-se à internet para vincular.';
+/** The buttons painted with the main colour. */
+const filled = (within: Pick<typeof screen, 'getAllByRole'>) =>
+  within
+    .getAllByRole('button')
+    .filter((node) =>
+      node
+        .findAllByType(View)
+        .some(({ props }) =>
+          [palette.dark, palette.light].some(
+            ({ accent }) => StyleSheet.flatten(props['style'])?.backgroundColor === accent.bronze,
+          ),
+        ),
+    )
+    .map((node) => String(node.findByType(Text).props['children']));
 const logouts = () => request.mock.calls.filter(([path]) => path === '/auth/logout');
 
 beforeEach(() => {
@@ -223,8 +238,10 @@ describe('linking without a connection', () => {
     expect(sheet().getByRole('button', { name: LINK })).toBeDisabled();
     expect(sheet().getByText(LINK_OFFLINE)).toBeTruthy();
     expect(confirmLeave()).toBeEnabled();
+    expect(filled(sheet())).toEqual(['Cancelar']);
     report(true);
     expect(sheet().getByRole('button', { name: LINK })).toBeEnabled();
+    expect(filled(sheet())).toEqual([LINK]);
 
     report(false);
     fireEvent.press(confirmLeave());
@@ -365,7 +382,8 @@ describe('the width of the profile', () => {
     open();
     await screen.findByText('Não foi possível conectar');
 
-    expect(sizeOf('Sair da conta')).toBe(sizeOf('Tentar novamente'));
+    expect(sizeOf('Tentar novamente')).toBe(18);
+    expect(sizeOf('Sair da conta')).toBeLessThanOrEqual(18);
   });
 
   it.each([
@@ -423,15 +441,17 @@ describe('logging out', () => {
     expect(mockClearTokens).not.toHaveBeenCalled();
   });
 
-  it('offers to link the account before the way out', async () => {
+  it('offers to link the account first, and leaves the way out for last, set apart', async () => {
     open();
     await screen.findByText('Aureliano');
     fireEvent.press(button('Sair da conta'));
 
     const names = screen.getAllByRole('button').slice(-3);
     expect(names[0]).toHaveTextContent('Vincular e-mail e senha');
-    expect(names[1]).toHaveTextContent('Sair mesmo assim');
-    expect(names[2]).toHaveTextContent('Cancelar');
+    expect(names[1]).toHaveTextContent('Cancelar');
+    expect(names[2]).toHaveTextContent('Sair mesmo assim');
+    expect(filled(sheet())).toEqual([LINK]);
+    expect(StyleSheet.flatten(names[2]!.props['style']).marginTop).toBeGreaterThan(0);
 
     fireEvent.press(names[0]!);
     expect(mockPush).toHaveBeenCalledWith('/auth/upgrade');
@@ -480,16 +500,23 @@ describe('logging out', () => {
     expect(logouts()).toHaveLength(1);
   });
 
-  it('says it is leaving, with progress and nothing left to choose or repeat', async () => {
+  it('says it is leaving, with progress, in place, and nothing else to press', async () => {
     open();
     await screen.findByText('Aureliano');
     request.mockImplementation(() => new Promise(() => undefined));
     fireEvent.press(button('Sair da conta'));
+    const message = () => sheet().getByTestId('confirm-message');
+    fireEvent(message(), 'layout', { nativeEvent: { layout: { height: 72 } } });
     fireEvent.press(confirmLeave());
 
     expect(await sheet().findByRole('header', { name: 'Saindo da conta...' })).toBeTruthy();
+    expect(message()).toHaveStyle({ minHeight: 72 });
     expect(sheet().queryByText(/não dá para voltar à sua cidade/)).toBeNull();
-    expect(sheet().getAllByRole('button')).toHaveLength(1);
+    // Still there, so the button that was pressed stays under the finger.
+    expect(sheet().getAllByRole('button')).toHaveLength(3);
+    expect(sheet().getByRole('button', { name: LINK })).toBeDisabled();
+    expect(sheet().queryByText(LINK_OFFLINE)).toBeNull();
+    expect(sheet().getByRole('button', { name: 'Cancelar' })).toBeDisabled();
     expect(confirmLeave()).toBeBusy();
 
     fireEvent.press(confirmLeave());

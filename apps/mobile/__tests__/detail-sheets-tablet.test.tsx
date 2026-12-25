@@ -155,12 +155,13 @@ function readingOrder(node: unknown): string[] {
 }
 
 const SHEETS = [
-  ['technology', technologySheet, 'technology.cannot_afford'],
-  ['city slot', slotSheet, 'building.cannot_afford'],
-  ['world tile', tileSheet, 'world.enter_city'],
+  ['technology', technologySheet, 'technology.cannot_afford', 24],
+  ['city slot', slotSheet, 'building.cannot_afford', 24],
+  // Its title stands in the first column, over little text: there is height for one size more.
+  ['world tile', tileSheet, 'world.enter_city', 32],
 ] as const;
 
-describe.each(SHEETS)('%s sheet', (_name, sheet, button) => {
+describe.each(SHEETS)('%s sheet', (name, sheet, button, titleSize) => {
   beforeEach(() => {
     mockWindow = TABLET;
   });
@@ -182,9 +183,9 @@ describe.each(SHEETS)('%s sheet', (_name, sheet, button) => {
     expect(within(actions).getByText(button)).toHaveStyle({ fontSize: 18, fontWeight: '500' });
   });
 
-  it('titles every tablet sheet alike, one size up', () => {
+  it('has a larger title and way out on a tablet', () => {
     const { getByRole, getByTestId } = render(sheet());
-    expect(getByRole('header')).toHaveStyle({ fontSize: 24 });
+    expect(getByRole('header')).toHaveStyle({ fontSize: titleSize });
     expect(getByTestId('icon-close')).toHaveStyle({ width: 32 });
   });
 
@@ -209,7 +210,12 @@ describe.each(SHEETS)('%s sheet', (_name, sheet, button) => {
   it('is read in the same order on both', () => {
     const tablet = readingOrder(render(sheet()).toJSON());
     mockWindow = PHONE;
-    expect(readingOrder(render(sheet()).toJSON())).toEqual(tablet);
+    const phone = readingOrder(render(sheet()).toJSON());
+    // Beside both columns of a tile, the way out is read after them.
+    const isCloseLast = name === 'world tile';
+    expect(tablet).toEqual(
+      isCloseLast ? [...phone.filter((said) => said !== 'common.close'), 'common.close'] : phone,
+    );
     expect(tablet.length).toBeGreaterThan(4);
   });
 });
@@ -306,11 +312,8 @@ describe('a sheet with a single block', () => {
   });
 
   it('leaves no empty column beside it', () => {
-    for (const sheet of [slotSheet({ level: 3 }), tileSheet(false)]) {
-      const { getByTestId, unmount } = render(sheet);
-      expect(getByTestId('sheet-columns').children).toHaveLength(1);
-      unmount();
-    }
+    const { getByTestId } = render(slotSheet({ level: 3 }));
+    expect(getByTestId('sheet-columns').children).toHaveLength(1);
   });
 });
 
@@ -327,13 +330,45 @@ it.each([
   });
 });
 
-it('gives the text of a tile the room its button does not need', () => {
-  mockWindow = TABLET;
-  const [text, action] = render(tileSheet())
-    .getByTestId('sheet-columns')
-    .children.map((column) => StyleSheet.flatten((column as ReactTestInstance).props['style']));
-  expect(text).toMatchObject({ flex: 2 });
-  expect(action).toMatchObject({ flex: 1, minWidth: 240 });
+describe('the two columns of a tile', () => {
+  const columnsOf = (sheet: ReturnType<typeof tileSheet>) =>
+    render(sheet).getByTestId('sheet-columns').children as ReactTestInstance[];
+  const flexOf = (column: ReactTestInstance) => StyleSheet.flatten(column.props['style']).flex;
+
+  it.each([
+    ['820 wide', TABLET],
+    ['744 wide', { ...TABLET, width: 744, height: 1133 }],
+  ])('have whose city and where, then the ground, %s', (_width, window) => {
+    mockWindow = window;
+    const [first, second] = columnsOf(tileSheet(false));
+    expect(within(first!).getByRole('header')).toHaveTextContent('world.other_city');
+    expect(within(first!).getByTestId('castle')).toBeTruthy();
+    expect(within(first!).getByText('world.coordinates')).toBeTruthy();
+    expect(within(first!).queryByText(/^world\.(terrain|city_no_actions)/)).toBeNull();
+    expect(
+      within(second!)
+        .getAllByText(/^world\./)
+        .map((text) => text.props['children']),
+    ).toEqual(['world.terrain_name_forest', 'world.terrain_desc_forest', 'world.city_no_actions']);
+  });
+
+  it('give a long name two thirds, and your own city half', () => {
+    mockWindow = TABLET;
+    expect(columnsOf(tileSheet(false)).map(flexOf)).toEqual([2, 1]);
+    expect(columnsOf(tileSheet(true)).map(flexOf)).toEqual([1, 1]);
+  });
+
+  it.each([
+    ['enlarged text', { ...TABLET, fontScale: 2 }],
+    ['a small tablet', { ...TABLET, width: 600, height: 960 }],
+  ])('become one under the usual title with %s', (_what, window) => {
+    mockWindow = window;
+    const { getByRole, getByTestId } = render(tileSheet(false));
+    const columns = getByTestId('sheet-columns');
+    expect(getByRole('header')).toHaveStyle({ fontSize: 24 });
+    expect(within(columns).queryByRole('header')).toBeNull();
+    expect(columns.children).toHaveLength(1);
+  });
 });
 
 describe('text of the sheets', () => {

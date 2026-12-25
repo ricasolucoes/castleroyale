@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { WorldMapCity, WorldTile } from '@castleroyale/contracts';
 
 import { CastleFigure } from './CastleFigure';
@@ -7,6 +8,8 @@ import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
 import { SheetColumns, SheetText } from '@/shared/components/SheetContent';
 import { SheetHeader } from '@/shared/components/SheetHeader';
+import { SheetTitle } from '@/shared/components/SheetTitle';
+import { Text } from '@/shared/components/Text';
 import { allianceFact, cityTitle, distanceFact } from '@/features/world/cityFacts';
 import { castleMarker } from '@/features/world/rendering/castle';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
@@ -54,6 +57,10 @@ export function WorldTileDetailSheet({
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
+  const { width, fontScale } = useWindowDimensions();
+  // Room for the longest name in two lines beside the terrain. With less of it, or larger
+  // text, two columns would be taller than one.
+  const isWide = isTablet && width >= theme.spacing['3xl'] * 15 * fontScale;
   const handleHeight = theme.spacing.xl;
   const [widths, setWidths] = useState({ row: 0, coordinates: 0, distance: 0 });
   const measure = (part: keyof typeof widths) => (event: LayoutChangeEvent) => {
@@ -117,43 +124,45 @@ export function WorldTileDetailSheet({
   const isNameInRow = !isTablet && city !== null && isDistanceBelow;
   const isNameInEffect = !isTablet && city !== null && !isDistanceBelow;
 
-  const facts = (
+  const placeFacts = (
     <>
       {message && <SheetText>{t(message)}</SheetText>}
       {status === 'ready' && tile && (
-        <>
-          <View
-            testID="tile-place"
-            onLayout={measure('row')}
-            style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}
-          >
-            {city?.is_player_city && <SheetText variant="label">{t(city.name_key)}</SheetText>}
-            <SheetText variant="label" onLayout={measure('coordinates')}>
-              {t('world.coordinates', { x: tile.x, y: tile.y })}
+        <View
+          testID="tile-place"
+          onLayout={measure('row')}
+          style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}
+        >
+          {city?.is_player_city && <SheetText variant="label">{t(city.name_key)}</SheetText>}
+          <SheetText variant="label" onLayout={measure('coordinates')}>
+            {t('world.coordinates', { x: tile.x, y: tile.y })}
+          </SheetText>
+          {away && (
+            <SheetText variant="label" onLayout={measure('distance')}>
+              {away}
             </SheetText>
-            {away && (
-              <SheetText variant="label" onLayout={measure('distance')}>
-                {away}
-              </SheetText>
-            )}
-            {isNameInRow && <SheetText variant="label">{terrainName}</SheetText>}
-          </View>
-          <View>
-            {/* Under a city's title, the description alone reads as the city's own. */}
-            {city && isTablet && <SheetText variant="label">{terrainName}</SheetText>}
-            {isNameInEffect ? (
-              <SheetText color={theme.color.text.secondary}>
-                <SheetText variant="label">{terrainName}</SheetText>
-                {'. '}
-                {effect}
-              </SheetText>
-            ) : (
-              effect
-            )}
-          </View>
-          {city && !city.is_player_city && <SheetText>{t('world.city_no_actions')}</SheetText>}
-        </>
+          )}
+          {isNameInRow && <SheetText variant="label">{terrainName}</SheetText>}
+        </View>
       )}
+    </>
+  );
+  const groundFacts = status === 'ready' && tile && (
+    <>
+      <View>
+        {/* Under a city's title, the description alone reads as the city's own. */}
+        {city && isTablet && <SheetText variant="label">{terrainName}</SheetText>}
+        {isNameInEffect ? (
+          <SheetText color={theme.color.text.secondary}>
+            <SheetText variant="label">{terrainName}</SheetText>
+            {'. '}
+            {effect}
+          </SheetText>
+        ) : (
+          effect
+        )}
+      </View>
+      {city && !city.is_player_city && <SheetText>{t('world.city_no_actions')}</SheetText>}
     </>
   );
 
@@ -192,25 +201,90 @@ export function WorldTileDetailSheet({
           paddingBottom: isTablet || actions ? theme.spacing.lg : theme.spacing.md,
         }}
       >
-        <SheetHeader
-          title={title}
-          detail={alliance}
-          figure={castle}
-          onClose={onClose}
-        />
-        {isTablet ? (
-          <SheetColumns
-            hasWideMain
-            main={<View style={{ gap: theme.spacing.sm }}>{facts}</View>}
-            actions={actions}
-          />
+        {isWide ? (
+          <View style={{ flexDirection: 'row', gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <SheetColumns
+                // Your own city has a short title, and a button to make room for.
+                hasWideMain={!city?.is_player_city}
+                main={
+                  <View style={{ gap: theme.spacing.sm }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+                      {castle}
+                      <View style={{ flex: 1 }}>
+                        <SheetTitle title={title} variant="display" />
+                        {alliance && (
+                          <Text variant="heading" color={theme.color.text.secondary}>
+                            {alliance}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                    {placeFacts}
+                  </View>
+                }
+                side={groundFacts && <View style={{ gap: theme.spacing.sm }}>{groundFacts}</View>}
+                actions={actions}
+              />
+            </View>
+            <CloseButton onPress={onClose} />
+          </View>
         ) : (
           <>
-            <View style={{ gap: theme.spacing.xs }}>{facts}</View>
-            {actions}
+            <SheetHeader title={title} detail={alliance} figure={castle} onClose={onClose} />
+            {isTablet ? (
+              <SheetColumns
+                hasWideMain
+                main={
+                  <View style={{ gap: theme.spacing.sm }}>
+                    {placeFacts}
+                    {groundFacts}
+                  </View>
+                }
+                actions={actions}
+              />
+            ) : (
+              <>
+                <View style={{ gap: theme.spacing.xs }}>
+                  {placeFacts}
+                  {groundFacts}
+                </View>
+                {actions}
+              </>
+            )}
           </>
         )}
       </View>
     </BottomSheet>
+  );
+}
+
+/** The way out that `SheetHeader` has, for a title that shares its row with a second column. */
+function CloseButton({ onPress }: { onPress: () => void }) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('common.close')}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: theme.minTouchTarget,
+        height: theme.minTouchTarget,
+        alignItems: 'center',
+        justifyContent: 'center',
+        // The icon, not its touch area, lines up with the content's edge.
+        marginRight: -theme.spacing.sm,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <MaterialCommunityIcons
+        aria-hidden
+        name="close"
+        size={theme.spacing['2xl']}
+        color={theme.color.text.secondary}
+      />
+    </Pressable>
   );
 }

@@ -129,7 +129,7 @@ describe('WorldTileDetailSheet', () => {
     describe.each([
       ['a phone', 320, 693],
       ['a tablet', 820, 1180],
-    ])('on %s', (_device, width, height) => {
+    ])('on %s', (device, width, height) => {
       it.each<[string, WorldMapCity, string, string | null]>([
         ['name and tag', { ...theirs, player_name: 'Leonor', alliance_tag: 'LOBO' }, LEONOR, LOBO],
         ['no alliance', { ...theirs, player_name: 'Leonor', alliance_tag: null }, LEONOR, NONE],
@@ -141,7 +141,7 @@ describe('WorldTileDetailSheet', () => {
       ])('says what is known with %s', (_case, city, title, alliance) => {
         const size = { width, height, scale: 1, fontScale: 1 };
         act(() => Dimensions.set({ window: size, screen: size }));
-        const { getAllByText, getByRole, getByTestId, queryAllByText } = render(
+        const { getAllByText, getByLabelText, getByRole, getByTestId, queryAllByText } = render(
           <WorldTileDetailSheet
             tile={mockTile}
             status="ready"
@@ -163,7 +163,9 @@ describe('WorldTileDetailSheet', () => {
         while (row && StyleSheet.flatten(row.props['style'])?.flexDirection !== 'row') row = row.parent;
         const beside = within(row!);
         expect(beside.getByRole('header')).toBeTruthy();
-        expect(beside.getByLabelText('common.close')).toBeTruthy();
+        // On a tablet the way out stands beside both columns, not in the first.
+        expect(beside.queryByLabelText('common.close') !== null).toBe(device === 'a phone');
+        expect(getByLabelText('common.close')).toBeTruthy();
         expect(beside.queryByText(/^world\.coordinates/)).toBeNull();
         // Never cut: the title wraps.
         expect(getByRole('header')).toHaveTextContent(title);
