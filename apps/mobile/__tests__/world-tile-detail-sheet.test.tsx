@@ -311,6 +311,75 @@ describe('WorldTileDetailSheet', () => {
     });
   });
 
+  describe("the line of the terrain's name, under a city", () => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    afterEach(() => act(() => Dimensions.set(initial)));
+
+    const NAME = 'world.terrain_name_forest';
+    const EFFECT = 'world.terrain_desc_forest';
+    const COORDINATES = 'world.coordinates {"x":10,"y":20}';
+    const away = (tiles: number) => `world.distance_from_city {"tiles":${tiles}}`;
+    const sheet = (distance: number) => (
+      <WorldTileDetailSheet
+        tile={mockTile}
+        status="ready"
+        open
+        city={{ id: 'c', name_key: 'n', x: 10, y: 20, is_player_city: false }}
+        distance={distance}
+        onClose={jest.fn()}
+        onRetry={jest.fn()}
+        onReset={jest.fn()}
+        onEnterCity={jest.fn()}
+      />
+    );
+    const open = (width: number, height: number) => {
+      const size = { width, height, scale: 1, fontScale: 1 };
+      act(() => Dimensions.set({ window: size, screen: size }));
+      return render(sheet(2));
+    };
+    type View = ReturnType<typeof open>;
+    const measure = (view: View, row: number, coordinates: number, distance: number, tiles = 2) => {
+      const layout = (width: number) => ({
+        nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } },
+      });
+      fireEvent(view.getByTestId('tile-place'), 'layout', layout(row));
+      fireEvent(view.getByText(COORDINATES), 'layout', layout(coordinates));
+      fireEvent(view.getByText(away(tiles)), 'layout', layout(distance));
+    };
+    const isInRow = (view: View) => within(view.getByTestId('tile-place')).queryByText(NAME) !== null;
+    const order = (view: View) =>
+      view.getAllByText(/^world\.(coord|dist|terrain)/).map((text) => text.props['children']);
+
+    it('opens the line of the effect where the distance fits beside the coordinates', () => {
+      const view = open(360, 800);
+      measure(view, 328, 132, 159);
+      expect(isInRow(view)).toBe(false);
+      const { root } = view;
+      expect(root).toHaveTextContent(new RegExp(`${NAME}\\. ${EFFECT}`));
+      expect(order(view)).toEqual([COORDINATES, away(2), NAME, EFFECT]);
+    });
+
+    it('follows a distance that went below them, and comes back once it fits', () => {
+      const view = open(320, 693);
+      measure(view, 288, 132, 159);
+      expect(isInRow(view)).toBe(true);
+      expect(order(view)).toEqual([COORDINATES, away(2), NAME, EFFECT]);
+
+      // The gap between the two counts.
+      measure(view, 306, 132, 159);
+      expect(isInRow(view)).toBe(true);
+      measure(view, 307, 132, 159);
+      expect(isInRow(view)).toBe(false);
+    });
+
+    it('stays above the effect on a tablet, whatever the widths', () => {
+      const view = open(820, 1180);
+      measure(view, 288, 132, 159);
+      expect(isInRow(view)).toBe(false);
+      expect(order(view)).toEqual([COORDINATES, away(2), NAME, EFFECT]);
+    });
+  });
+
   it('closes from a labelled 44pt button', () => {
     const onClose = jest.fn();
     const { getByLabelText } = render(

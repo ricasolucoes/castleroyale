@@ -12,6 +12,8 @@ export type ConfirmSheetProps = {
   message: string;
   /** The choice was made and is under way: the sheet no longer closes. */
   isBusy?: boolean;
+  /** The title and the message one size up, on a tablet. */
+  isLarge?: boolean;
   /** The safe area under the sheet, on a screen with no tab bar to cover it. */
   bottomInset?: number;
   onCancel: () => void;
@@ -25,6 +27,7 @@ export function ConfirmSheet({
   title,
   message,
   isBusy = false,
+  isLarge = false,
   bottomInset = 0,
   onCancel,
   children,
@@ -52,8 +55,10 @@ export function ConfirmSheet({
           paddingBottom: theme.spacing.lg + bottomInset,
         }}
       >
-        <SheetTitle title={title} variant="heading" />
-        <Text>{message}</Text>
+        <SheetTitle title={title} variant={isLarge ? 'title' : 'heading'} />
+        <Text variant={isLarge ? 'heading' : 'body'} style={{ fontWeight: theme.typography.body.weight }}>
+          {message}
+        </Text>
         {children}
       </View>
     </BottomSheet>

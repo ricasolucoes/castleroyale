@@ -779,6 +779,19 @@ describe('MapCanvas Component', () => {
       expect(mockUi.durations).toEqual([]);
     });
 
+    it.each([
+      ['lifts a city the sheet would cut', true, 0.5],
+      ['does not move for one that loads with the sheet already open', false, 0],
+    ])('%s', (_what, isKnown, y) => {
+      // Half of row 19 is under the sheet.
+      const at = { selectedX: 24, selectedY: 16, coveredBottom: FRAME.height / 2 - 44 };
+      const cities = [{ x: 23, y: 19 }] as unknown as NonNullable<MapCanvasProps['cities']>;
+      const view = open();
+      show(view, { ...at, cities: isKnown ? cities : [] });
+      show(view, { ...at, cities });
+      expect(camera().y).toBeCloseTo(y);
+    });
+
     it('does not go back home when the sheet closes', () => {
       const view = open();
       show(view, { ...BY_THE_EDGE, coveredBottom: SHEET });

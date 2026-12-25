@@ -1,5 +1,6 @@
 import { Button } from '@/shared/components/Button';
-import { Text } from '@/shared/components/Text';
+import { SheetText } from '@/shared/components/SheetContent';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -13,16 +14,18 @@ export type LinkAccountButtonProps = {
 export function LinkAccountButton({ isOffline, onPress }: LinkAccountButtonProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const reason = isOffline ? t('profile.link_offline') : undefined;
 
   return (
     <>
       {reason !== undefined && (
-        <Text variant="label" color={theme.color.text.secondary}>
+        <SheetText variant="label" color={theme.color.text.secondary}>
           {reason}
-        </Text>
+        </SheetText>
       )}
       <Button
+        isLarge={isTablet}
         title={t('profile.link_email')}
         accessibilityHint={reason}
         disabled={isOffline}

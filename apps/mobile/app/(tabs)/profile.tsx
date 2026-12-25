@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { GameBootstrap } from '@castleroyale/contracts';
@@ -71,6 +71,7 @@ export default function ProfileScreen() {
   const queryClient = useQueryClient();
   const profileQuery = useTabQuery(PROFILE_QUERY);
   const isTablet = useIsTablet();
+  const { width, fontScale } = useWindowDimensions();
   // What `describeFailure` calls offline. A server that fails is not.
   const isDeviceOffline = useIsDeviceOffline();
   const isOffline = isDeviceOffline || profileQuery.isPaused;
@@ -201,17 +202,21 @@ export default function ProfileScreen() {
   const textVariant = isTablet ? 'heading' : 'body';
   // One size up, but still the weight of running text.
   const textStyle = { fontWeight: theme.typography.body.weight } as const;
-  const smallVariant = isTablet ? 'body' : 'caption';
+  const smallVariant = isTablet ? 'heading' : 'caption';
+  // Text enlarged past what half the width can hold, with the longest button label on
+  // one line, goes back to a single column.
+  const columnWidth = (width - theme.spacing.lg * 3) / 2;
+  const isSplit = isTablet && columnWidth >= theme.spacing['3xl'] * 6 * fontScale;
 
   const styles = StyleSheet.create({
     // Side by side on a tablet; on a phone, one column in the same order.
-    columns: { flexDirection: isTablet ? 'row' : 'column', gap: theme.spacing.lg },
-    column: { gap: theme.spacing.lg, ...(isTablet && { flex: 1 }) },
+    columns: { flexDirection: isSplit ? 'row' : 'column', gap: theme.spacing.lg },
+    column: { gap: theme.spacing.lg, ...(isSplit && { flex: 1 }) },
     card: { gap: theme.spacing.md },
     // Level with the account beside it, so both columns end on one line.
     placeCard: {
       gap: theme.spacing.md,
-      ...(isTablet && { flexGrow: 1, justifyContent: 'space-evenly' }),
+      ...(isSplit && { flexGrow: 1, justifyContent: 'space-evenly' }),
     },
     playerCard: { gap: theme.spacing.xs },
     accountHeader: {
@@ -237,11 +242,15 @@ export default function ProfileScreen() {
         {label}
       </Text>
       <View style={styles.rowValue}>
-        <Text variant={isTablet ? 'title' : 'body'} style={isTablet ? undefined : textStyle}>
+        <Text
+          variant={isTablet ? 'title' : 'body'}
+          // As large as the title of the account on a tablet, so lighter than it.
+          style={{ fontWeight: theme.typography[isTablet ? 'label' : 'body'].weight }}
+        >
           {value}
         </Text>
         {detail !== undefined && (
-          <Text variant={smallVariant} color={theme.color.text.secondary}>
+          <Text variant={smallVariant} color={theme.color.text.secondary} style={textStyle}>
             {detail}
           </Text>
         )}
@@ -251,8 +260,10 @@ export default function ProfileScreen() {
 
   const wayOut = (
     <>
-      {logout.error && <ActionError message={t(errorKey(logout.error))} />}
+      {logout.error && <ActionError isLarge={isTablet} message={t(errorKey(logout.error))} />}
       <Button
+        // With nothing loaded, never larger than the button that tries again.
+        isLarge={isTablet && hasProfile}
         ref={logoutButton}
         title={isLeavingHere ? t('profile.logging_out') : t('profile.logout')}
         onPress={askToLogout}
@@ -283,7 +294,7 @@ export default function ProfileScreen() {
                 <View style={styles.column}>
                   <Card style={styles.playerCard}>
                     <Text variant={isTablet ? 'display' : 'heading'}>{profile.player.name}</Text>
-                    <Text variant={smallVariant} color={theme.color.text.secondary}>
+                    <Text variant={smallVariant} color={theme.color.text.secondary} style={textStyle}>
                       {t('profile.player')}
                     </Text>
                   </Card>
@@ -304,7 +315,7 @@ export default function ProfileScreen() {
                       <View style={styles.accountHeader}>
                         <Text accessibilityRole="header" variant={nameVariant}>{t('profile.account')}</Text>
                         {account.badge && (
-                          <Badge label={t(account.badge.label)} variant={account.badge.variant} />
+                          <Badge isLarge={isTablet} label={t(account.badge.label)} variant={account.badge.variant} />
                         )}
                       </View>
                       <Text variant={textVariant} style={textStyle}>
@@ -312,6 +323,7 @@ export default function ProfileScreen() {
                       </Text>
                       {account.canLink && <LinkAccountButton isOffline={isOffline} onPress={openLink} />}
                       <Button
+                        isLarge={isTablet}
                         title={t('profile.privacy')}
                         onPress={() => void Linking.openURL(`${PRIVACY_URL}?locale=${locale}`)}
                         variant="secondary"
@@ -322,6 +334,7 @@ export default function ProfileScreen() {
                   {account && (
                     <Button
                       ref={deleteButton}
+                      isLarge={isTablet}
                       title={t('profile.delete_account')}
                       onPress={askToDelete}
                       variant="danger"

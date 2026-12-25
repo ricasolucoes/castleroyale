@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View, type LayoutChangeEvent } from 'react-native';
 import type { WorldMapCity, WorldTile } from '@castleroyale/contracts';
 
 import { CastleFigure } from './CastleFigure';
@@ -55,6 +55,11 @@ export function WorldTileDetailSheet({
   const { t } = useTranslation();
   const isTablet = useIsTablet();
   const handleHeight = theme.spacing.xl;
+  const [widths, setWidths] = useState({ row: 0, coordinates: 0, distance: 0 });
+  const measure = (part: keyof typeof widths) => (event: LayoutChangeEvent) => {
+    const { width } = event.nativeEvent.layout;
+    setWidths((known) => (known[part] === width ? known : { ...known, [part]: width }));
+  };
 
   useEffect(() => {
     if (!open) onHeightChange?.(0);
@@ -97,26 +102,54 @@ export function WorldTileDetailSheet({
     </View>
   );
 
+  const terrainName = tile && t(`world.terrain_name_${tile.terrain}`);
+  const effect = tile && (
+    <SheetText color={theme.color.text.secondary}>
+      {t(`world.terrain_desc_${tile.terrain}`)}
+    </SheetText>
+  );
+  const isDistanceBelow =
+    away !== null &&
+    widths.row > 0 &&
+    widths.coordinates + theme.spacing.lg + widths.distance > widths.row;
+  // On a phone the terrain's name never takes a line of its own: it follows a distance that
+  // had to go below the coordinates, and opens the line of its effect otherwise.
+  const isNameInRow = !isTablet && city !== null && isDistanceBelow;
+  const isNameInEffect = !isTablet && city !== null && !isDistanceBelow;
+
   const facts = (
     <>
       {message && <SheetText>{t(message)}</SheetText>}
       {status === 'ready' && tile && (
         <>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}>
+          <View
+            testID="tile-place"
+            onLayout={measure('row')}
+            style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}
+          >
             {city?.is_player_city && <SheetText variant="label">{t(city.name_key)}</SheetText>}
-            <SheetText variant="label">
+            <SheetText variant="label" onLayout={measure('coordinates')}>
               {t('world.coordinates', { x: tile.x, y: tile.y })}
             </SheetText>
-            {away && <SheetText variant="label">{away}</SheetText>}
+            {away && (
+              <SheetText variant="label" onLayout={measure('distance')}>
+                {away}
+              </SheetText>
+            )}
+            {isNameInRow && <SheetText variant="label">{terrainName}</SheetText>}
           </View>
           <View>
             {/* Under a city's title, the description alone reads as the city's own. */}
-            {city && (
-              <SheetText variant="label">{t(`world.terrain_name_${tile.terrain}`)}</SheetText>
+            {city && isTablet && <SheetText variant="label">{terrainName}</SheetText>}
+            {isNameInEffect ? (
+              <SheetText color={theme.color.text.secondary}>
+                <SheetText variant="label">{terrainName}</SheetText>
+                {'. '}
+                {effect}
+              </SheetText>
+            ) : (
+              effect
             )}
-            <SheetText color={theme.color.text.secondary}>
-              {t(`world.terrain_desc_${tile.terrain}`)}
-            </SheetText>
           </View>
           {city && !city.is_player_city && <SheetText>{t('world.city_no_actions')}</SheetText>}
         </>
@@ -156,7 +189,7 @@ export function WorldTileDetailSheet({
         style={{
           gap: isTablet ? theme.spacing.md : theme.spacing.sm,
           paddingHorizontal: theme.spacing.lg,
-          paddingBottom: theme.spacing.lg,
+          paddingBottom: isTablet || actions ? theme.spacing.lg : theme.spacing.md,
         }}
       >
         <SheetHeader
@@ -173,7 +206,7 @@ export function WorldTileDetailSheet({
           />
         ) : (
           <>
-            {facts}
+            <View style={{ gap: theme.spacing.xs }}>{facts}</View>
             {actions}
           </>
         )}

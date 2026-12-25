@@ -202,14 +202,44 @@ function slideBetween(start: number, size: number, near: number, far: number): n
 }
 
 /**
+ * How far up, in points, brings whole a city in sight that the edge of the sheet cuts: less
+ * than a tile, and nothing if that would push another city past the top of the frame.
+ */
+function liftForCutCity(
+  camera: MapCamera,
+  view: MapView,
+  cities: readonly { x: number; y: number }[],
+  floor: number,
+): number {
+  'worklet';
+  const { frame, extent } = view;
+  const scale = view.tileSize * camera.zoom;
+  const origin = mapOrigin(camera, view);
+
+  // Tiles stand in rows: every city cut by the same edge is cut at the same height.
+  let lift = 0;
+  let headroom = Infinity;
+  for (const city of cities) {
+    const left = origin.x + (city.x - extent.minX) * scale;
+    if (left + scale <= 0 || left >= frame.width) continue;
+    const top = origin.y + (city.y - extent.minY) * scale;
+    if (top >= 0) headroom = Math.min(headroom, top);
+    if (floor - top >= 0.5 && top + scale - floor >= 0.5) lift = top + scale - floor;
+  }
+  return lift <= headroom ? lift : 0;
+}
+
+/**
  * Slides the map just enough to show a selected tile with its frame and the ground around
  * it: a tile on either side, two above the open sheet and a sliver at the top. Where the
  * height does not hold that, as at a high zoom, the tile goes to the middle of what is free.
+ * Another city the edge of the sheet would cut comes up whole, if the tile can spare the room.
  */
 export function revealTile(
   tile: { x: number; y: number },
   camera: MapCamera,
   view: MapView,
+  cities: readonly { x: number; y: number }[] = [],
 ): MapCamera {
   'worklet';
   const { frame, extent } = view;
@@ -229,7 +259,7 @@ export function revealTile(
 
   const left = origin.x + (tile.x - extent.minX) * scale;
   const top = origin.y + (tile.y - extent.minY) * scale;
-  return clampCamera(
+  const revealed = clampCamera(
     {
       zoom: camera.zoom,
       x: camera.x + slideBetween(left, scale, side, frame.width - side) / scale,
@@ -237,4 +267,11 @@ export function revealTile(
     },
     view,
   );
+  if (!fits) return revealed;
+
+  const lift = liftForCutCity(revealed, view, cities, floor);
+  const revealedTop = mapOrigin(revealed, view).y + (tile.y - extent.minY) * scale;
+  return lift > 0 && revealedTop - lift >= roomAbove
+    ? clampCamera({ ...revealed, y: revealed.y + lift / scale }, view)
+    : revealed;
 }

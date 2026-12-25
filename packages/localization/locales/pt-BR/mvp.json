@@ -146,7 +146,7 @@
     "city_alliance": "Aliança {tag}",
     "your_alliance": "Sua aliança: {tag}",
     "city_no_alliance": "Sem aliança",
-    "city_no_actions": "Ainda não há ações para cidades de outros jogadores.",
+    "city_no_actions": "Ainda não há ações para esta cidade.",
     "map_error": "Não foi possível carregar o mapa.",
     "map_empty": "Nenhum território por aqui ainda.",
     "map_empty_hint": "O mapa em volta da sua cidade ainda não está disponível.",

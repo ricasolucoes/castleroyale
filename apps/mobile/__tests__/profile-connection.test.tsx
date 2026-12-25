@@ -271,15 +271,16 @@ describe('the width of the profile', () => {
       return typeof child.type === 'string' ? [child] : hostChildren(child);
     });
   const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
-  const showOn = (width: number, height: number) => {
-    const size = { width, height, scale: 1, fontScale: 1 };
+  const showOn = (width: number, height: number, fontScale = 1) => {
+    const size = { width, height, scale: 1, fontScale };
     Dimensions.set({ window: size, screen: size });
   };
   const direction = () =>
     StyleSheet.flatten(screen.getByTestId('profile-columns').props['style']).flexDirection;
   const maxWidth = () =>
     StyleSheet.flatten(screen.UNSAFE_getByType(ScrollView).props['contentContainerStyle']).maxWidth;
-  const sizeOf = (text: string) => StyleSheet.flatten(screen.getByText(text).props['style']).fontSize;
+  const styleOf = (text: string) => StyleSheet.flatten(screen.getByText(text).props['style']);
+  const sizeOf = (text: string) => styleOf(text).fontSize;
   afterEach(() => act(() => Dimensions.set(initial)));
 
   it.each([
@@ -293,6 +294,7 @@ describe('the width of the profile', () => {
     expect(direction()).toBe('column');
     expect(maxWidth()).toBe(576);
     expect(sizeOf('Governador')).toBe(12);
+    expect(sizeOf('Sair da conta')).toBe(14);
     expect(screen.queryByTestId('profile-art', { includeHiddenElements: true })).toBeNull();
     expect(await screen.findByRole('header', { name: 'Conta' })).toBeTruthy();
   });
@@ -305,11 +307,65 @@ describe('the width of the profile', () => {
     expect(direction()).toBe('row');
     expect(maxWidth()).toBeUndefined();
     expect(sizeOf('Aureliano')).toBe(32);
-    expect(sizeOf('Governador')).toBe(16);
     expect(sizeOf('Boreal')).toBe(24);
+    for (const label of ['Governador', 'Mundo', 'Cidade', 'Coordenadas 1, 2']) {
+      expect(sizeOf(label)).toBe(18);
+    }
+    await screen.findByText('Convidado');
+    expect(sizeOf('Convidado')).toBe(16);
+    for (const action of [LINK, 'Política de privacidade', 'Sair da conta', 'Excluir conta']) {
+      expect(sizeOf(action)).toBe(18);
+    }
+    // The title of a section stays above the values, which have its size.
+    expect(sizeOf('Conta')).toBe(24);
+    expect(Number(styleOf('Conta').fontWeight)).toBeGreaterThan(
+      Number(styleOf('Boreal').fontWeight),
+    );
     // An illustration, so only for the eye.
     expect(screen.queryByTestId('profile-art')).toBeNull();
     expect(screen.getByTestId('profile-art', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it.each([
+    [744, 1133, 1, 'row'],
+    [744, 1133, 2, 'column'],
+    [820, 1180, 2, 'column'],
+    [1180, 820, 1, 'row'],
+  ])('at %ix%i with text at %ix is a %s', async (width, height, fontScale, expected) => {
+    showOn(width, height, fontScale);
+    open();
+    await screen.findByText('Aureliano');
+
+    expect(direction()).toBe(expected);
+  });
+
+  it.each([
+    ['a phone', 360, 800, 18, 14],
+    ['a tablet', 820, 1180, 24, 18],
+  ])('sizes both confirmations for %s', async (_name, width, height, title, action) => {
+    showOn(width, height);
+    open();
+    await screen.findByText('Convidado');
+
+    fireEvent.press(button('Sair da conta'));
+    expect(sizeOf('Sair da conta?')).toBe(title);
+    expect(sizeOf('Sair mesmo assim')).toBe(action);
+    expect(sizeOf('Cancelar')).toBe(action);
+    fireEvent.press(button('Cancelar'));
+
+    fireEvent.press(button('Excluir conta'));
+    expect(sizeOf('Excluir a conta?')).toBe(title);
+    expect(sizeOf('Excluir definitivamente')).toBe(action);
+    expect(sizeOf('Cancelar')).toBe(action);
+  });
+
+  it('keeps the way out no larger than trying again, without a profile on a tablet', async () => {
+    showOn(820, 1180);
+    bootstrap = () => Promise.reject(NO_ANSWER);
+    open();
+    await screen.findByText('Não foi possível conectar');
+
+    expect(sizeOf('Sair da conta')).toBe(sizeOf('Tentar novamente'));
   });
 
   it.each([

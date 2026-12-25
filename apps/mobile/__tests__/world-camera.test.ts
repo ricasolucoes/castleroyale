@@ -262,6 +262,47 @@ describe('world map camera', () => {
       expect(Math.min(top, bottom)).toBeGreaterThanOrEqual(0);
     });
 
+    describe('with another city at the edge of the sheet', () => {
+      // At rest in this frame, the sheet cuts row 20 at a quarter of its height.
+      const TILE = { x: 25, y: 16 };
+      const view = open(360, 670, { coveredBottom: 670 - (670 / 2 + 1.75 * 44) });
+
+      it('brings that city up whole, once', () => {
+        const cut = { x: 21, y: 20 };
+        expect(room(cut, REST, view).bottom).toBeCloseTo(-0.75);
+        const camera = revealTile(TILE, REST, view, [TILE, cut]);
+        expect(room(cut, camera, view).bottom).toBeCloseTo(0);
+        expect(camera.x).toBe(0);
+        expect(room(TILE, camera, view).top).toBeGreaterThan(0.45);
+        expect(revealTile(TILE, camera, view, [TILE, cut])).toEqual(camera);
+      });
+
+      it.each([
+        ['whole above it', { x: 21, y: 19 }],
+        ['whole under it', { x: 21, y: 21 }],
+        ['cut, but past the side of the frame', { x: 34, y: 20 }],
+      ])('moves nothing for a city %s', (_where, city) => {
+        expect(revealTile(TILE, REST, view, [TILE, city])).toEqual(REST);
+      });
+
+      it('moves nothing if another city would go past the top', () => {
+        const atTheTop = { x: 24, y: 11 };
+        expect(room(atTheTop, REST, view).top).toBeGreaterThan(0);
+        expect(room(atTheTop, REST, view).top).toBeLessThan(0.75);
+        expect(revealTile(TILE, REST, view, [{ x: 21, y: 20 }, atTheTop])).toEqual(REST);
+      });
+
+      it('moves nothing if the tile would lose its own room at the top', () => {
+        const tile = { x: 24, y: 11 };
+        const alone = revealTile(tile, REST, view);
+        const row = Math.floor(18 + alone.y + 0.5 + 1.75);
+        const cut = { x: 21, y: row };
+        expect(room(cut, alone, view).bottom).toBeLessThan(0);
+        expect(room(cut, alone, view).bottom).toBeGreaterThan(-1);
+        expect(revealTile(tile, REST, view, [cut])).toEqual(alone);
+      });
+    });
+
     it('stays where it is when the sheet closes, away from the edge of the map', () => {
       const view = open(360, 670);
       for (const tile of [{ x: 20, y: 11 }, { x: 28, y: 24 }]) {

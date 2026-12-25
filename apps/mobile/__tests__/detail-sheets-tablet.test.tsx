@@ -143,7 +143,8 @@ function tileSheet(isPlayerCity = true) {
 
 /** Every text and image name of the sheet, in the order the tree holds them. */
 function readingOrder(node: unknown): string[] {
-  if (typeof node === 'string') return [node];
+  // The stop between a name and what it opens is not a text of its own.
+  if (typeof node === 'string') return /\w/.test(node) ? [node] : [];
   if (Array.isArray(node)) return node.flatMap(readingOrder);
   if (!node || typeof node !== 'object') return [];
   const { props, children } = node as {

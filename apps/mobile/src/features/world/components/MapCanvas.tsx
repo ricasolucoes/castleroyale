@@ -405,6 +405,11 @@ function MapScene({
 
   // One effect for everything that moves the camera from outside a gesture: two
   // of them could each start from a camera the other had not written yet.
+  const citiesNow = useRef(cities);
+  useEffect(() => {
+    // Not a reason to move: only what a move takes into account.
+    citiesNow.current = cities;
+  }, [cities]);
   const answeredReset = useRef(resetCount);
   const lastHome = useRef(initialCamera);
   useEffect(() => {
@@ -413,6 +418,7 @@ function MapScene({
     lastHome.current = home;
     const isReset = answeredReset.current !== resetCount;
     answeredReset.current = resetCount;
+    const places = citiesNow.current.map(({ x, y }) => ({ x, y }));
 
     // On the UI thread, in turn with the gestures and the zoom buttons.
     runOnUI(() => {
@@ -433,7 +439,7 @@ function MapScene({
       const next =
         // Before the sheet is measured, a first move would be to the wrong place.
         selectedX !== null && selectedY !== null && view.coveredBottom > 0
-          ? revealTile({ x: selectedX, y: selectedY }, current, view)
+          ? revealTile({ x: selectedX, y: selectedY }, current, view, places)
           : isHome
             ? home
             : clampCamera(current, view);
