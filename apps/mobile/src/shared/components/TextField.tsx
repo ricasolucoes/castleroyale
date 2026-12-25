@@ -12,6 +12,8 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'accessibilityLabel'
   hint?: string | undefined;
   /** Replaces the hint while present. */
   error?: string | undefined;
+  /** Which refused form the error is about: see `SpokenAlert`. */
+  attempt?: number;
   /** Sits inside the frame, after the text. */
   trailing?: ReactNode;
   /** Everything one size up, for a form on a tablet. */
@@ -37,6 +39,7 @@ export function TextField({
   label,
   hint,
   error,
+  attempt = 0,
   trailing,
   isLarge = false,
   onFocus,
@@ -105,6 +108,7 @@ export function TextField({
         <SpokenAlert
           isPolite
           message={error}
+          attempt={attempt}
           style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}
         >
           <MaterialCommunityIcons

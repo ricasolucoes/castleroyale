@@ -15,6 +15,7 @@ import { OrderButton } from '@/shared/components/OrderButton';
 import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
 import { researchState } from '@/features/technology/researchState';
+import { useFailedAgain } from '@/shared/utils/useFailedAgain';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useOrder } from '@/shared/utils/useOrder';
 import { useTheme } from '@/theme';
@@ -72,6 +73,13 @@ export function TechnologyDetailSheet({
   const isTablet = useIsTablet();
   const research = useResearchTechnology();
   const order = useOrder(research, open ? (technology?.code ?? null) : null);
+  // Until a reading from after a failure is the one on screen, "Research" could repeat an
+  // order that arrived. The cache can be a render ahead of the props.
+  const isReread = research.trustedResearch === activeResearch;
+  const [attempt, noteAttempt] = useFailedAgain(
+    `${order.failure?.message} ${isReread}`,
+    !research.isRereading && (research.trustedResearch === undefined || isReread),
+  );
 
   // The library reports where the sheet opens, but not that its content changed
   // height under it. The sheet is its handle plus its content, so both are measured.
@@ -123,9 +131,6 @@ export function TechnologyDetailSheet({
   // Once the tree shows it under research, "it may have arrived" is answered.
   const failure =
     order.failure?.outcome === 'unconfirmed' && isThisTechActive ? null : order.failure;
-  // Until a reading from after the failure is the one on screen, "Research" could
-  // repeat an order that arrived. The cache can be a render ahead of the props.
-  const isReread = research.trustedResearch === activeResearch;
   const isInDoubt = failure?.outcome === 'unconfirmed' && !isReread;
   const isNotQueued = failure?.outcome === 'unconfirmed' && isReread;
   const nextLevel = technology.next_level ?? null;
@@ -244,6 +249,7 @@ export function TechnologyDetailSheet({
                     <ActionError
                       message={t(failure.message)}
                       detail={t(isNotQueued ? 'order.not_queued' : failure.detail)}
+                      attempt={attempt}
                       isLarge={isTablet}
                     />
                   )}
@@ -292,7 +298,10 @@ export function TechnologyDetailSheet({
                             title: t('order.check_queue'),
                             offlineReason: t('order.check_queue_offline'),
                             loading: research.isRereading,
-                            onPress: research.reread,
+                            onPress: () => {
+                              noteAttempt();
+                              research.reread();
+                            },
                           }
                         : {
                             title: order.isPending

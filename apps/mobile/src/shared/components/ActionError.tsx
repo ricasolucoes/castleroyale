@@ -9,6 +9,8 @@ export type ActionErrorProps = {
   message: string;
   /** What became of the action, when the message only says why it failed. */
   detail?: string;
+  /** See `SpokenAlert`. */
+  attempt?: number;
   /** One size up, for a sheet on a tablet. */
   isLarge?: boolean;
 };
@@ -19,7 +21,7 @@ export type ActionErrorProps = {
  * Marked by the icon and said aloud. Not `danger`: that token means
  * destruction, and a refused upgrade destroys nothing.
  */
-export function ActionError({ message, detail, isLarge = false }: ActionErrorProps) {
+export function ActionError({ message, detail, attempt = 0, isLarge = false }: ActionErrorProps) {
   const theme = useTheme();
   const variant = isLarge ? 'heading' : 'label';
   const textStyle = { fontWeight: theme.typography.label.weight };
@@ -27,6 +29,7 @@ export function ActionError({ message, detail, isLarge = false }: ActionErrorPro
   return (
     <SpokenAlert
       message={detail ? [message, detail] : message}
+      attempt={attempt}
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}
     >
       <MaterialCommunityIcons

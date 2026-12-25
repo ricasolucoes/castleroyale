@@ -95,6 +95,7 @@ export function GuestUpgradeScreen() {
   const [password, setPassword] = useState('');
   const [status, setStatus] = useState<'editing' | 'pending' | 'done' | 'linked'>('editing');
   const [errors, setErrors] = useState<FormErrors>({});
+  const [attempt, setAttempt] = useState(0);
   const isPending = status === 'pending';
   const backIcon = theme.spacing[isTablet ? '2xl' : 'xl'];
   const messageIcon = theme.spacing[isTablet ? '3xl' : '2xl'];
@@ -155,6 +156,7 @@ export function GuestUpgradeScreen() {
     const address = email.trim();
     const invalid = validate(address, password);
     setErrors(invalid);
+    setAttempt((count) => count + 1);
     if (invalid.email || invalid.password) return;
 
     setStatus('pending');
@@ -217,13 +219,16 @@ export function GuestUpgradeScreen() {
     ) : (
       <>
         <View style={styles.heading}>
-          <SheetText variant="title">{t('auth.upgrade_title')}</SheetText>
+          <SheetText accessibilityRole="header" variant="title">
+            {t('auth.upgrade_title')}
+          </SheetText>
           <SheetText color={theme.color.text.secondary}>{t('auth.upgrade_copy')}</SheetText>
         </View>
         <TextField
           isLarge={isTablet}
           label={t('auth.email_label')}
           error={errors.email && t(errors.email)}
+          attempt={attempt}
           autoCapitalize="none"
           autoComplete="email"
           autoCorrect={false}
@@ -247,6 +252,7 @@ export function GuestUpgradeScreen() {
           label={t('auth.password_label')}
           hint={t('auth.password_hint')}
           error={errors.password && t(errors.password)}
+          attempt={attempt}
           autoComplete="new-password"
           editable={!isPending}
           onChangeText={(value) => {

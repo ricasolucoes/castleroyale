@@ -11,6 +11,7 @@ import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
 import { technologyIcon } from '@/shared/components/technologyIcons';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
+import { spokenDuration, useMinutesLeft } from '@/shared/utils/spokenDuration';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -110,6 +111,37 @@ export function TechnologyNodeCard({
   // already research, a requirement reads as one more thing to do.
   const missing = isLocked ? missingPrerequisites(technology, technologyByCode) : [];
   const unlisted = missing.length - REQUIREMENTS_SHOWN;
+  const requirements = [
+    ...missing.slice(0, REQUIREMENTS_SHOWN).map((prerequisite) => {
+      const required = technologyByCode.get(prerequisite.code);
+      return {
+        code: prerequisite.code,
+        text: t('technology.requires_level', {
+          technology: required ? t(required.name_key) : prerequisite.code,
+          level: prerequisite.level,
+        }),
+      };
+    }),
+    ...(unlisted > 0
+      ? [{ code: 'others', text: t('technology.requires_more', { count: unlisted }) }]
+      : []),
+  ];
+
+  // What the card says with icons alone, a screen reader hears in words.
+  const status = offersResearch ? 'researchable' : technology.state;
+  const minutesLeft = useMinutesLeft(finishTimestamp);
+  const accessibilityLabel = [
+    t(`technology.card_accessible_${status}`, {
+      technology: t(technology.name_key),
+      level: technology.level,
+      max: technology.max_level,
+    }),
+    // Its time can be up before the server says so.
+    ...(minutesLeft > 0
+      ? [`${t('technology.finishes_in')} ${spokenDuration(minutesLeft * 60, t)}`]
+      : []),
+    ...requirements.map(({ text }) => text),
+  ].join('. ');
 
   const level = `${technology.level}/${technology.max_level}`;
   const cornerSize = isLarge ? theme.spacing.xl : 20;
@@ -142,20 +174,11 @@ export function TechnologyNodeCard({
   const details = (
     <>
       {finishTimestamp !== null && <Timer targetTimestamp={finishTimestamp} isLarge={isLarge} />}
-      {missing.slice(0, REQUIREMENTS_SHOWN).map((prerequisite) => {
-        const required = technologyByCode.get(prerequisite.code);
-        return (
-          <Text key={prerequisite.code} {...requirement}>
-            {t('technology.requires_level', {
-              technology: required ? t(required.name_key) : prerequisite.code,
-              level: prerequisite.level,
-            })}
-          </Text>
-        );
-      })}
-      {unlisted > 0 && (
-        <Text {...requirement}>{t('technology.requires_more', { count: unlisted })}</Text>
-      )}
+      {requirements.map(({ code, text }) => (
+        <Text key={code} {...requirement}>
+          {text}
+        </Text>
+      ))}
     </>
   );
 
@@ -164,16 +187,9 @@ export function TechnologyNodeCard({
       ref={ref}
       accessibilityRole="button"
       aria-selected={isSelected}
-      // Only where the arrow adds something to what the card already reads out.
-      accessibilityLabel={
-        offersResearch
-          ? t('technology.card_accessible_researchable', {
-              technology: t(technology.name_key),
-              level: technology.level,
-              max: technology.max_level,
-            })
-          : undefined
-      }
+      // In the browser the line above says nothing on a button.
+      aria-current={isSelected || undefined}
+      accessibilityLabel={accessibilityLabel}
       onPress={() => onPress(technology.code)}
       style={{
         width,

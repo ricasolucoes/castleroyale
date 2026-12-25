@@ -11,6 +11,7 @@ import { RESOURCE_ICONS, RESOURCE_KEYS } from '@/shared/components/resourceIcons
 import { SheetText } from '@/shared/components/SheetContent';
 import { formatDuration } from '@/shared/components/Timer';
 import { formatInteger } from '@/shared/utils/formatInteger';
+import { spokenDuration } from '@/shared/utils/spokenDuration';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
@@ -205,7 +206,7 @@ export function UpgradeDetails({
     ...(isLacking
       ? [`${t('progression.owned')}: ${ownedText}`, `${lacksText(missing, t)}: ${missingText}`]
       : []),
-    `${t('progression.duration')}: ${duration}`,
+    `${t('progression.duration')}: ${spokenDuration(durationSeconds, t)}`,
   ].join('. ');
 
   return (

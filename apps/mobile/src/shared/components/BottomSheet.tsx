@@ -158,14 +158,17 @@ export const BottomSheet = forwardRef<GorhomBottomSheet, BottomSheetProps>(
       [onChange, isModal, isScreenReaderOn],
     );
 
+    // Only the layer on top: under a modal sheet its screen is out of the front, and one on its
+    // way down has already let go of what it covered. A key held down closes no second layer.
+    const takesEscape = isInFront && isInSight && !isLocked;
     useEffect(() => {
-      if (Platform.OS !== 'web' || !isModal || !isInFront || isLocked || !onClose) return;
+      if (Platform.OS !== 'web' || !takesEscape || !onClose) return;
       const closeOnEscape = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key === 'Escape' && !event.repeat) onClose();
       };
       document.addEventListener('keydown', closeOnEscape);
       return () => document.removeEventListener('keydown', closeOnEscape);
-    }, [isModal, isInFront, isLocked, onClose]);
+    }, [takesEscape, onClose]);
 
     const renderBackdrop = useCallback(
       (props: BottomSheetBackdropProps) => (

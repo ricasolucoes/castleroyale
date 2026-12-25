@@ -120,8 +120,6 @@ export function MapLoading({ bounds, playerX, playerY, showsCity, tiles = [] }: 
         {/* The ground's own colour: it clears the grid from behind the words. */}
         <View
           accessible
-          accessibilityRole="alert"
-          accessibilityLabel={t('world.loading')}
           style={{
             flexDirection: 'row',
             alignItems: 'center',

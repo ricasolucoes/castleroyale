@@ -5,6 +5,7 @@ import { ScrollView } from 'react-native';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ErrorCode, WorldOption } from '@castleroyale/contracts';
+import { CATALOGUES } from '@castleroyale/localization';
 import { palette } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, NetworkError } from '../src/api/client';
@@ -83,6 +84,14 @@ describe('onboarding', () => {
   afterEach(() => {
     client.clear();
     mockLanguageTag = 'pt-BR';
+  });
+
+  it('names the screen with a header', async () => {
+    mockApiRequest.mockResolvedValue({ worlds: [world('Aurora')] });
+    open();
+    expect(
+      await screen.findByRole('header', { name: CATALOGUES['pt-BR'].auth.onboarding_title }),
+    ).toBeTruthy();
   });
 
   it.each([

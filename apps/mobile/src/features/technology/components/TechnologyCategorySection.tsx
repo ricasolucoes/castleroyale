@@ -117,7 +117,9 @@ export function TechnologyCategorySection({
           size={isLarge ? theme.spacing['2xl'] : theme.spacing.xl}
           color={theme.color.text.secondary}
         />
-        <Text variant={isLarge ? 'title' : 'heading'}>{t(`technology.category_${category}`)}</Text>
+        <Text accessibilityRole="header" variant={isLarge ? 'title' : 'heading'}>
+          {t(`technology.category_${category}`)}
+        </Text>
       </View>
 
       <View

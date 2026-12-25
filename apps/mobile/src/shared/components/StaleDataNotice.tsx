@@ -6,6 +6,7 @@ import { Button } from '@/shared/components/Button';
 import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { SheetText } from '@/shared/components/SheetContent';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
+import { useFailedAgain } from '@/shared/utils/useFailedAgain';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
@@ -78,6 +79,7 @@ export function StaleDataNotice({
     failure.notice ? t(failure.notice) : detail,
     failure.notice ? detail : t(failure.message),
   ] as const;
+  const [attempt, noteAttempt] = useFailedAgain(lines.join(' '), !isRetrying);
 
   return (
     <View
@@ -102,6 +104,7 @@ export function StaleDataNotice({
       <SpokenAlert
         isPolite
         message={lines}
+        attempt={attempt}
         style={{ flex: 1, marginRight: theme.spacing.sm }}
       >
         <SheetText variant="label">{lines[0]}</SheetText>
@@ -115,7 +118,10 @@ export function StaleDataNotice({
         // The same label while it retries, so the notice keeps its size.
         title={t('common.refresh_stale')}
         loading={isRetrying}
-        onPress={onRetry}
+        onPress={() => {
+          noteAttempt();
+          onRetry();
+        }}
       />
     </View>
   );

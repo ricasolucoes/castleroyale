@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@/shared/components/Button';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { describeFailure } from '@/shared/utils/failure';
+import { useFailedAgain } from '@/shared/utils/useFailedAgain';
 import { useTranslation } from '@/i18n/useTranslation';
 
 export type FailureMessageProps = {
@@ -32,10 +33,12 @@ export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessa
   // A retry first cancels what is running, which can bring back an older error.
   const isKnown = !isRetrying && (Boolean(error) || isPaused === true);
   if (isKnown && current.message !== failure.message) setFailure(current);
+  const [attempt, noteAttempt] = useFailedAgain(failure.message, isKnown);
 
   async function retry() {
     if (isAsking.current) return;
     isAsking.current = true;
+    noteAttempt();
     setIsRetrying(true);
     try {
       await onRetry();
@@ -53,6 +56,7 @@ export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessa
       tone={isOffline ? 'offline' : 'problem'}
       title={isNamed ? title : t(failure.title)}
       detail={t(isNamed ? failure.message : failure.detail)}
+      attempt={attempt}
       action={<Button title={t('common.retry')} loading={isRetrying} onPress={() => void retry()} />}
     />
   );

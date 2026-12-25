@@ -16,6 +16,7 @@ import { LabelledTimer } from '@/shared/components/LabelledTimer';
 import { OrderButton } from '@/shared/components/OrderButton';
 import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
+import { useFailedAgain } from '@/shared/utils/useFailedAgain';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useOrder } from '@/shared/utils/useOrder';
 import { useTheme } from '@/theme';
@@ -69,6 +70,12 @@ export function CitySlotDetailSheet({
   const building = slot?.building ?? null;
   const upgrade = useUpgradeBuilding();
   const order = useOrder(upgrade, open ? (building?.code ?? null) : null);
+  // The cache can be a render ahead of the props: both must be the same reading.
+  const isReread = receivedAt !== undefined && receivedAt === upgrade.trustedCityAt;
+  const [attempt, noteAttempt] = useFailedAgain(
+    `${order.failure?.message} ${isReread}`,
+    !upgrade.isRereading && (upgrade.trustedCityAt === null || isReread),
+  );
 
   if (!open) return null;
 
@@ -124,9 +131,7 @@ export function CitySlotDetailSheet({
   const failure =
     order.failure?.outcome === 'unconfirmed' && construction !== null ? null : order.failure;
 
-  // The cache can be a render ahead of the props: both must be the same reading.
-  const isReread = receivedAt !== undefined && receivedAt === upgrade.trustedCityAt;
-  // Until then, "Upgrade" could repeat an order that arrived.
+  // Until it is read again, "Upgrade" could repeat an order that arrived.
   const isInDoubt = failure?.outcome === 'unconfirmed' && !isReread;
   // The sheet covers the queue strip, so what settles the doubt is shown here too.
   const isNotQueued = failure?.outcome === 'unconfirmed' && isReread;
@@ -208,6 +213,7 @@ export function CitySlotDetailSheet({
                   <ActionError
                     message={t(failure.message)}
                     detail={t(isNotQueued ? 'order.not_queued' : failure.detail)}
+                    attempt={attempt}
                     isLarge={isTablet}
                   />
                 )}
@@ -249,7 +255,10 @@ export function CitySlotDetailSheet({
                           title: t('order.check_queue'),
                           offlineReason: t('order.check_queue_offline'),
                           loading: upgrade.isRereading,
-                          onPress: upgrade.reread,
+                          onPress: () => {
+                            noteAttempt();
+                            upgrade.reread();
+                          },
                         }
                       : {
                           title: order.isPending ? t('building.upgrading') : t('building.upgrade'),

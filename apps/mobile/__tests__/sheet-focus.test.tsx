@@ -278,12 +278,65 @@ describe('the keyboard in the browser', () => {
     expect(screen.queryByTestId('sheet')).toBeNull();
   });
 
+  it('closes a sheet about the screen on Escape too, and goes back to what opened it', () => {
+    render(<Screen />);
+    press('opener');
+    rise();
+    act(() => keydown?.({ key: 'a' }));
+    expect(screen.getByTestId('sheet')).toBeTruthy();
+    act(() => keydown?.({ key: 'Escape' }));
+    expect(screen.queryByTestId('sheet')).toBeNull();
+    expect(taken).toEqual([['opener', true]]);
+  });
+
+  describe('with a modal sheet over another', () => {
+    const closed = jest.fn();
+    let listeners: Set<(event: { key: string; repeat?: boolean }) => void>;
+    const escape = (repeat = false) =>
+      act(() => [...listeners].forEach((listen) => listen({ key: 'Escape', repeat })));
+    const both = (hasModal: boolean) => (
+      <>
+        <BehindSheet>
+          <BottomSheet enablePanDownToClose onClose={() => closed('under')} />
+        </BehindSheet>
+        {hasModal && (
+          <BottomSheet isModal enablePanDownToClose onClose={() => closed('modal')} />
+        )}
+      </>
+    );
+    beforeEach(() => {
+      closed.mockClear();
+      listeners = new Set();
+      Object.assign(page, {
+        addEventListener: (_type: string, listener: never) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: never) => listeners.delete(listener),
+      });
+    });
+
+    it('closes one layer at a time', () => {
+      render(both(true));
+      escape();
+      expect(closed.mock.calls).toEqual([['modal']]);
+      screen.rerender(both(false));
+      escape(true);
+      expect(closed.mock.calls).toEqual([['modal']]);
+      escape();
+      expect(closed.mock.calls).toEqual([['modal'], ['under']]);
+    });
+
+    it('closes the one under, alone, while the modal one is on its way down', () => {
+      render(both(true));
+      act(() => mockSight(false));
+      escape();
+      expect(closed.mock.calls).toEqual([['under']]);
+    });
+  });
+
   it('stays where it is when another sheet opens, and comes back from it', () => {
     render(<Screen />);
     press('opener');
     rise();
     expect(taken).toEqual([]);
-    expect(keydown).toBeNull();
     close();
     expect(taken).toEqual([['opener', true]]);
   });

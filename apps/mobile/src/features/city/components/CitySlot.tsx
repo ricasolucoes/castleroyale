@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore, type ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import {
   Image,
   Pressable,
@@ -20,10 +20,11 @@ import {
 } from '@/features/city/rendering/grid';
 import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Text } from '@/shared/components/Text';
+import { spokenDuration, useMinutesLeft } from '@/shared/utils/spokenDuration';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme, type AppTheme } from '@/theme';
-import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
+import { useTranslation } from '@/i18n/useTranslation';
 import { PlotTimer } from './PlotTimer';
 import { UpgradeArrow } from './UpgradeArrow';
 
@@ -311,41 +312,6 @@ export type CitySlotTileProps = {
 };
 
 /**
- * Minutes until a deadline, rounded up, and 0 without one. It only changes by the minute,
- * so a label that carries it is not read again every second.
- */
-function useMinutesLeft(targetTimestamp: number | null): number {
-  const subscribe = useCallback(
-    (onTick: () => void) => {
-      if (targetTimestamp === null) return () => undefined;
-      const interval = setInterval(() => {
-        onTick();
-        if (Date.now() >= targetTimestamp) clearInterval(interval);
-      }, 1000);
-      return () => clearInterval(interval);
-    },
-    [targetTimestamp],
-  );
-  return useSyncExternalStore(subscribe, () =>
-    targetTimestamp === null ? 0 : Math.max(0, Math.ceil((targetTimestamp - Date.now()) / 60_000)),
-  );
-}
-
-/** "1 hour and 30 minutes": `formatDuration` would be read as a time of day. */
-function spokenDuration(totalMinutes: number, t: TranslateFn): string {
-  const count = (key: string, value: number) =>
-    value === 1 ? t(`common.${key}_one`) : t(`common.${key}`, { count: value });
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return count('minutes', minutes);
-  if (minutes === 0) return count('hours', hours);
-  return t('common.hours_and_minutes', {
-    hours: count('hours', hours),
-    minutes: count('minutes', minutes),
-  });
-}
-
-/**
  * One plot's button: what answers to a touch, and the plate. The picture under it is
  * `CitySlotArt`.
  */
@@ -385,7 +351,7 @@ export function CitySlot({
   // Its time can be up before the server says so.
   const accessibilityLabel =
     building !== null && minutesLeft > 0
-      ? `${label}. ${t('city.construction_finish')} ${spokenDuration(minutesLeft, t)}`
+      ? `${label}. ${t('city.construction_finish')} ${spokenDuration(minutesLeft * 60, t)}`
       : label;
 
   const measured =
@@ -462,6 +428,8 @@ export function CitySlot({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: isSelected }}
+      // React Native Web ignores the line above, and `aria-selected` says nothing on a button.
+      aria-current={isSelected || undefined}
       // Its box crosses the ones of the rows beside it: only the areas are touched.
       pointerEvents="box-none"
       onPressIn={() => onPressedChange?.(slot.slot, true)}

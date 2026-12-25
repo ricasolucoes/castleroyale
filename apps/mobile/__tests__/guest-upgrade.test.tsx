@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { AccessibilityInfo, ScrollView, StyleSheet } from 'react-native';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ErrorCode } from '@castleroyale/contracts';
 import { CATALOGUES } from '@castleroyale/localization';
@@ -125,6 +125,33 @@ describe('linking an email to a guest account', () => {
     submit();
 
     expect(await screen.findByText('Sua conta está protegida.')).toBeTruthy();
+  });
+
+  it('names the screen with a header', () => {
+    expect(screen.getByRole('header', { name: CATALOGUES['pt-BR'].auth.upgrade_title })).toBeTruthy();
+  });
+
+  it('says the same failure again at each attempt', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear().mockReturnValue();
+    const queue = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions')
+      .mockClear().mockReturnValue();
+    const press = () => fireEvent.press(screen.getByRole('button', { name: CTA }));
+
+    submit('gov@exemplo');
+    press();
+    expect(queue.mock.calls.map(([text]) => text)).toEqual(Array(2).fill('Digite um e-mail válido.'));
+
+    mockApiRequest.mockRejectedValue(apiError(500, 'SERVER_ERROR'));
+    submit();
+    await screen.findByRole('alert');
+    press();
+    await waitFor(() => expect(announce).toHaveBeenCalledTimes(2));
+    expect(announce.mock.calls[1]).toEqual(announce.mock.calls[0]);
+    await screen.findByRole('button', { name: CTA });
+    expect(announce).toHaveBeenCalledTimes(2);
+    announce.mockRestore();
+    queue.mockRestore();
   });
 
   it('catches a malformed email and a short password before calling the server', () => {

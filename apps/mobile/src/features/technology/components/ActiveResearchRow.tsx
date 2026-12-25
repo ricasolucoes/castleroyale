@@ -4,8 +4,9 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 
 import { ProgressEdge } from '@/shared/components/ProgressEdge';
-import { formatDuration, Timer } from '@/shared/components/Timer';
+import { Timer } from '@/shared/components/Timer';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
+import { spokenDuration, useMinutesLeft } from '@/shared/utils/spokenDuration';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -39,6 +40,7 @@ export function ActiveResearchRow({
   const nowMs = useTickingNow(true);
 
   const finishTimestamp = Date.parse(research.finishes_at) + clockSkewMs;
+  const minutesLeft = useMinutesLeft(finishTimestamp);
   const target = {
     technology: technology ? t(technology.name_key) : research.technology_code,
     level: research.target_level,
@@ -49,7 +51,13 @@ export function ActiveResearchRow({
       ref={ref}
       testID="active-research"
       accessibilityRole="button"
-      accessibilityLabel={`${t('technology.busy_with', target)}. ${t('technology.finishes_in')} ${formatDuration(finishTimestamp - nowMs)}`}
+      // Its time can be up before the server says so.
+      accessibilityLabel={[
+        t('technology.busy_with', target),
+        ...(minutesLeft > 0
+          ? [`${t('technology.finishes_in')} ${spokenDuration(minutesLeft * 60, t)}`]
+          : []),
+      ].join('. ')}
       onPress={onPress}
       style={{ minHeight: theme.minTouchTarget }}
     >

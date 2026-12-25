@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CityData, ErrorCode } from '@castleroyale/contracts';
@@ -213,6 +214,32 @@ it('rereads the city once when the player asks for it, and then offers the upgra
   expect(refresh()).toBeNull();
   expect(upgrade()).toBeEnabled();
   expect(orders()).toHaveLength(1);
+});
+
+it('says the doubt again when the reading the player asks for fails too, and not on its own', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear().mockReturnValue();
+  await failOrder(LOST);
+  const fail = async () => {
+    await act(async () => answer.reject(LOST));
+    await waitFor(() => expect(refresh()).toBeEnabled());
+  };
+  await fail();
+  await act(async () => void client.refetchQueries({ queryKey: CITY_KEY }));
+  await fail();
+  expect(announce).toHaveBeenCalledTimes(1);
+
+  await act(async () => fireEvent.press(refresh()!));
+  expect(announce).toHaveBeenCalledTimes(1);
+  await fail();
+  expect(announce).toHaveBeenCalledTimes(2);
+  expect(announce.mock.calls[1]).toEqual(announce.mock.calls[0]);
+
+  // One that settles the doubt says so, once.
+  await act(async () => fireEvent.press(refresh()!));
+  await reread('farm');
+  expect(announce).toHaveBeenCalledTimes(3);
+  expect(announce.mock.calls[2]).not.toEqual(announce.mock.calls[1]);
+  announce.mockRestore();
 });
 
 it('never offers the upgrade between the failure and the reread', async () => {

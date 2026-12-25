@@ -155,14 +155,15 @@ describe('world screen', () => {
     expect(view.getByTestId('castle-player', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('draws the grid with no city, and still announces the wait, before the world is known', () => {
+  it('draws the grid with no city, and says the wait without interrupting, before the world is known', () => {
     mockWorldQuery.mockReturnValue({ data: undefined, error: null, isPaused: false, isOutdated: false });
     viewport({ isPending: true });
     const view = render(<WorldScreen />);
     measure(view);
     expect(view.getByTestId('map-loading-grid', { includeHiddenElements: true })).toBeTruthy();
     expect(view.queryByTestId('castle-player', { includeHiddenElements: true })).toBeNull();
-    expect(view.getByRole('alert')).toHaveProp('accessibilityLabel', 'world.loading');
+    expect(view.queryByRole('alert')).toBeNull();
+    expect(view.getByText('world.loading')).toBeTruthy();
   });
 
   it('goes from the sheet to the city tab, leaving nothing selected', () => {

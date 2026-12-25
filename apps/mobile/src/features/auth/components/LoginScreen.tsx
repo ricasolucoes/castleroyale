@@ -108,6 +108,7 @@ export function LoginScreen() {
   // disables the buttons, and each would create a guest.
   const isBusy = useRef(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [attempt, setAttempt] = useState(0);
   const [requestError, setRequestError] = useState<RequestError | null>(null);
   const passwordInput = useRef<TextInput>(null);
   const guestButton = useRef<View>(null);
@@ -260,6 +261,7 @@ export function LoginScreen() {
     const invalid = validate(address, password);
     if (invalid.email || invalid.password) {
       setFieldErrors(invalid);
+      setAttempt((count) => count + 1);
       setRequestError(null);
       return;
     }
@@ -363,6 +365,7 @@ export function LoginScreen() {
               <TextField
                 label={t('auth.email_label')}
                 error={fieldErrors.email && t(fieldErrors.email)}
+                attempt={attempt}
                 autoCapitalize="none"
                 autoComplete="email"
                 autoCorrect={false}
@@ -384,6 +387,7 @@ export function LoginScreen() {
                 ref={passwordInput}
                 label={t('auth.password_label')}
                 error={fieldErrors.password && t(fieldErrors.password)}
+                attempt={attempt}
                 autoComplete="current-password"
                 editable={!isPending}
                 onChangeText={(value) => {

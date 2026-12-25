@@ -367,6 +367,10 @@
     "requires_level": "Requires {technology} level\u00a0{level}",
     "requires_more": "and {count} more",
     "card_accessible_researchable": "{technology}, level {level} of {max}, research available",
+    "card_accessible_available": "{technology}, level {level} of {max}",
+    "card_accessible_in_progress": "{technology}, level {level} of {max}, under research",
+    "card_accessible_locked": "{technology}, level {level} of {max}, locked",
+    "card_accessible_completed": "{technology}, level {level} of {max}, completed",
     "idle_ready": "Tap a technology that has an arrow to research it.",
     "idle_cannot_afford": "Not enough resources to research.",
     "idle_max_level": "Every technology is at its maximum level.",
@@ -481,7 +485,9 @@
     "hours_one": "1 hour",
     "minutes": "{count} minutes",
     "minutes_one": "1 minute",
-    "hours_and_minutes": "{hours} and {minutes}"
+    "seconds": "{count} seconds",
+    "seconds_one": "1 second",
+    "and": "{first} and {last}"
   },
   "intro": {
     "skip": "Skip intro",

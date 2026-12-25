@@ -367,6 +367,10 @@
     "requires_level": "Requiere {technology} nivel\u00a0{level}",
     "requires_more": "y {count} más",
     "card_accessible_researchable": "{technology}, nivel {level} de {max}, investigación disponible",
+    "card_accessible_available": "{technology}, nivel {level} de {max}",
+    "card_accessible_in_progress": "{technology}, nivel {level} de {max}, en investigación",
+    "card_accessible_locked": "{technology}, nivel {level} de {max}, bloqueada",
+    "card_accessible_completed": "{technology}, nivel {level} de {max}, completada",
     "idle_ready": "Toca una tecnología con flecha para investigarla.",
     "idle_cannot_afford": "Faltan recursos para investigar.",
     "idle_max_level": "Todas las tecnologías están al máximo.",
@@ -481,7 +485,9 @@
     "hours_one": "1 hora",
     "minutes": "{count} minutos",
     "minutes_one": "1 minuto",
-    "hours_and_minutes": "{hours} y {minutes}"
+    "seconds": "{count} segundos",
+    "seconds_one": "1 segundo",
+    "and": "{first} y {last}"
   },
   "intro": {
     "skip": "Saltar introducción",

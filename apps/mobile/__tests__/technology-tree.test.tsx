@@ -204,6 +204,13 @@ describe('TechnologyTreeScreen', () => {
     expect(getAllByText(/^\d{2}:\d{2}:\d{2}$/)).toHaveLength(2);
   });
 
+  it('has a header for each category, for a screen reader to jump by', () => {
+    const { getByRole } = render(<TechnologyTreeScreen />);
+    for (const category of CATEGORY_ORDER) {
+      expect(getByRole('header', { name: `technology.category_${category}` })).toBeTruthy();
+    }
+  });
+
   it('gives every jump chip a 44pt touch target', () => {
     const { getAllByText } = render(<TechnologyTreeScreen />);
 
@@ -496,7 +503,7 @@ describe('the research in progress', () => {
     expect(
       getByText('technology.research_target {"technology":"technologies.defense_tech","level":1}'),
     ).toBeTruthy();
-    expect(row.props['accessibilityLabel']).toMatch(/busy_with .*\. technology\.finishes_in 00:00:/);
+    expect(row.props['accessibilityLabel']).toMatch(/busy_with .*\. technology\.finishes_in common\.minutes_one$/);
     expect(StyleSheet.flatten(row.props['style']).minHeight).toBeGreaterThanOrEqual(44);
 
     fireEvent.press(row);
@@ -578,12 +585,28 @@ describe('what can be researched now', () => {
     expect(view.queryByTestId('idle-research')).toBeNull();
   });
 
-  it('says it to a screen reader, and only then', () => {
-    const view = show([open(), dear()]);
+  it('says to a screen reader what each card shows with icons', () => {
+    const research = { ...buildTreeData().research!, finishes_at: new Date(Date.now() + 150_000).toISOString() };
+    const busy = buildTechnology({ code: 'defense_tech', state: 'in_progress' });
+    const said = (view: ReturnType<typeof render>, code: string) =>
+      card(view, code).props['accessibilityLabel'] as string;
+    const view = show([open(), locked(), done(), dear()]);
     expect(card(view, 'open').props['accessibilityLabel']).toBe(
       'technology.card_accessible_researchable {"technology":"technologies.open","level":1,"max":3}',
     );
-    expect(card(view, 'dear').props['accessibilityLabel']).toBeUndefined();
+    expect(said(view, 'dear')).toBe(
+      'technology.card_accessible_available {"technology":"technologies.dear","level":0,"max":3}',
+    );
+    expect(said(view, 'done')).toMatch(/^technology\.card_accessible_completed /);
+    expect(said(view, 'locked')).toBe(
+      'technology.card_accessible_locked {"technology":"technologies.locked","level":0,"max":3}. ' +
+        'technology.requires_level {"technology":"technologies.open","level":2}',
+    );
+    view.unmount();
+
+    expect(said(show([busy], research), 'defense_tech')).toMatch(
+      /^technology\.card_accessible_in_progress .*\. technology\.finishes_in common\.minutes \{"count":3\}$/,
+    );
   });
 
   it('keeps the size of the card', () => {

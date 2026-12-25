@@ -11,6 +11,8 @@ export type SpokenAlertProps = Omit<
   message: string | readonly string[];
   /** Waits for its turn instead of interrupting: for what is not the answer to a press. */
   isPolite?: boolean;
+  /** Which failed attempt it answers. Another one is said again, though in the same words. */
+  attempt?: number;
 };
 
 const asSentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
@@ -22,7 +24,8 @@ function spoken(message: SpokenAlertProps['message']): string {
 
 /**
  * A failure or a warning that shows up on its own, said once by a screen reader when it does
- * and again only when its words change. Mount it with the message.
+ * and again only when its words change, or when they answer another `attempt`. Mount it
+ * with the message.
  *
  * One means for each system, or it would be said twice. Android reads a live region and only
  * describes the role. A view that is one before it is on the screen reports nothing of its own
@@ -31,8 +34,14 @@ function spoken(message: SpokenAlertProps['message']): string {
  * wait for the screen to be in front, with no modal sheet over it. In the browser the role
  * already is a live region, and one that is read when it is inserted with its words, as a plain
  * one is not.
+ *
+ * Another attempt is another element, for the same reason: it is new to every system.
  */
-export function SpokenAlert({ message, isPolite = false, ...rest }: SpokenAlertProps) {
+export function SpokenAlert({ attempt = 0, ...alert }: SpokenAlertProps) {
+  return <Alert key={attempt} {...alert} />;
+}
+
+function Alert({ message, isPolite = false, ...rest }: Omit<SpokenAlertProps, 'attempt'>) {
   const text = spoken(message);
   const isInFront = useIsScreenInFront();
   const lastSaid = useRef<string | null>(null);

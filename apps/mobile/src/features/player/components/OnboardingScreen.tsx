@@ -195,7 +195,9 @@ export function OnboardingScreen() {
   const content = (
     <>
       <View style={styles.heading}>
-        <SheetText variant="display">{t('auth.onboarding_title')}</SheetText>
+        <SheetText accessibilityRole="header" variant="display">
+          {t('auth.onboarding_title')}
+        </SheetText>
         {openWorlds.length > 0 && (
           <SheetText color={theme.color.text.secondary}>{t('auth.onboarding_subtitle')}</SheetText>
         )}

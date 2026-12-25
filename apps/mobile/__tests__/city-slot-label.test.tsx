@@ -80,3 +80,14 @@ it('says only that it is under construction without a deadline', () => {
   render(plotEndingIn(null));
   expect(label()).toBe('Fazenda, nível 2, em construção');
 });
+
+it('tells the browser which plot is selected, and says nothing of the others', () => {
+  const at = (isSelected: boolean) => React.cloneElement(plotEndingIn(null), { isSelected });
+  render(at(true));
+  expect(screen.getByRole('button').props).toMatchObject({
+    'aria-current': true,
+    accessibilityState: { selected: true },
+  });
+  screen.rerender(at(false));
+  expect(screen.getByRole('button').props['aria-current']).toBeUndefined();
+});

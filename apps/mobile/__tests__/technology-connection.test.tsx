@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CityData, Technology, TechnologyTreeData } from '@castleroyale/contracts';
@@ -237,6 +238,18 @@ describe('a research whose fate is unknown', () => {
     expect(queue()).toBeNull();
   });
 
+  it('says the doubt again when the reading the player asks for fails too', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear().mockReturnValue();
+    await act(async () => answer.reject(LOST));
+    await waitFor(() => expect(refresh()).toBeEnabled());
+    announce.mockClear();
+    await act(async () => fireEvent.press(refresh()!));
+    await act(async () => answer.reject(LOST));
+    await waitFor(() => expect(refresh()).toBeEnabled());
+    expect(announce).toHaveBeenCalledTimes(1);
+    announce.mockRestore();
+  });
+
   it('reads again when asked, once, after a reading that failed', async () => {
     await act(async () => answer.reject(LOST));
     await waitFor(() => expect(refresh()).toBeEnabled());
@@ -271,7 +284,7 @@ describe('without a connection', () => {
 
   it.each([
     [true, 'Agricultura, nível 1 de 3, pesquisa disponível', 'Toque em uma tecnologia com a seta para pesquisá-la.'],
-    [false, undefined, 'Conecte-se para pesquisar.'],
+    [false, 'Agricultura, nível 1 de 3', 'Conecte-se para pesquisar.'],
   ])('with the device online: %s, reads out %s', async (onLine, label, band) => {
     Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
     const PLENTY = { food: 900, wood: 900, stone: 900, iron: 900, gold: 900 };

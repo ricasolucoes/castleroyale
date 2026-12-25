@@ -15,6 +15,8 @@ export type SceneMessageProps = {
   tone: 'working' | 'problem' | 'offline' | 'empty';
   title: string;
   detail?: string;
+  /** Of a failure: see `SpokenAlert`. */
+  attempt?: number;
   /** What the player can do about it: one control, or a column of them. */
   action?: ReactNode;
 };
@@ -48,7 +50,7 @@ const ICONS = {
  * A problem is marked by the icon, not by a red title: `danger` does not reach
  * 4.5:1 as text on the dark theme.
  */
-export function SceneMessage({ tone, title, detail, action }: SceneMessageProps) {
+export function SceneMessage({ tone, title, detail, attempt = 0, action }: SceneMessageProps) {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
   const hasAction = action !== undefined;
@@ -87,7 +89,11 @@ export function SceneMessage({ tone, title, detail, action }: SceneMessageProps)
   // Waiting and having nothing to list are no news to interrupt anyone with.
   const isAlert = tone === 'problem' || tone === 'offline';
   const message = isAlert ? (
-    <SpokenAlert message={detail === undefined ? title : [title, detail]} style={messageStyle}>
+    <SpokenAlert
+      message={detail === undefined ? title : [title, detail]}
+      attempt={attempt}
+      style={messageStyle}
+    >
       {content}
     </SpokenAlert>
   ) : (

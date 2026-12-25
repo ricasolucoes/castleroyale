@@ -77,6 +77,21 @@ describe('signing in with email', () => {
     expect(screen.getByText(NO_PASSWORD)).toBeTruthy();
   });
 
+  it('says what is missing again at each attempt', () => {
+    const queue = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions')
+      .mockClear().mockReturnValue();
+    fireEvent.press(signIn());
+    fireEvent.press(signIn());
+    expect(queue.mock.calls.map(([text]) => text)).toEqual([
+      BAD_EMAIL,
+      NO_PASSWORD,
+      BAD_EMAIL,
+      NO_PASSWORD,
+    ]);
+    queue.mockRestore();
+  });
+
   it('leaves a short password to the server, and is disabled only while sending', async () => {
     let refuse: (error: Error) => void = () => undefined;
     mockApiRequest.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
