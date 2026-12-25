@@ -148,6 +148,9 @@ def mapa(P, destino, margem=16, larg=2048):
     f = Image.fromarray(np.where(np.asarray(f)[..., 3:] == 0, 0, np.asarray(f)).astype(np.uint8), "RGBA")
     paleta(f).save(destino / "map_sprites.png", optimize=True)
     tam = dict(ims)
+    for n in ("castle_player", "castle_ally", "castle_other"):    # soltos, para a folha da cidade e a espera do mapa
+        tam[n].resize((tam[n].width // 2, tam[n].height // 2), Image.LANCZOS).save(destino / f"map_{n}.png", optimize=True)
+        (destino / f"map_{n}.prompt.md").write_text((P / f"map_{n}.prompt.md").read_text().rstrip() + "\n- **Redução:** metade do lado, por `tools/blender/montagem.py mapa`\n")
     dados = {n: {"x": pos[n][0], "y": pos[n][1], "width": tam[n].width, "height": tam[n].height, "tiles": MAPA[n][0], "foot": round(MAPA[n][1], 4)} for n in MAPA}
     (destino / "map_sprites.json").write_text(json.dumps(dados, indent=2) + "\n")
     g = np.asarray(Image.open(P / "map_ground.jpg").convert("RGB")).astype(np.float32)

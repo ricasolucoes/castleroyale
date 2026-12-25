@@ -73,6 +73,9 @@ const PATCHES: Partial<Record<WorldTile['terrain'], SpriteName>> = {
   mountains: 'patch_mountains',
 };
 
+/** Tiles across one repeat of `map_ground.jpg`. */
+export const GROUND_TILES = 4;
+
 /** Shares of the plains with something on them. */
 const TREES = 0.2;
 const ROCKS = 0.1;

@@ -6,6 +6,7 @@ import { MIN_TOUCH_TARGET, palette } from '@castleroyale/tooling/design-tokens';
 
 import WorldScreen from '../app/(tabs)/world';
 import { CASTLE_BLEED } from '../src/features/world/rendering/castle';
+import { GROUND_TILES } from '../src/features/world/rendering/scenery';
 import { useCameraStore } from '../src/features/world/state/cameraStore';
 
 const PHONE = { width: 412, height: 915, scale: 2, fontScale: 1 };
@@ -131,21 +132,18 @@ describe('world screen', () => {
     expect(message.top).toBeGreaterThan(401.5 + tileSize / 2);
   });
 
-  it('keeps the scale of the grid when the world answers, with the radius the server sends', () => {
+  it('keeps the scale of the field when the world answers, with the radius the server sends', () => {
     const tablet = { x: 0, y: 0, width: 820, height: 1068 };
     const waiting = { data: undefined, error: null, isPaused: false, isOutdated: false };
     mockWorldQuery.mockReturnValue(waiting);
     viewport({ isPending: true });
     const view = render(<WorldScreen />);
     const spacing = () => {
-      // The second wait is another instance of the grid, which measures itself again.
+      // The second wait is another instance of the field, which measures itself again.
       fireEvent(view.getByTestId('map-loading'), 'layout', { nativeEvent: { layout: tablet } });
-      const grid = view.getByTestId('map-loading-grid', { includeHiddenElements: true });
-      const lefts = grid.children
-        .map((line) => StyleSheet.flatten((line as typeof grid).props['style']))
-        .filter((style) => style?.width === 1)
-        .map((style) => style.left as number);
-      return lefts[1]! - lefts[0]!;
+      const field = view.getByTestId('map-loading-field', { includeHiddenElements: true });
+      const repeat = StyleSheet.flatten((field.children[0] as typeof field).props['style']);
+      return (repeat.width as number) / GROUND_TILES;
     };
     expect(spacing()).toBeCloseTo(820 / 17);
 
@@ -155,12 +153,12 @@ describe('world screen', () => {
     expect(view.getByTestId('castle-player', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('draws the grid with no city, and says the wait without interrupting, before the world is known', () => {
+  it('draws the field with no city, and says the wait without interrupting, before the world is known', () => {
     mockWorldQuery.mockReturnValue({ data: undefined, error: null, isPaused: false, isOutdated: false });
     viewport({ isPending: true });
     const view = render(<WorldScreen />);
     measure(view);
-    expect(view.getByTestId('map-loading-grid', { includeHiddenElements: true })).toBeTruthy();
+    expect(view.getByTestId('map-loading-field', { includeHiddenElements: true })).toBeTruthy();
     expect(view.queryByTestId('castle-player', { includeHiddenElements: true })).toBeNull();
     expect(view.queryByRole('alert')).toBeNull();
     expect(view.getByText('world.loading')).toBeTruthy();

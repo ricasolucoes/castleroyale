@@ -8,12 +8,9 @@ import {
 } from '@shopify/react-native-skia';
 
 import sprites from '../../../../assets/map/map_sprites.json';
-import { spriteRect, type Placement, type Sprite, type SpriteName } from './scenery';
+import { GROUND_TILES, spriteRect, type Placement, type Sprite, type SpriteName } from './scenery';
 
 const SPRITES: Record<SpriteName, Sprite> = sprites;
-
-/** Tiles across one repeat of `map_ground.jpg`. */
-const GROUND_TILES = 4;
 
 /** The field under everything, from edge to edge. It stays put when more map is loaded. */
 export function drawField(
