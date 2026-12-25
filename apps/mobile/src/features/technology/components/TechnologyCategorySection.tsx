@@ -57,6 +57,11 @@ export function technologyCardWidth(rowWidth: number, minWidth: number, gap: num
   return shared >= minWidth ? shared : rowWidth;
 }
 
+/** The order of the cards in a category. */
+export function inTierOrder(technologies: readonly Technology[]): Technology[] {
+  return [...technologies].sort((a, b) => a.tier - b.tier);
+}
+
 /**
  * One category: a heading, then its cards in ascending `tier`, two to a row. A
  * card alone in the last row keeps its half. `tier` is the server's own
@@ -83,7 +88,6 @@ export function TechnologyCategorySection({
 
   if (technologies.length === 0) return null;
 
-  const byTier = [...technologies].sort((a, b) => a.tier - b.tier);
   const cardWidth = technologyCardWidth(width, minCardWidth, theme.spacing.sm);
 
   return (
@@ -109,7 +113,7 @@ export function TechnologyCategorySection({
           gap: theme.spacing.sm,
         }}
       >
-        {byTier.map((tech) => (
+        {inTierOrder(technologies).map((tech) => (
           <TechnologyNodeCard
             key={tech.code}
             ref={tech.code === selectedCode ? selectedCardRef : undefined}

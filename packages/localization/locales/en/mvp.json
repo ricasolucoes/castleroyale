@@ -105,6 +105,8 @@
     "your_city": "Your city",
     "coordinates": "Coordinates {x}, {y}",
     "map_hint": "Tap a marker to inspect the settlement.",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out",
     "no_cities": "No settlement was found in this window.",
     "refresh": "Refresh map",
     "map_accessibility": "Interactive world map",
@@ -365,6 +367,9 @@
     "no_cost": "No cost",
     "duration": "Time",
     "missing": "Missing",
+    "closest": "Closest: {name}.",
+    "closest_missing_one": "Missing",
+    "closest_missing_other": "Missing",
     "requires": "Requires"
   },
   "order": {

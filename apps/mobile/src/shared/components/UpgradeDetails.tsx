@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ResourceBundle } from '@castleroyale/contracts';
+import type { Locale } from '@castleroyale/localization';
 
 import { COST_SHORTFALL_ICON } from '@/shared/components/buildingIcons';
 import { DetailRow } from '@/shared/components/DetailRow';
@@ -11,7 +12,7 @@ import { formatDuration } from '@/shared/components/Timer';
 import { formatInteger } from '@/shared/utils/formatInteger';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
-import { useTranslation } from '@/i18n/useTranslation';
+import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
 
 /**
  * How much of each resource a cost still lacks; covered resources are absent.
@@ -27,6 +28,106 @@ export function missingResources(
     if (gap > 0) missing[resource] = gap;
   }
   return missing;
+}
+
+export type Shortfall = {
+  /** Translation key of the building or technology. */
+  nameKey: string;
+  missing: Partial<ResourceBundle>;
+};
+
+/**
+ * Of what cannot be paid for yet, the one that lacks the least in all. The first wins a
+ * tie, so `options` come in the order of the screen. Null when nothing is lacking.
+ */
+export function closestShortfall(
+  options: readonly { nameKey: string; cost: Partial<ResourceBundle> }[],
+  available: Partial<ResourceBundle>,
+): Shortfall | null {
+  let closest: Shortfall | null = null;
+  let least = Infinity;
+  for (const { nameKey, cost } of options) {
+    const missing = missingResources(cost, available);
+    const total = totalOf(missing);
+    if (total > 0 && total < least) {
+      closest = { nameKey, missing };
+      least = total;
+    }
+  }
+  return closest;
+}
+
+function totalOf(bundle: Partial<ResourceBundle>): number {
+  return RESOURCE_KEYS.reduce((total, resource) => total + (bundle[resource] ?? 0), 0);
+}
+
+/** "Wood 1,200 · Iron 80". Exact, unlike a cost: "1.5K" would hide how many are left to earn. */
+function formatMissing(missing: Partial<ResourceBundle>, t: TranslateFn, locale: Locale): string {
+  return RESOURCE_KEYS.filter((resource) => missing[resource] !== undefined)
+    .map((resource) => `${t(`resources.${resource}`)} ${formatInteger(missing[resource] ?? 0, locale)}`)
+    .join(' · ');
+}
+
+/**
+ * The closest option and what it still lacks, for a band. Every part wraps on its own, so
+ * a narrow screen or a larger system font takes another line instead of cutting a number.
+ * "Missing" goes with the first resource: alone at the end of a line, it says nothing.
+ */
+export function ShortfallNote({ nameKey, missing }: Shortfall) {
+  const theme = useTheme();
+  const { t, locale } = useTranslation();
+  const iconSize = theme.spacing[useIsTablet() ? 'xl' : 'lg'];
+  const closest = t('progression.closest', { name: t(nameKey) });
+  const [first, ...others] = RESOURCE_KEYS.filter((resource) => missing[resource] !== undefined);
+  const lacks = t(`progression.closest_missing_${totalOf(missing) === 1 ? 'one' : 'other'}`);
+
+  const amount = (resource: (typeof RESOURCE_KEYS)[number]) => (
+    <View
+      key={resource}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs / 2 }}
+    >
+      {/* An icon's own line is taller than its glyph, and would grow the band. */}
+      <View style={{ height: iconSize, justifyContent: 'center' }}>
+        <MaterialCommunityIcons
+          name={RESOURCE_ICONS[resource]}
+          size={iconSize}
+          color={theme.resourceColors[resource]}
+        />
+      </View>
+      <SheetText variant="label">{formatInteger(missing[resource] ?? 0, locale)}</SheetText>
+    </View>
+  );
+
+  return (
+    <View
+      testID="shortfall-note"
+      accessible
+      accessibilityLabel={`${closest} ${lacks}: ${formatMissing(missing, t, locale)}`}
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        columnGap: theme.spacing.sm,
+      }}
+    >
+      <SheetText variant="label">{closest}</SheetText>
+      {/* It still breaks inside when the font is so large that the pair alone overflows. */}
+      <View
+        testID="shortfall-first"
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: theme.spacing.sm,
+          maxWidth: '100%',
+        }}
+      >
+        <SheetText variant="label">{lacks}</SheetText>
+        {first && amount(first)}
+      </View>
+      {others.map(amount)}
+    </View>
+  );
 }
 
 export type UpgradeDetailsProps = {
@@ -57,10 +158,7 @@ export function UpgradeDetails({
   const title = t(titleKey, { level: nextLevel });
   const costText = formatResourceCost(cost, resourceName) || t('progression.no_cost');
   const duration = formatDuration(durationSeconds * 1000);
-  // Exact, unlike the cost: "1.5K" would hide how many are really left to earn.
-  const missingText = RESOURCE_KEYS.filter((resource) => missing[resource] !== undefined)
-    .map((resource) => `${resourceName(resource)} ${formatInteger(missing[resource] ?? 0, locale)}`)
-    .join(' · ');
+  const missingText = formatMissing(missing, t, locale);
 
   const spoken = [
     title,

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Platform, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { act, fireEvent, render, type RenderAPI } from '@testing-library/react-native';
 import { MapCanvas, type MapCanvasProps } from '../src/features/world/components/MapCanvas';
 import { mapInks } from '../src/features/world/rendering/ink';
@@ -34,6 +35,10 @@ const mockUi = {
   tap: null as ((event: { x: number; y: number }) => void) | null,
   tapMaxDistance: null as number | null,
   reactions: new Set<Reaction>(),
+  /** While true an animation stops half way, until `land` ends it. */
+  holdsAnimations: false,
+  flight: null as { end: Camera; done: ((finished: boolean) => void) | undefined } | null,
+  durations: [] as unknown[],
   toReact: jest.fn(),
 };
 
@@ -48,31 +53,41 @@ function settle() {
   });
 }
 
-/** The colour of every path and its points, in the order they are drawn. */
+/** Ends the animation held half way, unless something moved the camera meanwhile. */
+function land() {
+  const { end, done } = mockUi.flight!;
+  mockUi.flight = null;
+  mockUi.camera!.value = end;
+  done?.(true);
+}
+
+/** The colour of every path, its points and its stroke, in the order they are drawn. */
 const mockDrawPath = jest.fn();
 
 jest.mock('@shopify/react-native-skia', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require('react-native');
   const makePaint = () => {
-    const paint = { color: '', ...unusedSetters };
+    const paint = { color: '', strokeWidth: 0, ...unusedSetters };
     return {
       ...paint,
       setColor(color: string) {
         mockSetColor(color);
         this.color = color;
       },
+      setStrokeWidth(width: number) {
+        this.strokeWidth = width;
+      },
     };
   };
   const unusedSetters = {
     setAlphaf: jest.fn(),
     setStyle: jest.fn(),
-    setStrokeWidth: jest.fn(),
     setStrokeCap: jest.fn(),
   };
   const makeRecordingCanvas = () => ({
-    drawPath: (path: { points: [number, number][] }, paint: { color: string }) =>
-      mockDrawPath(paint.color, path.points),
+    drawPath: (path: { points: [number, number][] }, paint: { color: string; strokeWidth: number }) =>
+      mockDrawPath(paint.color, path.points, paint.strokeWidth),
     drawCircle: jest.fn(),
   });
 
@@ -160,13 +175,32 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     useSharedValue: (init: any) => {
-      mockUi.camera = ReactMock.useRef({ value: init }).current;
-      return mockUi.camera;
+      const shared = ReactMock.useRef({ value: init }).current;
+      // The other one, the camera's destination, starts empty.
+      if (init !== null) mockUi.camera = shared;
+      return shared;
     },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     useDerivedValue: (read: any) => ({ value: read() }),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    withTiming: (value: any) => value,
+    withTiming: (end: Camera, config: unknown, done?: (finished: boolean) => void) => {
+      mockUi.durations.push(config);
+      if (!mockUi.holdsAnimations) {
+        done?.(true);
+        return end;
+      }
+      mockUi.flight?.done?.(false);
+      mockUi.flight = { end, done };
+      const from = mockUi.camera!.value;
+      return {
+        x: (from.x + end.x) / 2,
+        y: (from.y + end.y) / 2,
+        zoom: (from.zoom + end.zoom) / 2,
+      };
+    },
+    runOnUI:
+      (fn: (...args: unknown[]) => void) =>
+      (...args: unknown[]) =>
+        fn(...args),
     useAnimatedReaction: (prepare: Reaction['prepare'], react: Reaction['react']) => {
       const reaction = ReactMock.useRef({ previous: null }).current;
       Object.assign(reaction, { prepare, react });
@@ -233,6 +267,9 @@ describe('MapCanvas Component', () => {
     mockBeginRecording.mockClear();
     mockUi.reactions.clear();
     mockUi.toReact.mockClear();
+    mockUi.holdsAnimations = false;
+    mockUi.flight = null;
+    mockUi.durations = [];
     useCameraStore.getState().clearSelection();
   });
 
@@ -497,6 +534,174 @@ describe('MapCanvas Component', () => {
         settle();
       }
       expect(mockUi.toReact.mock.calls).toEqual([[true]]);
+    });
+  });
+
+  describe('the zoom buttons', () => {
+    const props = { tiles: TILES, bounds: HOME, playerX: 24, playerY: 18 };
+    const open = (extra: Partial<MapCanvasProps> = {}) => {
+      const view = measure(render(<MapCanvas {...props} {...extra} />));
+      settle();
+      return view;
+    };
+    const press = (view: RenderAPI, label: 'zoom_in' | 'zoom_out') => {
+      fireEvent.press(view.getByLabelText(`world.${label}`));
+      settle();
+    };
+    const zoom = () => mockUi.camera!.value.zoom;
+
+    it('reach both limits exactly, in a few steps, and come back through home', () => {
+      const view = open();
+      const seen: number[] = [];
+      for (const label of ['zoom_out', 'zoom_in', 'zoom_in', 'zoom_in', 'zoom_in'] as const) {
+        press(view, label);
+        seen.push(zoom());
+      }
+      expect(seen).toEqual([0.75, 1, 1.6, 2.5, 4]);
+      for (let step = 0; step < 3; step++) press(view, 'zoom_out');
+      expect(mockUi.camera!.value).toEqual({ x: 0, y: 0, zoom: 1 });
+      expect(view.queryByLabelText('world.reset_to_city')).toBeNull();
+    });
+
+    it('thin the edge of the castle in the closest view, and only there', () => {
+      const view = open({ cities: [{ x: 24, y: 18, is_player_city: true }] });
+      // The last three paths are the castle: its edge, its fill and its seams. The
+      // width is read as each path is drawn, since the edge and the seams share a paint.
+      const edge = () => mockDrawPath.mock.calls.at(-3)![2] as number;
+      const seen: number[] = [];
+      for (let step = 0; step < 4; step++) {
+        seen.push(edge());
+        press(view, 'zoom_in');
+      }
+      // 1, 1.6 and 2.5 times a tile of 44pt, and then 4 times.
+      expect(seen.slice(0, 3)).toEqual([4.4, 4.4, 4.4]);
+      expect(edge()).toBeCloseTo(2.2);
+      // That edge no longer covers the ground between the crown and the keep.
+      const [color, gap] = mockDrawPath.mock.calls.at(-4)! as [string, [number, number][]];
+      expect(color).toBe(palette.dark.hud.panel);
+      expect(gap).toHaveLength(4);
+    });
+
+    it('zoom around the centre of the screen, in the short time of the theme', () => {
+      const view = open();
+      mockUi.pan!({ changeX: 44, changeY: -44 });
+      const { x, y } = mockUi.camera!.value;
+      press(view, 'zoom_in');
+      expect(mockUi.camera!.value.x).toBeCloseTo(x);
+      expect(mockUi.camera!.value.y).toBeCloseTo(y);
+      // Nothing overrides the system's setting for less motion.
+      expect(mockUi.durations).toEqual([{ duration: 200 }]);
+    });
+
+    it('add up from where the animation is going', () => {
+      const view = open();
+      mockUi.holdsAnimations = true;
+      press(view, 'zoom_in');
+      expect(zoom()).toBeCloseTo(1.3);
+      press(view, 'zoom_in');
+      expect(mockUi.flight!.end.zoom).toBe(2.5);
+      press(view, 'zoom_out');
+      expect(mockUi.flight!.end.zoom).toBe(1.6);
+      land();
+      press(view, 'zoom_in');
+      expect(mockUi.flight!.end.zoom).toBe(2.5);
+    });
+
+    it.each([
+      ['pinch', () => mockUi.pinch!({ scaleChange: 1, focalX: 180, focalY: 335 })],
+      ['drag', () => mockUi.pan!({ changeX: 10, changeY: 0 })],
+    ])('give way at once to a %s, and step from where it left the map', (_name, gesture) => {
+      const view = open();
+      mockUi.holdsAnimations = true;
+      press(view, 'zoom_in');
+      press(view, 'zoom_in');
+      const onTheWay = zoom();
+      gesture();
+      expect(zoom()).toBe(onTheWay);
+      press(view, 'zoom_out');
+      expect(mockUi.flight!.end.zoom).toBe(1.6);
+      expect(onTheWay).toBeGreaterThan(1.6 * 1.1);
+    });
+
+    it('keep their destination when new terrain or a sheet moves the limits on the way', () => {
+      const view = open();
+      mockUi.holdsAnimations = true;
+      press(view, 'zoom_in');
+      const { flight } = mockUi;
+      view.rerender(<MapCanvas {...props} tiles={tilesAround(24, 18, 14)} />);
+      expect(mockUi.flight).toBe(flight);
+
+      view.rerender(<MapCanvas {...props} selectedX={24} selectedY={21} coveredBottom={300} />);
+      expect(mockUi.flight).not.toBe(flight);
+      expect(mockUi.flight!.end.zoom).toBe(1.6);
+      expect(mockUi.flight!.end.y).toBeGreaterThan(0);
+    });
+
+    it('do not hold back the return to the city', () => {
+      const view = open();
+      mockUi.holdsAnimations = true;
+      press(view, 'zoom_in');
+      act(() => useCameraStore.getState().resetTo(24, 18));
+      settle();
+      expect(mockUi.camera!.value).toEqual({ x: 0, y: 0, zoom: 1 });
+      press(view, 'zoom_in');
+      expect(mockUi.flight!.end.zoom).toBe(1.6);
+    });
+
+    it('are off at their limit, also after a pinch, telling React once per crossing', () => {
+      const view = open();
+      const isOff = () =>
+        (['zoom_in', 'zoom_out'] as const).map(
+          (label) => view.getByLabelText(`world.${label}`).props['accessibilityState'].disabled,
+        );
+      expect(isOff()).toEqual([false, false]);
+
+      mockUi.toReact.mockClear();
+      for (let frame = 0; frame < 40; frame++) {
+        mockUi.pinch!({ scaleChange: 1.05, focalX: 180, focalY: 335 });
+        settle();
+      }
+      expect(isOff()).toEqual([true, false]);
+      expect(mockUi.toReact.mock.calls.filter(([value]) => value === 'max')).toHaveLength(1);
+      // Left home, crossed into the near tier, reached the limit.
+      expect(mockUi.toReact).toHaveBeenCalledTimes(3);
+      press(view, 'zoom_in');
+      expect(zoom()).toBe(4);
+
+      mockUi.pinch!({ scaleChange: 0.1, focalX: 180, focalY: 335 });
+      settle();
+      expect(isOff()).toEqual([false, true]);
+    });
+
+    it('are named buttons of a full touch target, with a fill that stops the touch', () => {
+      const onTilePress = jest.fn();
+      const view = open({ onTilePress });
+      for (const label of ['zoom_in', 'zoom_out'] as const) {
+        const button = view.getByRole('button', { name: `world.${label}` });
+        expect(button).toHaveStyle({
+          minWidth: MIN_TOUCH_TARGET,
+          minHeight: MIN_TOUCH_TARGET,
+          backgroundColor: palette.light.hud.panel,
+        });
+        press(view, label);
+      }
+      // Off, it still has a fill, and another one.
+      press(view, 'zoom_out');
+      expect(view.getByTestId('map-zoom-out')).toHaveStyle({
+        backgroundColor: palette.light.bg.sunken,
+      });
+      const iconColor = (id: string) =>
+        view.getByTestId(id).findByType(MaterialCommunityIcons).props['color'] as string;
+      expect(iconColor('map-zoom-out')).toBe(palette.light.text.secondary);
+      expect(iconColor('map-zoom-in')).toBe(palette.light.text.primary);
+      expect(onTilePress).not.toHaveBeenCalled();
+      expect(useCameraStore.getState().selectedX).toBeNull();
+    });
+
+    it('go away while a tile is selected', () => {
+      const view = open({ selectedX: 22, selectedY: 17 });
+      expect(view.queryByLabelText('world.zoom_in')).toBeNull();
+      expect(view.queryByLabelText('world.zoom_out')).toBeNull();
     });
   });
 

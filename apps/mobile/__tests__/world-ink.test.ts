@@ -89,6 +89,13 @@ it.each(['dark', 'light'] as const)('keeps the loading castle and its grid visib
   expect(line).toBeLessThan(1.6);
 });
 
+// The zoom button at its limit: off, but still a sign the player can make out.
+it.each(['dark', 'light'] as const)('keeps the icon of a zoom button at its limit visible in the %s theme', (name) => {
+  const { bg, text } = palette[name];
+  expect(contrast(rgb(text.secondary), rgb(bg.sunken))).toBeGreaterThanOrEqual(3);
+  expect(contrast(rgb(text.secondary), rgb(text.primary))).toBeGreaterThan(2);
+});
+
 it('sets the bed of the road apart from its shoulder', () => {
   expect(contrast(ROAD_BED, rgb(terrainColors.road.base))).toBeGreaterThan(1.3);
 });

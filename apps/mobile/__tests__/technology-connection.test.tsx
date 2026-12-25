@@ -280,5 +280,14 @@ describe('the arrow of a card without a connection', () => {
     expect(tree.getByTestId('technology-card-arrow')).toBeTruthy();
     expect(tree.getByRole('button').props['accessibilityLabel']).toBe(label);
     expect(screen.getByText(band)).toBeTruthy();
+
+    // The notice takes over saying it, and the sheet keeps its own reason.
+    if (onLine) return;
+    request.mockRejectedValueOnce(NO_ANSWER);
+    await act(() => client.refetchQueries({ queryKey: KEY }));
+    expect(await screen.findByText('Sem conexão')).toBeTruthy();
+    expect(screen.queryByTestId('idle-research')).toBeNull();
+    fireEvent.press(tree.getByRole('button'));
+    expect(screen.getByText(band)).toBeTruthy();
   });
 });

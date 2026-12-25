@@ -13,7 +13,12 @@ import {
   type MapCamera,
   type MapView,
 } from '../src/features/world/rendering/camera';
-import { MAX_MAP_ZOOM, MIN_MAP_ZOOM } from '../src/features/world/state/cameraStore';
+import {
+  MAX_MAP_ZOOM,
+  MIN_MAP_ZOOM,
+  steppedZoom,
+  zoomLimit,
+} from '../src/features/world/state/cameraStore';
 
 const HOME = { minX: 20, maxX: 28, minY: 14, maxY: 22 };
 const EXTENT = { minX: 12, maxX: 36, minY: 6, maxY: 30 };
@@ -158,5 +163,27 @@ describe('world map camera', () => {
     const camera = revealTile(24, REST, view, 44);
     const bottom = mapOrigin(camera, view).y + (25 - EXTENT.minY) * 44;
     expect(bottom).toBeCloseTo(670 - 200 - 44);
+  });
+
+  it.each([
+    ['in from a pinch between two stops', 1.3, 1, 1.6],
+    ['out from a pinch between two stops', 1.3, -1, 1],
+    ['past a stop too near to show', 1.55, 1, 2.5],
+    ['to the limit, however near', 3.95, 1, MAX_MAP_ZOOM],
+    ['to the other limit, however near', 0.76, -1, MIN_MAP_ZOOM],
+    ['nowhere past the top', MAX_MAP_ZOOM, 1, MAX_MAP_ZOOM],
+    ['nowhere past the bottom', MIN_MAP_ZOOM, -1, MIN_MAP_ZOOM],
+  ] as const)('steps the zoom %s', (_name, from, direction, to) => {
+    expect(steppedZoom(from, direction)).toBe(to);
+  });
+
+  it('is at a zoom limit only when it is reached', () => {
+    expect([MIN_MAP_ZOOM, 0.76, 1, 3.99, MAX_MAP_ZOOM].map(zoomLimit)).toEqual([
+      'min',
+      null,
+      null,
+      null,
+      'max',
+    ]);
   });
 });

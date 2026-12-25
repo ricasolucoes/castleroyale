@@ -211,24 +211,9 @@ describe('map draw commands', () => {
     expect(playerCommands[0]?.points).toHaveLength(1);
   });
 
-  it('adds ring commands after every non-ring marker command at the near LOD', () => {
-    const nearCommands = buildMapDrawCommands({ tiles, markers, bounds, tileSize, lod: 'near' }).filter(
-      isMarkerCommand,
-    );
-    const ringIndexes = nearCommands
-      .map((command, index) => (command.shape === 'ring' ? index : -1))
-      .filter((index) => index >= 0);
-    const nonRingIndexes = nearCommands
-      .map((command, index) => (command.shape === 'ring' ? -1 : index))
-      .filter((index) => index >= 0);
-
-    expect(ringIndexes.length).toBeGreaterThan(0);
-    expect(Math.min(...ringIndexes)).toBeGreaterThan(Math.max(...nonRingIndexes));
-
-    const cityDot = nearCommands.find((command) => command.marker === 'city' && command.shape === 'dot');
-    const playerDisc = nearCommands.find((command) => command.marker === 'player' && command.shape === 'disc');
-    expect(cityDot?.points).toHaveLength(2);
-    expect(playerDisc?.points).toHaveLength(1);
+  it('draws the same cities at the near LOD, with nothing around them', () => {
+    const at = (lod: 'mid' | 'near') => buildMapDrawCommands({ tiles, markers, bounds, tileSize, lod });
+    expect(at('near')).toEqual(at('mid'));
   });
 
   it('is deterministic and keeps terrain batches in sorted terrain order', () => {

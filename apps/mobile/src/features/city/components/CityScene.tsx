@@ -16,6 +16,7 @@ import { CitySlot, CitySlotArt, usePlotCaption } from './CitySlot';
 import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
 import { Text } from '@/shared/components/Text';
+import { closestShortfall } from '@/shared/components/UpgradeDetails';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -114,6 +115,14 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
       : null;
     return { slot, construction, canUpgrade: upgradeStates.get(slot.slot) === 'ready' };
   });
+  const closestUpgrade = closestShortfall(
+    plots.flatMap(({ slot: { slot, building } }) =>
+      building !== null && upgradeStates.get(slot) === 'cannot_afford'
+        ? [{ nameKey: building.name_key, cost: building.next_level_cost }]
+        : [],
+    ),
+    city.resources.current,
+  );
   const layoutWith = (isShort: boolean) =>
     computeCityLayout({
       width: frame.width,
@@ -301,6 +310,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
         constructions={city.constructions}
         queueLimit={city.queue_limit}
         idleHint={idleHintFor([...upgradeStates.values()])}
+        closestUpgrade={closestUpgrade}
         slotForBuildingCode={(code) => plotByBuildingCode.get(code)?.slot ?? null}
         nameKeyForBuildingCode={(code) => plotByBuildingCode.get(code)?.nameKey ?? null}
         clockSkewMs={clockSkewMs}

@@ -24,7 +24,7 @@ export type MapDrawCommand =
   | {
       kind: 'marker';
       marker: 'player' | 'city';
-      shape: 'dot' | 'disc' | 'ring';
+      shape: 'dot' | 'disc';
       points: { cx: number; cy: number; r: number }[];
     };
 
@@ -61,7 +61,7 @@ function toMarkerPoint(
 function pushMarkerCommand(
   commands: MapDrawCommand[],
   marker: 'player' | 'city',
-  shape: 'dot' | 'disc' | 'ring',
+  shape: 'dot' | 'disc',
   source: readonly MapMarker[],
   bounds: TileBounds,
   tileSize: number,
@@ -80,7 +80,7 @@ function pushMarkerCommand(
 /**
  * Deterministic and pure: identical input always produces a deep-equal
  * output. Order: terrain batches (already sorted by terrain), then city
- * commands, then player commands, then ring commands.
+ * commands, then player commands.
  */
 export function buildMapDrawCommands(input: BuildMapDrawCommandsInput): MapDrawCommand[] {
   const { tiles, markers, bounds, tileSize, lod } = input;
@@ -110,11 +110,6 @@ export function buildMapDrawCommands(input: BuildMapDrawCommandsInput): MapDrawC
 
   pushMarkerCommand(commands, 'city', 'dot', cityMarkers, bounds, tileSize, tileSize / 4);
   pushMarkerCommand(commands, 'player', 'disc', playerMarkers, bounds, tileSize, tileSize / 3);
-
-  if (lod === 'near') {
-    pushMarkerCommand(commands, 'city', 'ring', cityMarkers, bounds, tileSize, tileSize / 2);
-    pushMarkerCommand(commands, 'player', 'ring', playerMarkers, bounds, tileSize, tileSize / 2);
-  }
 
   return commands;
 }

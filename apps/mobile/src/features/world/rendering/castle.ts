@@ -20,6 +20,11 @@ export function mapHairline(tileSize: number): number {
  * thinly over it, to keep the towers and the gate apart.
  */
 export const CASTLE_OUTLINE = 2.5;
+/**
+ * At the near tier, where the full edge is a dark slab around the castle. Too thin to
+ * close the gap under the crown, which is then filled apart: see `addCastleFigure`.
+ */
+export const CASTLE_OUTLINE_NEAR = 1.25;
 export const CASTLE_SEAM = 0.6;
 
 /**
@@ -43,8 +48,16 @@ export function castleInk(
     : { fill: theme.color.text.primary, edge: theme.color.hud[edge] };
 }
 
-/** Draw a medieval citadel/castle for city markers. */
-export function addCastleFigure(path: PathSink, marker: CastleMarker, rect: Rect): void {
+/**
+ * Draw a medieval citadel/castle for city markers. `crownGap` takes the space between
+ * the crown and the keep, for who draws an edge too thin to cover it.
+ */
+export function addCastleFigure(
+  path: PathSink,
+  marker: CastleMarker,
+  rect: Rect,
+  crownGap?: PathSink,
+): void {
   const { x, y, width: w, height: h } = rect;
   const cx = x + w * 0.5;
   const cw = w * (marker === 'player' ? 0.82 : 0.68);
@@ -115,6 +128,12 @@ export function addCastleFigure(path: PathSink, marker: CastleMarker, rect: Rect
     path.lineTo(cx + keepW * 0.5, base - ch * 0.26);
     path.lineTo(cx + keepW * 0.5, base);
     path.close();
+    // Down to the floor of the crenellations.
+    crownGap?.moveTo(keepLeft, base);
+    crownGap?.lineTo(keepRight, base);
+    crownGap?.lineTo(keepRight, top + ch * 0.08);
+    crownGap?.lineTo(keepLeft, top + ch * 0.08);
+    crownGap?.close();
   } else {
     path.moveTo(cx, top);
     path.lineTo(cx, top - ch * 0.42);

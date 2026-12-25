@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { View, type ViewProps } from 'react-native';
 
-import { Text } from '@/shared/components/Text';
+import { SheetText } from '@/shared/components/SheetContent';
 import { useTheme } from '@/theme';
 
 export type ResearchBandProps = ViewProps & {
   icon: ReactNode;
-  text: string;
+  /** A sentence, or what already draws itself. */
+  text: ReactNode;
   /** After the text: the countdown and the progress of a research under way. */
   children?: ReactNode;
 };
@@ -36,7 +37,7 @@ export function ResearchBand({ icon, text, children, style, ...rest }: ResearchB
     >
       {icon}
       <View style={{ flex: 1 }}>
-        <Text variant="label">{text}</Text>
+        {typeof text === 'string' ? <SheetText variant="label">{text}</SheetText> : text}
       </View>
       {children}
     </View>

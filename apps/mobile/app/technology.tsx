@@ -11,6 +11,7 @@ import { ActiveResearchRow } from '@/features/technology/components/ActiveResear
 import { CategoryJumpStrip, CATEGORY_ORDER } from '@/features/technology/components/CategoryJumpStrip';
 import { IdleResearchRow } from '@/features/technology/components/IdleResearchRow';
 import {
+  inTierOrder,
   minTechnologyCardWidth,
   TechnologyCategorySection,
 } from '@/features/technology/components/TechnologyCategorySection';
@@ -22,6 +23,8 @@ import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
+import { closestShortfall } from '@/shared/components/UpgradeDetails';
+import { describeFailure } from '@/shared/utils/failure';
 import { scrollTo } from '@/shared/utils/scrollTo';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
@@ -173,6 +176,16 @@ export default function TechnologyTreeScreen() {
   const researchableCodes = new Set(
     [...researchStates].filter(([, state]) => state === 'ready').map(([code]) => code),
   );
+  const closestResearch =
+    resources &&
+    closestShortfall(
+      CATEGORY_ORDER.flatMap((category) =>
+        inTierOrder(data.technologies.filter((tech) => tech.category === category)),
+      )
+        .filter(({ code }) => researchStates.get(code) === 'cannot_afford')
+        .map((tech) => ({ nameKey: tech.name_key, cost: tech.next_level?.cost ?? {} })),
+      resources,
+    );
   // Measured when the snapshot arrived, not on each render: see CityScene.
   const clockSkewMs = technologyQuery.dataUpdatedAt - Date.parse(data.server_time);
 
@@ -265,7 +278,15 @@ export default function TechnologyTreeScreen() {
         />
       ) : (
         data.technologies.length > 0 && (
-          <IdleResearchRow hint={idleResearchHintFor([...researchStates.values()])} />
+          <IdleResearchRow
+            hint={idleResearchHintFor([...researchStates.values()])}
+            closestResearch={closestResearch}
+            // By the same reading as the notice, which can have another cause to tell.
+            isOfflineExplained={
+              technologyQuery.isOutdated &&
+              describeFailure(technologyQuery.error, technologyQuery.isPaused).cause === 'offline'
+            }
+          />
         )
       )}
 

@@ -113,7 +113,7 @@ export function TechnologyNodeCard({
   const level = `${technology.level}/${technology.max_level}`;
   const cornerSize = isLarge ? theme.spacing.xl : 20;
   const cornerIconSize = isLarge ? theme.spacing.lg : 12;
-  const requirementVariant = isLarge ? 'label' : 'caption';
+  const requirementVariant = isLarge ? 'body' : 'caption';
 
   return (
     <Pressable

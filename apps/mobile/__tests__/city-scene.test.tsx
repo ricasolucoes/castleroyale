@@ -465,6 +465,10 @@ describe('CityScene', () => {
       expect(city.queue_slot_free_caption.trim()).toBeTruthy();
       // One line on a quarter of a 360pt row.
       expect(city.queue_slot_free_caption.length).toBeLessThanOrEqual(8);
+      const { progression } = CATALOGUES[locale];
+      expect(progression.closest).toContain('{name}');
+      expect(progression.closest_missing_one.trim()).toBeTruthy();
+      expect(progression.closest_missing_other.trim()).toBeTruthy();
       for (const hint of [
         city.queue_idle_ready,
         city.queue_idle_cannot_afford,
@@ -825,7 +829,7 @@ describe('what can be upgraded now', () => {
   const hintOf = (city: CityData) => {
     const view = open(city);
     const hint = within(view.getByTestId('city-queue-hint'));
-    const text = hint.getByText(/^city\.queue_idle_/).props['children'];
+    const text = hint.getByText(/^(city\.queue_idle_|progression\.closest )/).props['children'];
     const hasArrow = hint.queryByTestId('icon-arrow-up-bold') !== null;
     expect(view.queryByText('city.queue_slot_free_caption')).toBeNull();
     view.unmount();
@@ -840,8 +844,28 @@ describe('what can be upgraded now', () => {
       for (const { building } of next.slots) if (building) building.level = building.max_level;
     });
     expect(hintOf(newCity())).toEqual(['city.queue_idle_ready', true]);
-    expect(hintOf(broke)).toEqual(['city.queue_idle_cannot_afford', false]);
+    expect(hintOf(broke)).toEqual([
+      'progression.closest {"name":"buildings.farm"}',
+      false,
+    ]);
     expect(hintOf(finished)).toEqual(['city.queue_idle_max_level', false]);
+  });
+
+  it('names the closest upgrade, with the number its sheet gives', () => {
+    const city = newCity((next) => {
+      next.resources.current.wood = 0;
+      const warehouse = next.slots.find(({ building }) => building?.code === 'warehouse')!;
+      warehouse.building!.next_level_cost = { ...COST, wood: 1 };
+    });
+    const view = open(city);
+    const note = within(view.getByTestId('city-queue-hint')).getByTestId('shortfall-note');
+    expect(note.props['accessibilityLabel']).toBe(
+      'progression.closest {"name":"buildings.warehouse"} progression.closest_missing_one: resources.wood 1',
+    );
+    const { slot } = city.slots.find(({ building }) => building?.code === 'warehouse')!;
+    act(() => useCitySelectionStore.setState({ selectedSlot: slot }));
+    expect(view.getByText('resources.wood 1')).toBeTruthy();
+    act(() => useCitySelectionStore.setState({ selectedSlot: null }));
   });
 
   it('gives the row back to the pips, at the same height, with the first order', () => {

@@ -5,6 +5,7 @@ import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 import { ProgressEdge } from '@/shared/components/ProgressEdge';
 import { formatDuration, Timer } from '@/shared/components/Timer';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -31,6 +32,7 @@ export function ActiveResearchRow({
 }: ActiveResearchRowProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const nowMs = useTickingNow(true);
 
   const finishTimestamp = Date.parse(research.finishes_at) + clockSkewMs;
@@ -59,7 +61,7 @@ export function ActiveResearchRow({
           }
           text={t('technology.research_target', target)}
         >
-          <Timer targetTimestamp={finishTimestamp} />
+          <Timer targetTimestamp={finishTimestamp} isLarge={isTablet} />
           <ProgressEdge
             percent={progressPercent(research.started_at, research.finishes_at, nowMs, clockSkewMs)}
           />

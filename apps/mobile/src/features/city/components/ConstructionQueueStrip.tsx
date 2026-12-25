@@ -5,6 +5,7 @@ import type { Construction } from '@castleroyale/contracts';
 import type { IdleHint } from '@/features/city/upgradeState';
 import { buildingIcon } from '@/shared/components/buildingIcons';
 import { Text } from '@/shared/components/Text';
+import { ShortfallNote, type Shortfall } from '@/shared/components/UpgradeDetails';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
@@ -16,6 +17,8 @@ export type ConstructionQueueStripProps = {
   queueLimit: number;
   /** What to say in place of the pips while nothing is being built. */
   idleHint: IdleHint;
+  /** The upgrade nearest to being paid for, said when `idleHint` is `cannot_afford`. */
+  closestUpgrade: Shortfall | null;
   /** Resolves a building_code to the plot holding it, or null. Supplied by CityScene. */
   slotForBuildingCode: (code: string) => string | null;
   /** Resolves a building_code to its name_key, for the pip's accessibility label. */
@@ -45,6 +48,7 @@ export function ConstructionQueueStrip({
   constructions,
   queueLimit,
   idleHint,
+  closestUpgrade,
   slotForBuildingCode,
   nameKeyForBuildingCode,
   clockSkewMs,
@@ -138,9 +142,15 @@ export function ConstructionQueueStrip({
             }}
           >
             {idleHint === 'ready' && <UpgradeArrow size={theme.spacing[isTablet ? '2xl' : 'xl']} />}
-            <Text variant={isTablet ? 'heading' : 'label'} style={{ flex: 1 }}>
-              {t(`city.queue_idle_${idleHint}`)}
-            </Text>
+            {idleHint === 'cannot_afford' && closestUpgrade !== null ? (
+              <View style={{ flex: 1 }}>
+                <ShortfallNote {...closestUpgrade} />
+              </View>
+            ) : (
+              <Text variant={isTablet ? 'heading' : 'label'} style={{ flex: 1 }}>
+                {t(`city.queue_idle_${idleHint}`)}
+              </Text>
+            )}
           </View>
         )}
         {Array.from({ length: isIdle ? 0 : queueLimit }, (_, index) => {

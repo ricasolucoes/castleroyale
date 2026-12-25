@@ -22,6 +22,31 @@ export function clampZoom(zoom: number): number {
   return Math.min(MAX_MAP_ZOOM, Math.max(MIN_MAP_ZOOM, zoom));
 }
 
+/**
+ * Where the zoom buttons stop. Zoom 1 is one of them, so stepping out and back in
+ * returns to the framing the map opened with.
+ */
+const ZOOM_STOPS = [MIN_MAP_ZOOM, 1, 1.6, 2.5, MAX_MAP_ZOOM];
+
+/** A stop nearer than this is skipped: after a pinch, a tap would hardly show. */
+const LEAST_STEP = 1.1;
+
+/** The next stop past `zoom`, up or down. Past the last one, the limit itself. */
+export function steppedZoom(zoom: number, direction: 1 | -1): number {
+  'worklet';
+  const stops = ZOOM_STOPS.filter((stop) =>
+    direction === 1 ? stop >= zoom * LEAST_STEP : stop <= zoom / LEAST_STEP,
+  );
+  return clampZoom(direction === 1 ? Math.min(...stops) : Math.max(...stops));
+}
+
+/** The limit the zoom is at, or null between them. */
+export function zoomLimit(zoom: number): 'min' | 'max' | null {
+  'worklet';
+  if (zoom >= MAX_MAP_ZOOM) return 'max';
+  return zoom <= MIN_MAP_ZOOM ? 'min' : null;
+}
+
 export const useCameraStore = create<CameraState>((set) => ({
   centerX: 0,
   centerY: 0,

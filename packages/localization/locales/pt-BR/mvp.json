@@ -105,6 +105,8 @@
     "your_city": "Sua cidade",
     "coordinates": "Coordenadas {x}, {y}",
     "map_hint": "Toque em um marcador para inspecionar o assentamento.",
+    "zoom_in": "Ampliar",
+    "zoom_out": "Afastar",
     "no_cities": "Nenhum assentamento foi encontrado nesta janela.",
     "refresh": "Atualizar mapa",
     "map_accessibility": "Mapa-múndi interativo",
@@ -367,6 +369,9 @@
     "no_cost": "Sem custo",
     "duration": "Tempo",
     "missing": "Falta",
+    "closest": "Mais perto: {name}.",
+    "closest_missing_one": "Falta",
+    "closest_missing_other": "Faltam",
     "requires": "Requer"
   },
   "order": {

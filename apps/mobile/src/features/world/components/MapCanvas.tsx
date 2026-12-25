@@ -13,13 +13,16 @@ import {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import {
   runOnJS,
+  runOnUI,
   useAnimatedReaction,
   useDerivedValue,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import type { WorldTile } from '@castleroyale/contracts';
 
+import { ZoomControls } from '@/features/world/components/ZoomControls';
 import {
   clampCamera,
   homeCamera,
@@ -38,6 +41,7 @@ import {
 import {
   addCastleFigure,
   CASTLE_OUTLINE,
+  CASTLE_OUTLINE_NEAR,
   CASTLE_SEAM,
   castleInk,
   mapHairline,
@@ -53,7 +57,12 @@ import {
   ROAD_BED_WIDTH,
   type RoadLinks,
 } from '@/features/world/rendering/road';
-import { clampZoom, useCameraStore } from '@/features/world/state/cameraStore';
+import {
+  clampZoom,
+  steppedZoom,
+  useCameraStore,
+  zoomLimit,
+} from '@/features/world/state/cameraStore';
 import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Button } from '@/shared/components/Button';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
@@ -254,6 +263,26 @@ function drawSelectionFrame(
   canvas.drawPath(path, paint);
 }
 
+/**
+ * Animates the camera, keeping where it is going: whatever moves it next starts from
+ * there, not from a frame on the way. `withTiming` itself jumps to the end for who
+ * asked the system for less motion.
+ */
+function glideTo(
+  camera: SharedValue<MapCamera>,
+  destination: SharedValue<MapCamera | null>,
+  next: MapCamera,
+  duration: number,
+): void {
+  'worklet';
+  destination.value = next;
+  camera.value = withTiming(next, { duration }, (finished) => {
+    'worklet';
+    // Interrupted, the destination already belongs to who interrupted.
+    if (finished) destination.value = null;
+  });
+}
+
 export function MapCanvas(props: MapCanvasProps) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -320,11 +349,14 @@ function MapScene({
   );
 
   // The camera lives on the UI thread. React re-renders only when a LOD tier is
-  // crossed or the camera leaves or reaches home, never per pan or zoom frame.
+  // crossed or the camera leaves or reaches home or a zoom limit, never per pan or zoom frame.
   const [initialCamera] = useState<MapCamera>(() => homeCamera(view));
   const camera = useSharedValue<MapCamera>(initialCamera);
+  /** Where an animation is taking the camera, or null when none is running. */
+  const destination = useSharedValue<MapCamera | null>(null);
   const [lod, setLod] = useState(() => lodForTileSize(tileSize));
   const [isAway, setIsAway] = useState(false);
+  const [limit, setLimit] = useState<ReturnType<typeof zoomLimit>>(null);
 
   useAnimatedReaction(
     () => {
@@ -352,33 +384,82 @@ function MapScene({
     },
   );
 
+  useAnimatedReaction(
+    () => {
+      'worklet';
+      return zoomLimit((destination.value ?? camera.value).zoom);
+    },
+    (next, previous) => {
+      'worklet';
+      if (next !== previous) {
+        runOnJS(setLimit)(next);
+      }
+    },
+  );
+
+  // Apart from the theme, so that a worklet does not copy all of it to the UI thread.
+  const { minTouchTarget: revealGap } = theme;
+  const { base: glideTime } = theme.motion;
+
   // One effect for everything that moves the camera from outside a gesture: two
   // of them could each start from a camera the other had not written yet.
   const answeredReset = useRef(resetCount);
   const lastHome = useRef(initialCamera);
   useEffect(() => {
-    const current = camera.value;
-    const home = lastHome.current;
-    // Until the player moves it, a camera at home follows the home of the new view.
-    const isHome = current.x === home.x && current.y === home.y && current.zoom === home.zoom;
-    lastHome.current = homeCamera(view);
-    if (answeredReset.current !== resetCount) {
-      answeredReset.current = resetCount;
-      camera.value = lastHome.current;
-      return;
-    }
+    const previousHome = lastHome.current;
+    const home = homeCamera(view);
+    lastHome.current = home;
+    const isReset = answeredReset.current !== resetCount;
+    answeredReset.current = resetCount;
 
-    // A new frame, new terrain or a sheet opening or closing moves the limits.
-    const next =
-      selectedY !== null
-        ? revealTile(selectedY, current, view, theme.minTouchTarget)
-        : isHome
-          ? lastHome.current
-          : clampCamera(current, view);
-    if (next.x !== current.x || next.y !== current.y) {
-      camera.value = withTiming(next, { duration: theme.motion.base });
-    }
-  }, [camera, view, resetCount, selectedX, selectedY, theme.minTouchTarget, theme.motion.base]);
+    // On the UI thread, in turn with the gestures and the zoom buttons.
+    runOnUI(() => {
+      'worklet';
+      if (isReset) {
+        destination.value = null;
+        camera.value = home;
+        return;
+      }
+
+      const current = destination.value ?? camera.value;
+      // Until the player moves it, a camera at home follows the home of the new view.
+      const isHome =
+        current.x === previousHome.x &&
+        current.y === previousHome.y &&
+        current.zoom === previousHome.zoom;
+      // A new frame, new terrain or a sheet opening or closing moves the limits.
+      const next =
+        selectedY !== null
+          ? revealTile(selectedY, current, view, revealGap)
+          : isHome
+            ? home
+            : clampCamera(current, view);
+      if (next.x !== current.x || next.y !== current.y) {
+        glideTo(camera, destination, next, glideTime);
+      }
+    })();
+  }, [
+    camera,
+    destination,
+    view,
+    resetCount,
+    selectedX,
+    selectedY,
+    revealGap,
+    glideTime,
+  ]);
+
+  const stepZoom = (direction: 1 | -1) => {
+    selectionFeedback();
+    runOnUI(() => {
+      'worklet';
+      const from = destination.value ?? camera.value;
+      const zoom = steppedZoom(from.zoom, direction);
+      if (zoom === from.zoom) return;
+      const next = zoomCamera(from, zoom, view.frame.width / 2, view.frame.height / 2, view);
+      glideTo(camera, destination, next, glideTime);
+    })();
+  };
 
   const commands = useMemo(
     () => buildMapDrawCommands({ tiles, markers: cities, bounds: extent, tileSize, lod }),
@@ -489,11 +570,7 @@ function MapScene({
       const paint = Skia.Paint();
       paint.setColor(Skia.Color(ink.fill));
 
-      if (command.shape === 'ring' || lod === 'far') {
-        if (command.shape === 'ring') {
-          paint.setStyle(PaintStyle.Stroke);
-          paint.setStrokeWidth(hairline);
-        }
+      if (lod === 'far') {
         for (const point of command.points) {
           canvas.drawCircle(point.cx, point.cy, point.r, paint);
         }
@@ -501,18 +578,21 @@ function MapScene({
       }
 
       const castlePath = Skia.Path.Make();
+      const crownGap = Skia.Path.Make();
       for (const point of command.points) {
-        addCastleFigure(castlePath, command.marker, {
+        const tile = {
           x: point.cx - tileSize * 0.5,
           y: point.cy - tileSize * 0.5,
           width: tileSize,
           height: tileSize,
-        });
+        };
+        addCastleFigure(castlePath, command.marker, tile, crownGap);
       }
       const edgePaint = Skia.Paint();
       edgePaint.setColor(Skia.Color(ink.edge));
+      if (lod === 'near' && command.marker === 'player') canvas.drawPath(crownGap, edgePaint);
       edgePaint.setStyle(PaintStyle.Stroke);
-      edgePaint.setStrokeWidth(hairline * CASTLE_OUTLINE);
+      edgePaint.setStrokeWidth(hairline * (lod === 'near' ? CASTLE_OUTLINE_NEAR : CASTLE_OUTLINE));
       canvas.drawPath(castlePath, edgePaint);
       canvas.drawPath(castlePath, paint);
       edgePaint.setStrokeWidth(hairline * CASTLE_SEAM);
@@ -566,10 +646,12 @@ function MapScene({
       .averageTouches(true)
       .onChange((event) => {
         'worklet';
+        destination.value = null;
         camera.value = panCamera(camera.value, event.changeX, event.changeY, view);
       }),
     Gesture.Pinch().onChange((event) => {
       'worklet';
+      destination.value = null;
       camera.value = zoomCamera(
         camera.value,
         clampZoom(camera.value.zoom * event.scaleChange),
@@ -619,6 +701,7 @@ function MapScene({
           </Canvas>
         </View>
       </GestureDetector>
+      {selectedX === null && <ZoomControls limit={limit} onStep={stepZoom} />}
       {/* The sheet of a selected tile rises over this corner. */}
       {selectedX === null && (
         <View

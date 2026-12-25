@@ -356,7 +356,7 @@ describe('TechnologyTreeScreen', () => {
       [820, 1180],
       [1180, 820],
     ])('goes one up on a tablet, at %d x %d', (width, height) => {
-      expect(sizesAt(width, height)).toEqual({ heading: 24, name: 18, level: 16, requirement: 14 });
+      expect(sizesAt(width, height)).toEqual({ heading: 24, name: 18, level: 16, requirement: 16 });
     });
 
     it('keeps the two columns of a tablet when the system font is enlarged', () => {
@@ -511,10 +511,10 @@ describe('what can be researched now', () => {
     };
     return render(<TechnologyTreeScreen />);
   };
-  const cost = (wood: number) =>
+  const cost = (wood: number, stone = 0) =>
     ({
       next_level: {
-        cost: { food: 0, wood, stone: 0, iron: 0, gold: 0 },
+        cost: { food: 0, wood, stone, iron: 0, gold: 0 },
         research_time_seconds: 30,
         effects: [],
       },
@@ -575,13 +575,64 @@ describe('what can be researched now', () => {
     expect(arrow.height).toBeLessThanOrEqual(spacing.xl);
   });
 
+  const sentence = (hint: string) =>
+    hint === 'cannot_afford'
+      ? 'progression.closest {"name":"technologies.dear"}'
+      : `technology.idle_${hint}`;
+
+  it('names the closest research, with the number its sheet gives', () => {
+    const view = show([
+      buildTechnology({ code: 'military_dear', category: 'military', ...cost(1700) }),
+      buildTechnology({ code: 'late', tier: 1, ...cost(1700) }),
+      buildTechnology({ code: 'first', ...cost(1700) }),
+      buildTechnology({ code: 'dearest', ...cost(9000) }),
+      // Locked, whatever it costs.
+      { ...locked(), ...cost(501) },
+    ]);
+    const note = within(view.getByTestId('idle-research')).getByTestId('shortfall-note');
+    expect(note.props['accessibilityLabel']).toBe(
+      'progression.closest {"name":"technologies.first"} progression.closest_missing_other: resources.wood 1.200',
+    );
+    // "Missing" never ends a line without the first number.
+    const pair = within(within(note).getByTestId('shortfall-first'));
+    expect(pair.getByText('progression.closest_missing_other')).toBeTruthy();
+    expect(pair.getByText('1.200')).toBeTruthy();
+
+    act(() => useTechnologySelectionStore.setState({ selectedTechnology: 'first' }));
+    expect(view.getByText('resources.wood 1.200')).toBeTruthy();
+  });
+
+  it('keeps only the first resource beside "missing"', () => {
+    const view = show([buildTechnology({ code: 'dear', ...cost(1700, 590) })]);
+    const note = within(view.getByTestId('shortfall-note'));
+    const pair = within(note.getByTestId('shortfall-first'));
+    expect([pair.queryByText('1.200') !== null, pair.queryByText('90') !== null]).toEqual([true, false]);
+    expect(note.getByText('90')).toBeTruthy();
+  });
+
+  it.each([
+    [360, 800, 14, 16],
+    [820, 1180, 18, 18],
+  ])('sizes the band for %d x %d', (width, height, text, timer) => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    const size = { width, height, scale: 1, fontScale: 1 };
+    act(() => Dimensions.set({ window: size, screen: size }));
+    const idle = show([dear()]);
+    expect(idle.getByText(sentence('cannot_afford'))).toHaveStyle({ fontSize: text });
+    idle.unmount();
+    const active = within(show([open()], buildTreeData().research).getByTestId('active-research'));
+    expect(active.getByText(/^technology\.research_target/)).toHaveStyle({ fontSize: text });
+    expect(active.getByText(/^00:/)).toHaveStyle({ fontSize: timer });
+    act(() => Dimensions.set(initial));
+  });
+
   it.each([
     ['something fits', () => [open(), dear()], 'ready'],
     ['nothing fits', () => [dear(), locked(), done()], 'cannot_afford'],
     ['everything is done', () => [done()], 'max_level'],
   ])('says what to do when %s', (_case, technologies, hint) => {
     const band = within(show(technologies()).getByTestId('idle-research'));
-    expect(band.getByText(`technology.idle_${hint}`)).toBeTruthy();
+    expect(band.getByText(sentence(hint))).toBeTruthy();
     expect(band.queryByTestId('icon-arrow-up-bold') !== null).toBe(hint === 'ready');
   });
 
@@ -639,7 +690,7 @@ describe('what can be researched now', () => {
     ])('keeps saying %s without a connection', (hint, technologies) => {
       const band = within(show(technologies()).getByTestId('idle-research'));
       setOnLine(false);
-      expect(band.getByText(`technology.idle_${hint}`)).toBeTruthy();
+      expect(band.getByText(sentence(hint))).toBeTruthy();
       expect(band.queryByText('technology.research_offline')).toBeNull();
     });
   });

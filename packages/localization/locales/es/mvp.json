@@ -105,6 +105,8 @@
     "your_city": "Tu ciudad",
     "coordinates": "Coordenadas {x}, {y}",
     "map_hint": "Toca un marcador para inspeccionar el asentamiento.",
+    "zoom_in": "Acercar",
+    "zoom_out": "Alejar",
     "no_cities": "No se encontraron asentamientos en esta ventana.",
     "refresh": "Actualizar mapa",
     "map_accessibility": "Mapa mundial interactivo",
@@ -367,6 +369,9 @@
     "no_cost": "Sin coste",
     "duration": "Tiempo",
     "missing": "Falta",
+    "closest": "Más cerca: {name}.",
+    "closest_missing_one": "Falta",
+    "closest_missing_other": "Faltan",
     "requires": "Requiere"
   },
   "order": {
