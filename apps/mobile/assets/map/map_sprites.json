@@ -40,8 +40,8 @@
     "foot": 0.5
   },
   "road": {
-    "x": 1232,
-    "y": 1744,
+    "x": 640,
+    "y": 2016,
     "width": 128,
     "height": 128,
     "tiles": 0.5,
@@ -70,6 +70,70 @@
     "height": 384,
     "tiles": 1.5,
     "foot": 0.7133
+  },
+  "grove_a": {
+    "x": 1232,
+    "y": 1344,
+    "width": 256,
+    "height": 288,
+    "tiles": 1.2,
+    "foot": 0.6622
+  },
+  "grove_b": {
+    "x": 1504,
+    "y": 1344,
+    "width": 256,
+    "height": 288,
+    "tiles": 1.2,
+    "foot": 0.6622
+  },
+  "grove_c": {
+    "x": 1776,
+    "y": 1344,
+    "width": 256,
+    "height": 288,
+    "tiles": 1.2,
+    "foot": 0.6622
+  },
+  "copse_a": {
+    "x": 1616,
+    "y": 1744,
+    "width": 192,
+    "height": 192,
+    "tiles": 0.9,
+    "foot": 0.68
+  },
+  "copse_b": {
+    "x": 1824,
+    "y": 1744,
+    "width": 192,
+    "height": 192,
+    "tiles": 0.9,
+    "foot": 0.68
+  },
+  "copse_c": {
+    "x": 16,
+    "y": 2016,
+    "width": 192,
+    "height": 192,
+    "tiles": 0.9,
+    "foot": 0.68
+  },
+  "reeds_a": {
+    "x": 784,
+    "y": 2016,
+    "width": 128,
+    "height": 128,
+    "tiles": 0.8,
+    "foot": 0.64
+  },
+  "reeds_b": {
+    "x": 928,
+    "y": 2016,
+    "width": 128,
+    "height": 128,
+    "tiles": 0.8,
+    "foot": 0.64
   },
   "hills_a": {
     "x": 16,
@@ -104,38 +168,22 @@
     "foot": 0.7133
   },
   "trees": {
-    "x": 816,
-    "y": 1744,
+    "x": 224,
+    "y": 2016,
     "width": 192,
     "height": 192,
     "tiles": 0.75,
     "foot": 0.68
   },
   "rocks": {
-    "x": 1024,
-    "y": 1744,
+    "x": 432,
+    "y": 2016,
     "width": 192,
     "height": 192,
     "tiles": 0.75,
     "foot": 0.68
   },
   "bridge_we": {
-    "x": 1232,
-    "y": 1344,
-    "width": 384,
-    "height": 256,
-    "tiles": 1.5,
-    "foot": 0.6
-  },
-  "bridge_we_first": {
-    "x": 1632,
-    "y": 1344,
-    "width": 384,
-    "height": 256,
-    "tiles": 1.5,
-    "foot": 0.6
-  },
-  "bridge_we_middle": {
     "x": 16,
     "y": 1744,
     "width": 384,
@@ -143,8 +191,24 @@
     "tiles": 1.5,
     "foot": 0.6
   },
-  "bridge_we_last": {
+  "bridge_we_first": {
     "x": 416,
+    "y": 1744,
+    "width": 384,
+    "height": 256,
+    "tiles": 1.5,
+    "foot": 0.6
+  },
+  "bridge_we_middle": {
+    "x": 816,
+    "y": 1744,
+    "width": 384,
+    "height": 256,
+    "tiles": 1.5,
+    "foot": 0.6
+  },
+  "bridge_we_last": {
+    "x": 1216,
     "y": 1744,
     "width": 384,
     "height": 256,

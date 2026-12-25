@@ -25,6 +25,9 @@ python3 tools/blender/montagem.py mapa MAPA apps/mobile/assets/map   # map_sprit
 ```
 
 - O app põe cada peça na sua casa em `rendering/scenery.ts`. A posição depende só do terreno e das coordenadas.
+- O rio é uma curva que passa perto do centro de cada casa, carimbada com `shore` e `water` em tamanhos que variam pouco. O desvio, a largura e o corte dos cantos são as constantes `RIVER_*` de `scenery.ts`.
+- A mata usa `forest_*` só na casa cercada de mata. Na beira, cada quarto da casa recebe um arvoredo (`map_grove_*`) ou um grupo de quatro árvores (`map_copse_*`), que avança, recua ou falta. O espaço que as copas ocupam está em `WOODS`, em `scenery.ts`: mudou o tamanho da peça em `mapa.py`, mude lá, senão a árvore cobre água, estrada ou castelo.
+- `map_reeds_*` são os juncos da margem.
 - As manchas passam da casa e se desfazem, sem sombra (`plana=True`): a sombra escurecia a beira e mostrava cada carimbo.
 - O tamanho no mapa e o ponto do chão ficam em `MAPA`, em `montagem.py`.
 - As pontes (`map_bridge_we`, estrada de oeste a leste, e `map_bridge_ns`, de norte a sul) ficam onde a estrada corta o rio. As `_long` têm três casas, e `montagem.py mapa` corta cada uma em `first`, `middle` e `last` para travessias de duas casas ou mais. São 16 tábuas e 10 capas de mureta por casa: mudar esse passo desencontra os cortes.
@@ -43,7 +46,7 @@ python3 tools/blender/atlas.py fechar ATLAS apps/mobile/assets/map   # reduz, co
 - O desenho de cada lugar está em `MUNDO`, `REGIAO`, `CASTELOS` e `TERRENOS`: pontos da serra, dos rios e das estradas, elipses de mata e de colina, posição dos castelos.
 - Onde a estrada corta um rio, a ponte `map_bridge_we` entra sozinha, girada e na medida do rio.
 - Os recortes (`borda`) se desfazem na grama e não precisam de cor atrás em nenhum tema.
-- As duas bandeiras do castelo de aliado têm aqui um debrum claro (`debrum`), que o mapa ainda não tem: sem ele, aliado e outro ficam iguais em 64 px em cinza.
+- O castelo de aliado está em `aliado.py`, e o mapa, a folha da cidade e o Atlas usam o mesmo modelo. A diferença entre os três é a silhueta: ponta no meio (seu), torre quadrada no meio (outro), duas torres com o meio baixo (aliado).
 - O mar só existe no mapa-múndi, como limite do reino; o contrato não tem esse terreno.
 - Mudou a proporção de uma imagem: basta `px`. O app calcula a altura da fileira pelo arquivo.
 

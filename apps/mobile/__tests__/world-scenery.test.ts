@@ -5,6 +5,7 @@ import { homeCamera, tileAtPoint, type MapView } from '../src/features/world/ren
 import {
   buildScenery,
   CASTLE_DROP,
+  placeNoise,
   spriteRect,
   type Placement,
   type Sprite,
@@ -39,6 +40,13 @@ const build = (tiles: WorldTile[], cities: Parameters<typeof buildScenery>[0]['c
   buildScenery({ tiles, cities, bounds: BOUNDS });
 const only = (placements: Placement[], start: string) =>
   placements.filter(({ sprite }) => sprite.startsWith(start));
+const isTree = ({ sprite }: Placement) => /^(forest|grove|copse|trees)/.test(sprite);
+/** The radius of the water in its picture, in tiles. */
+const WATER = 0.45;
+const isWater = (ground: Placement[], x: number, y: number) =>
+  only(ground, 'water').some(
+    (stamp) => Math.hypot(stamp.x - x, stamp.y - y) < WATER * (stamp.scale ?? 1),
+  );
 
 describe('the scenery of the map', () => {
   it('is the same however the tiles arrive', () => {
@@ -63,7 +71,6 @@ describe('the scenery of the map', () => {
   it('puts each terrain that has height on its own tile', () => {
     const { ground, standing } = build(land('f....', '..h..', '....m', '.....', '.....'));
     for (const [name, x, y] of [
-      ['forest', 0.5, 0.5],
       ['hills', 2.5, 1.5],
       ['mountains', 4.5, 2.5],
     ] as const) {
@@ -72,6 +79,59 @@ describe('the scenery of the map', () => {
       expect(others).toHaveLength(0);
       expect(Math.abs(stands!.x - x)).toBeLessThan(0.25);
       expect(Math.abs(stands!.y - y)).toBeLessThan(0.25);
+    }
+  });
+
+  it('fills a lone tile of forest without leaving it', () => {
+    for (let right = 1; right < 4; right += 1) {
+      const rows = ['.....', '.....', '.....', '.....', '.....'];
+      rows[2] = `${'.'.repeat(right)}f${'.'.repeat(4 - right)}`;
+      const { ground, standing } = build(land(...rows));
+      expect(only(ground, 'patch_forest')).toEqual([{ sprite: 'patch_forest', x: right + 0.5, y: 2.5 }]);
+      const grove = only(standing, 'grove');
+      expect(grove).toHaveLength(1);
+      expect(Math.hypot(grove[0]!.x - right - 0.5, grove[0]!.y - 2.5)).toBeLessThan(0.25);
+      for (const { x, y } of only(standing, 'copse')) {
+        expect(Math.max(Math.abs(x - right - 0.5), Math.abs(y - 2.5))).toBeLessThan(0.8);
+      }
+    }
+  });
+
+  it('has trees on every tile of forest, and an edge that is not a line', () => {
+    const { standing } = build(land('.....', '.fff.', '.fff.', '.fff.', '.....'));
+    const trees = standing.filter(isTree);
+    for (const x of [1.5, 2.5, 3.5]) {
+      for (const y of [1.5, 2.5, 3.5]) {
+        expect(trees.some((tree) => Math.hypot(tree.x - x, tree.y - y) < 0.6)).toBe(true);
+      }
+    }
+    const west = [1, 2, 3].map((row) =>
+      Math.min(...trees.filter(({ y }) => Math.floor(y) === row).map(({ x }) => x)),
+    );
+    expect(Math.max(...west) - Math.min(...west)).toBeGreaterThan(0.1);
+  });
+
+  it('keeps the trees off the water, the road and the castles', () => {
+    const tiles = land('ff~ff', 'ff~~f', 'fff~f', '=====', 'fffff');
+    const { ground, standing } = build(tiles, [{ x: 11, y: 21, is_player_city: false }]);
+    const trees = standing.filter((placement) => isTree(placement));
+    expect(trees.length).toBeGreaterThan(15);
+    const castle = only(standing, 'castle')[0]!;
+    for (const tree of trees) {
+      // The crown, narrower than the picture, which has room for the shadow.
+      const crown = tree.sprite.startsWith('grove') ? 0.6 : 0.4;
+      for (const up of [0, crown / 2, crown]) {
+        const spot = [tree.x, tree.y - up] as const;
+        expect(isWater(ground, ...spot)).toBe(false);
+        expect(
+          only(ground, 'road').some(({ x, y }) => Math.hypot(x - spot[0], y - spot[1]) < 0.12),
+        ).toBe(false);
+        const covers =
+          tree.y > castle.y &&
+          Math.abs(spot[0] - castle.x) < 0.5 &&
+          spot[1] < castle.y + 0.2;
+        expect(covers).toBe(false);
+      }
     }
   });
 
@@ -96,21 +156,61 @@ describe('the scenery of the map', () => {
       { sprite: 'castle_ally', x: 2.5, y: expect.closeTo(2.5 + CASTLE_DROP) },
       { sprite: 'castle_other', x: 4.5, y: expect.closeTo(4.5 + CASTLE_DROP) },
     ]);
-    expect(only(standing, 'forest')).toHaveLength(22);
+    for (const [x, y] of [[0.5, 0.5], [2.5, 2.5], [4.5, 4.5]] as const) {
+      const near = standing.filter(isTree).filter((tree) => Math.hypot(tree.x - x, tree.y - y) < 0.4);
+      expect(near).toHaveLength(0);
+    }
   });
 
-  it('joins a river across tiles, corners and the road that cuts it', () => {
-    const at = (rows: string[]) =>
-      only(build(land(...rows)).ground, 'water').map(({ x, y }) => [x, y]);
-    expect(at(['~~...', '.....', '.....', '.....', '.....'])).toEqual([
-      [0.5, 0.5],
-      [1, 0.5],
-      [1.5, 0.5],
-    ]);
-    expect(at(['~....', '.~...', '.....', '.....', '.....'])).toContainEqual([1, 1]);
-    // The road between two banks lies over the water. One that only ends at a river does not.
-    expect(at(['~=~..', '.....', '.....', '.....', '.....'])).toContainEqual([1.5, 0.5]);
-    expect(at(['~=...', '.....', '.....', '.....', '.....'])).toEqual([[0.5, 0.5]]);
+  const SHAPES = {
+    straight: ['..~..', '..~..', '..~..', '..~..', '..~..'],
+    corner: ['..~..', '..~..', '..~~~', '.....', '.....'],
+    'steps by the sides': ['~~...', '.~~..', '..~~.', '...~~', '....~'],
+    'steps by the corners': ['~....', '.~...', '..~..', '...~.', '....~'],
+    fork: ['.....', '.....', '~~~~~', '..~..', '..~..'],
+    wide: ['.....', '~~~~~', '~~~~~', '~~~~~', '.....'],
+    lake: ['.....', '.~~..', '.~~..', '.....', '.....'],
+  };
+
+  it.each(Object.entries(SHAPES))('keeps the water of a river on its tiles: %s', (_, rows) => {
+    const { ground } = build(land(...rows));
+    rows.forEach((row, y) =>
+      [...row].forEach((letter, x) => {
+        // Where each tile is touched to be opened: water on the river, and only there.
+        const spots = [0.4, 0.5, 0.6].map((share) => isWater(ground, x + share, y + share));
+        expect([x, y, letter === '~' ? spots.includes(true) : !spots.includes(true)]).toEqual([x, y, true]);
+      }),
+    );
+    for (const { x, y, scale } of only(ground, 'water')) {
+      expect(scale).toBeGreaterThan(0.65);
+      expect(scale).toBeLessThan(1.7);
+      const column = Math.min(4, Math.max(0, Math.floor(x)));
+      const row = Math.min(4, Math.max(0, Math.floor(y)));
+      const beside = [0, -0.25, 0.25].some((dx) =>
+        [0, -0.25, 0.25].some((dy) => rows[Math.floor(y + dy)]?.[Math.floor(x + dx)] === '~'),
+      );
+      expect([x, y, beside || rows[row]![column] === '~']).toEqual([x, y, true]);
+    }
+  });
+
+  it('winds a straight river, with stamps too close to show', () => {
+    const water = only(build(land(...SHAPES.straight)).ground, 'water').sort((a, b) => a.y - b.y);
+    const across = water.map(({ x }) => x);
+    expect(Math.max(...across) - Math.min(...across)).toBeGreaterThan(0.15);
+    const widths = water.map(({ scale = 1 }) => scale);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeGreaterThan(0.08);
+    water.slice(1).forEach(({ x, y }, index) => {
+      expect(Math.hypot(x - water[index]!.x, y - water[index]!.y)).toBeLessThan(0.25);
+    });
+    // It runs off both ends of the loaded map.
+    expect(water[0]!.y).toBeLessThan(0.15);
+    expect(water.at(-1)!.y).toBeGreaterThan(4.85);
+  });
+
+  it('passes the water under the road only where both banks have it', () => {
+    const wet = (rows: string[], x: number, y: number) => isWater(build(land(...rows)).ground, x, y);
+    expect(wet(['.....', '~=~..', '.....', '.....', '.....'], 1.5, 1.5)).toBe(true);
+    expect(wet(['.....', '~=...', '.....', '.....', '.....'], 1.5, 1.5)).toBe(false);
   });
 
   it('meets the next tile of road in the middle of the edge', () => {
@@ -121,9 +221,31 @@ describe('the scenery of the map', () => {
     expect(Math.abs(onEdge[0]!.x - 1.5)).toBeLessThan(0.2);
   });
 
-  it('fills a wide river, with no bank where four of its tiles meet', () => {
-    const { ground } = build(land('.....', '.~~..', '.~~..', '.....', '.....'));
-    expect(only(ground, 'water').map(({ x, y }) => [x, y])).toContainEqual([2, 2]);
+  it('fills a wide river, with no bank where its tiles meet', () => {
+    const { ground } = build(land(...SHAPES.wide));
+    for (let x = 0; x <= 5; x += 0.1) {
+      for (let y = 1.5; y <= 3.5; y += 0.1) expect([x, y, isWater(ground, x, y)]).toEqual([x, y, true]);
+    }
+  });
+
+  it('leaves no island in a lake of any shape', () => {
+    for (let seed = 0; seed < 40; seed += 1) {
+      const isLake = (x: number, y: number) =>
+        Math.hypot(x - 2, y - 2) < 1.6 + 1.4 * placeNoise(x, y, 100 + seed);
+      const rows = [0, 1, 2, 3, 4].map((y) =>
+        [0, 1, 2, 3, 4].map((x) => (isLake(x, y) ? '~' : '.')).join(''),
+      );
+      const { ground } = build(land(...rows));
+      for (let x = 0.5; x <= 4.5; x += 0.1) {
+        for (let y = 0.5; y <= 4.5; y += 0.1) {
+          const around = [-0.5, 0.5].flatMap((dx) =>
+            [-0.5, 0.5].map((dy) => rows[Math.floor(y + dy)]?.[Math.floor(x + dx)]),
+          );
+          if (around.some((letter) => letter !== '~')) continue;
+          expect([rows, x, y, isWater(ground, x, y)]).toEqual([rows, x, y, true]);
+        }
+      }
+    }
   });
 
   describe('where the road crosses the river', () => {
@@ -161,8 +283,10 @@ describe('the scenery of the map', () => {
         'bridge_we_first',
         'bridge_we_last',
       ]);
-      const water = only(build(land(...rows)).ground, 'water').map(({ x, y }) => [x, y]);
-      for (const point of [[2, 1.5], [2.5, 2], [3, 2.5]]) expect(water).toContainEqual(point);
+      const { ground } = build(land(...rows));
+      for (const [x, y] of [[2, 1.5], [2.5, 2], [3, 2.5]] as const) {
+        expect(isWater(ground, x, y)).toBe(true);
+      }
     });
 
     it('takes a river that goes on by the corners as a crossing of one tile', () => {
@@ -234,6 +358,14 @@ describe('the pictures of the map', () => {
         expect([name, other, apart]).toEqual([name, other, true]);
       }
     }
+  });
+
+  it('grow from the point where they touch the ground', () => {
+    const [one, two] = [1, 2].map((scale) =>
+      spriteRect({ sprite: 'copse_a', x: 2, y: 2, scale }, sprites.copse_a),
+    );
+    expect(two!.width).toBeCloseTo(one!.width * 2);
+    expect(2 - two!.y).toBeCloseTo((2 - one!.y) * 2);
   });
 
   it('make a bridge reach past its tile at both ends', () => {

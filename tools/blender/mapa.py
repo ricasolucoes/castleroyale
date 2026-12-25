@@ -12,6 +12,7 @@ import bpy
 import numpy as np
 from mathutils import Vector, noise
 
+from aliado import castelo_aliado
 from castelo import CELULA, PRADO, PREDIOS, SEN_ELEV, TIPO, COR, Malha, Nos, capim, desfazer, esc
 
 COR.update({"mapa_telha": (.30, .062, .022), "mapa_pano": (.42, .03, .018), "mapa_telha_verde": (.03, .15, .085), "mapa_pano_verde": (.02, .20, .10)})
@@ -168,6 +169,45 @@ def mata(semente, pinheiros):
     return modelo
 
 
+def bosque(semente, raio, n, pinheiros, alto=1.):
+    def modelo():
+        """Arvoredo redondo, mais baixo e ralo na beira, para o contorno da mata."""
+        m = Malha(semente)
+        R = m.r
+        lugares = []
+        while len(lugares) < n:
+            a, d = R.uniform(0, 6.283), raio * R.random() ** .5
+            x, y = d * math.cos(a), d * math.sin(a) / SEN_ELEV
+            if all(math.hypot(x - u, y - v) > 1.12 for u, v, _ in lugares):
+                lugares.append((x, y, alto * (1.06 - .3 * d / raio)))
+        for x, y, k in lugares:
+            if R.random() < pinheiros:
+                m.cipreste(x, y, k * R.uniform(3.4, 4.8), k * R.uniform(.85, 1.1))
+            else:
+                m.arvore(x, y, k * R.uniform(2.6, 3.5), k * R.uniform(1.0, 1.25))
+        for _ in range(3 + n // 2):
+            a, d = R.uniform(0, 6.283), raio * R.uniform(.7, 1.25)
+            m.arbusto(d * math.cos(a), d * math.sin(a) / SEN_ELEV, R.uniform(.26, .46), R.choice(["folha", "folha_escura"]))
+        return m
+    return modelo
+
+
+def juncos(semente):
+    def modelo():
+        """Juncos e seixos da beira do rio."""
+        m = Malha(semente)
+        R = m.r
+        for _ in range(5):
+            x, y, q = R.uniform(-1.3, 1.3), R.uniform(-.9, .5), R.uniform(.28, .62)
+            m.caixa("bloco_escuro", (x, y, -.05), (q, q * .85, q * .6), q * .25, torto=3)
+        for _ in range(9):
+            with m.em(R.uniform(-1.2, 1.2), R.uniform(-.5, .8), 0, 0, R.uniform(4., 6.5)):
+                capim(m, .06, 2, mat="folha_escura")
+        m.arbusto(R.uniform(-.9, .9), .6, .34, "folha_escura")
+        return m
+    return modelo
+
+
 def arvores_soltas():
     """Duas árvores e uma moita no campo."""
     m = Malha(4101)
@@ -187,7 +227,7 @@ def pedras_do_campo():
     return m
 
 
-def castelo(predio, troca, bandeiras, descricao):
+def castelo(predio, troca, descricao):
     def modelo():
         m = PREDIOS[predio]()
         for a, b in troca.items():
@@ -199,9 +239,6 @@ def castelo(predio, troca, bandeiras, descricao):
                 fs += [tuple(n + i for i in f) for f in F]
                 uv += U
                 tons += T
-        for x, y, z, pano in bandeiras:
-            with m.em(x, y, z, 0, 1.9):
-                m.flamula(1.0, .95, .5, pano)
         return m
     modelo.__doc__ = descricao
     return modelo
@@ -294,7 +331,6 @@ def ponte(sentido, casas=1):
 
 
 VERMELHO = {"ardosia": "mapa_telha", "bloco_ardosia": "mapa_telha", "azul": "mapa_pano", "azul_tinta": "mapa_pano"}
-VERDE = {"ardosia": "mapa_telha_verde", "bloco_ardosia": "mapa_telha_verde", "azul": "mapa_pano_verde", "azul_tinta": "mapa_pano_verde"}
 
 
 def _chao():
@@ -328,6 +364,9 @@ PECAS = {
     "map_forest_a": dict(modelo=mata(4201, .35), **ALTO),
     "map_forest_b": dict(modelo=mata(4202, .75), **ALTO),
     "map_forest_c": dict(modelo=mata(4203, .1), **ALTO),
+    **{f"map_grove_{l}": dict(modelo=bosque(4210 + i, 2.4, 12, p), px=(256, 288), larg=10., base=3.8) for i, (l, p) in enumerate((("a", .3), ("b", .7), ("c", .12)))},
+    **{f"map_copse_{l}": dict(modelo=bosque(4220 + i, 1.3, 4, p, .86), px=(192, 192), larg=7.5, base=2.4) for i, (l, p) in enumerate((("a", .35), ("b", .8), ("c", 0.)))},
+    **{f"map_reeds_{l}": dict(modelo=juncos(4230 + i), px=(128, 128), larg=5., base=1.8) for i, l in enumerate("ab")},
     "map_hills_a": dict(modelo=colinas(4301, ((-1.3, .5, 3.5, 1.45), (1.7, -.4, 2.5, 1.2), (-.2, -2.2, 1.3, 1.))), **ALTO),
     "map_hills_b": dict(modelo=colinas(4302, ((1.2, 1.1, 3.8, 1.5), (-1.7, -.5, 2.8, 1.25), (.7, -2.1, 1.5, 1.))), **ALTO),
     "map_mountains_a": dict(modelo=montanhas(4401, ((-.5, .5, 7.2, 4.4), (2.2, -.8, 4.3, 2.8), (-2.6, -1.2, 3.6, 2.4))), **ALTO),
@@ -338,7 +377,7 @@ PECAS = {
     "map_bridge_ns": dict(modelo=ponte("ns"), px=(256, 384), larg=10., base=7.),
     "map_bridge_we_long": dict(modelo=ponte("we", 3), px=(896, 256), larg=35., base=4.),
     "map_bridge_ns_long": dict(modelo=ponte("ns", 3), px=(768, 896), larg=30., base=17.),
-    "map_castle_player": dict(modelo=castelo("palace-level-3", {}, (), "Castelo do jogador: o Palácio de telhado azul e ouro."), base=5.6, rot=-45, escala=1.62, **LARGO),
-    "map_castle_ally": dict(modelo=castelo("palace-level-2", VERDE, ((-2.1, -2.1, 1.7, "mapa_pano_verde"), (2.1, 2.1, 1.8, "mapa_pano_verde")), "Castelo de aliado: telhado verde e duas bandeiras."), base=5.6, rot=-45, escala=1.62, **LARGO),
-    "map_castle_other": dict(modelo=castelo("palace-level-2", VERMELHO, (), "Castelo de outro governador: telhado vermelho."), base=5.6, rot=-45, escala=1.62, **LARGO),
+    "map_castle_player": dict(modelo=castelo("palace-level-3", {}, "Castelo do jogador: o Palácio de telhado azul e ouro."), base=5.6, rot=-45, escala=1.62, **LARGO),
+    "map_castle_ally": dict(modelo=castelo_aliado, base=5.6, rot=-45, escala=1.62, **LARGO),
+    "map_castle_other": dict(modelo=castelo("palace-level-2", VERMELHO, "Castelo de outro governador: telhado vermelho."), base=5.6, rot=-45, escala=1.62, **LARGO),
 }

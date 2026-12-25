@@ -128,7 +128,8 @@ def prova(P, pecas, destino, larg, alt):
 # o relevo aparece maior que a casa: assim vizinhos do mesmo terreno se encostam e a grade some
 MATA, COLINA, MONTANHA = ((t, 1 - 4.3 / 15) for t in (1.5, 1.7, 1.8))
 MAPA = {"patch_forest": (1.75, .5), "patch_hills": (1.75, .5), "patch_mountains": (1.75, .5), "shore": (1.25, .5), "water": (1.25, .5), "road": (.5, .5),
-        "forest_a": MATA, "forest_b": MATA, "forest_c": MATA, "hills_a": COLINA, "hills_b": COLINA, "mountains_a": MONTANHA, "mountains_b": MONTANHA,
+        "forest_a": MATA, "forest_b": MATA, "forest_c": MATA, **{f"grove_{l}": (1.2, 1 - 3.8 / 11.25) for l in "abc"}, **{f"copse_{l}": (.9, 1 - 2.4 / 7.5) for l in "abc"},
+        **{f"reeds_{l}": (.8, 1 - 1.8 / 5) for l in "ab"}, "hills_a": COLINA, "hills_b": COLINA, "mountains_a": MONTANHA, "mountains_b": MONTANHA,
         "trees": (.75, 1 - 2.4 / 7.5), "rocks": (.75, 1 - 2.4 / 7.5),
         "bridge_we": (1.5, 1 - 4 / 10), "bridge_we_first": (1.5, 1 - 4 / 10), "bridge_we_middle": (1.5, 1 - 4 / 10), "bridge_we_last": (1.5, 1 - 4 / 10),
         "bridge_ns": (1., 1 - 7 / 15), "bridge_ns_first": (1., 1 - 7 / 15), "bridge_ns_middle": (1., 1 - 7 / 15), "bridge_ns_last": (1., 1 - 7 / 15),
@@ -202,8 +203,8 @@ def mapa(P, destino, margem=16, larg=2048):
     desc = [f"- `{n}`: {(P / f'map_{fonte_de(n)}.prompt.md').read_text().splitlines()[2]}" for n in MAPA]
     origem = [l for l in (P / "map_forest_a.prompt.md").read_text().splitlines() if l.startswith(("- **Origem", "- **Script", "- **Commit", "- **Blender", "- **Par"))]
     pe = [*origem, f"- **Data:** {datetime.date.today().isoformat()}"]
-    ponte = [l.split("** ", 1)[1] for l in (P / "map_bridge_we.prompt.md").read_text().splitlines() if l.startswith(("- **Script", "- **Commit", "- **Blender", "- **Par"))]
-    pontes_pe = ["- **Pontes, renderizadas à parte:** " + "; ".join(ponte)]
+    a_parte = lambda nome, n: f"- **{nome}, à parte:** " + "; ".join(l.split("** ", 1)[1] for l in (P / f"map_{n}.prompt.md").read_text().splitlines() if l.startswith(("- **Script", "- **Commit", "- **Blender", "- **Par")))
+    pontes_pe = [a_parte("Pontes", "bridge_we"), a_parte("Beira da mata e do rio", "grove_a")]
     (destino / "map_sprites.prompt.md").write_text("\n".join(["# map_sprites.png", "", "Peças do Mundo numa folha só; posições em `map_sprites.json`. Alvos `mapa` de `castelo.py`.", "", *desc, "", *pe, *pontes_pe, "- **Pós-processamento:** `tools/blender/montagem.py mapa`, paleta de 256 cores RGBA"]) + "\n")
     (destino / "map_ground.prompt.md").write_text("\n".join(["# map_ground.jpg", "", "Campo do Mundo visto de cima; 4 casas de lado, repete sem emenda. Alvo `map_ground` de `castelo.py`.", "", *pe, "- **Pós-processamento:** `tools/blender/montagem.py mapa` funde a quinta casa à primeira"]) + "\n")
     for n in ("map_sprites.png", "map_ground.jpg"):

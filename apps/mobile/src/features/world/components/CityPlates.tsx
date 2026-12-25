@@ -1,77 +1,123 @@
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useMemo, useRef } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
 
-import { mapOrigin, type MapCamera, type MapView } from '@/features/world/rendering/camera';
+import type { MapCamera, MapView } from '@/features/world/rendering/camera';
 import { castleMarker, playerAllianceTag, type CastleMarker } from '@/features/world/rendering/castle';
 import type { MapMarker } from '@/features/world/rendering/commands';
+import {
+  placePlates,
+  tilesToNeighbour,
+  wrapName,
+  type PlateLimits,
+  type PlatePlace,
+  type PlateSize,
+} from '@/features/world/rendering/plate';
 import { Text } from '@/shared/components/Text';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 
 export type NamedMarker = MapMarker & { player_name?: string | null };
 
-/** Where the plate hangs, in tiles below the middle of the city's own. */
-const PLATE_DROP = 0.5;
+/** Room a plate has across, in points of a text at 100%: the usual, and the most for a long name. */
+const PLATE_ROOM = { phone: { usual: 144, most: 184 }, tablet: { usual: 168, most: 216 } };
 
-/** Room a plate has across, in points. A longer name ends in an ellipsis; the sheet has it whole. */
-const PLATE_ROOM = { phone: 132, tablet: 208 };
+/** Under this width, in points of a text at 100%, the buttons at the bottom take two rows. */
+const ONE_ROW_OF_BUTTONS = 320;
 
 type PlateProps = {
   city: NamedMarker;
   name: string;
   marker: CastleMarker;
-  camera: SharedValue<MapCamera>;
+  /** Tiles to the nearest city of the same row. */
+  neighbour: number;
   view: MapView;
+  limits: PlateLimits;
+  /** Its position in `places`. */
+  index: number;
+  places: SharedValue<PlatePlace[]>;
+  onSize: (size: PlateSize) => void;
 };
 
-function CityPlate({ city, name, marker, camera, view }: PlateProps) {
+function CityPlate({
+  city,
+  name,
+  marker,
+  neighbour,
+  view,
+  limits,
+  index,
+  places,
+  onSize,
+}: PlateProps) {
   const theme = useTheme();
   const isTablet = useIsTablet();
-  const room = isTablet ? PLATE_ROOM.tablet : PLATE_ROOM.phone;
-  const { x, y } = city;
+  const { fontScale } = useWindowDimensions();
+  const tag = city.alliance_tag;
+  const variant = isTablet ? 'label' : 'caption';
+  const fontSize = theme.typography[variant].size * fontScale;
+  const iconSize = theme.typography.caption.size;
+  const gap = theme.spacing.xs;
+
+  // What is not text: the padding, the border and the icon, which grows with the text.
+  const frame = (gap + 1) * 2 + (marker === 'city' ? 0 : iconSize * fontScale + gap);
+  const { text, width } = useMemo(() => {
+    const { usual, most } = PLATE_ROOM[isTablet ? 'tablet' : 'phone'];
+    const inside = view.frame.width - limits.corner.width - limits.gap * 2;
+    return wrapName(tag ? `[${tag}] ${name}` : name, fontSize, {
+      start: Math.min(inside, usual * fontScale) - frame,
+      beside: neighbour * view.tileSize - gap - frame,
+      max: Math.min(inside, most * fontScale) - frame,
+    });
+  }, [tag, name, neighbour, fontSize, fontScale, isTablet, frame, gap, view, limits]);
+
   // It follows the city and never grows with it: at any zoom the name has the same size.
   const follow = useAnimatedStyle(() => {
     'worklet';
-    const scale = view.tileSize * camera.value.zoom;
-    const origin = mapOrigin(camera.value, view);
+    const place = places.value[index];
     return {
-      transform: [
-        { translateX: origin.x + (x - view.extent.minX + 0.5) * scale - room / 2 },
-        { translateY: origin.y + (y - view.extent.minY + 0.5 + PLATE_DROP) * scale },
-      ],
+      opacity: place?.opacity ?? 0,
+      transform: [{ translateX: place?.x ?? 0 }, { translateY: place?.y ?? 0 }],
     };
   });
 
   return (
     <Animated.View
       testID="city-plate"
-      style={[{ position: 'absolute', left: 0, top: 0, width: room, alignItems: 'center' }, follow]}
-    >
-      <View
-        style={{
-          maxWidth: room,
+      onLayout={({ nativeEvent: { layout } }) => onSize(layout)}
+      style={[
+        {
+          position: 'absolute',
+          left: 0,
+          top: 0,
           flexDirection: 'row',
           alignItems: 'center',
-          gap: theme.spacing.xs,
-          paddingHorizontal: theme.spacing.xs,
+          gap,
+          paddingHorizontal: gap,
           borderRadius: theme.radius.sm,
           borderWidth: 1,
           borderColor: marker === 'player' ? theme.color.accent.gold : theme.color.hud.edge,
           backgroundColor: theme.color.hud.panel,
-        }}
-      >
-        {marker !== 'city' && (
-          <MaterialCommunityIcons
-            name={marker === 'player' ? 'crown' : 'flag-variant'}
-            size={theme.typography.caption.size}
-            color={marker === 'player' ? theme.color.accent.gold : theme.color.text.primary}
-          />
-        )}
-        <Text variant={isTablet ? 'label' : 'caption'} numberOfLines={1} style={{ flexShrink: 1 }}>
-          {city.alliance_tag ? `[${city.alliance_tag}] ${name}` : name}
-        </Text>
-      </View>
+        },
+        follow,
+      ]}
+    >
+      {marker !== 'city' && (
+        <MaterialCommunityIcons
+          name={marker === 'player' ? 'crown' : 'flag-variant'}
+          size={iconSize}
+          color={marker === 'player' ? theme.color.accent.gold : theme.color.text.primary}
+        />
+      )}
+      <Text variant={variant} style={{ maxWidth: width, textAlign: 'center' }}>
+        {text}
+      </Text>
     </Animated.View>
   );
 }
@@ -89,8 +135,71 @@ export function CityPlates({
   camera: SharedValue<MapCamera>;
   view: MapView;
 }) {
-  const playerTag = playerAllianceTag(cities);
+  const theme = useTheme();
+  const isTablet = useIsTablet();
+  const { fontScale } = useWindowDimensions();
   const { minX, maxX, minY, maxY } = view.extent;
+  const named = useMemo(() => {
+    const playerTag = playerAllianceTag(cities);
+    return cities.flatMap((city) =>
+      // Servers older than the field send no name.
+      city.player_name && city.x >= minX && city.x <= maxX && city.y >= minY && city.y <= maxY
+        ? [
+            {
+              city,
+              id: `${city.x}:${city.y}`,
+              name: city.player_name,
+              marker: castleMarker(city, playerTag),
+              neighbour: tilesToNeighbour(city, cities),
+            },
+          ]
+        : [],
+    );
+  }, [cities, minX, maxX, minY, maxY]);
+  const { spacing, minTouchTarget } = theme;
+  const lineOf = (variant: 'heading' | 'label' | 'body' | 'caption') =>
+    theme.typography[variant].lineHeight * fontScale;
+  const linkHeight = Math.max(minTouchTarget, lineOf(isTablet ? 'body' : 'caption'));
+  const buttonHeight = Math.max(
+    minTouchTarget,
+    lineOf(isTablet ? 'heading' : 'label') + (spacing.md + 1) * 2,
+  );
+  // The sizes of `ZoomControls`, of `WorldArtLink` and of the button that returns to the city.
+  const hasTwoRows = view.frame.width < ONE_ROW_OF_BUTTONS * fontScale;
+  const limits = useMemo<PlateLimits>(
+    () => ({
+      gap: spacing.sm,
+      corner: { width: spacing.lg + minTouchTarget, height: spacing.lg + minTouchTarget * 2 + 1 },
+      bottom: {
+        home: spacing.lg + linkHeight,
+        away: spacing.lg + buttonHeight + (hasTwoRows ? spacing.sm + linkHeight : 0),
+      },
+    }),
+    [spacing, minTouchTarget, linkHeight, buttonHeight, hasTwoRows],
+  );
+
+  /** Of every plate measured so far, by the place of its city. */
+  const measured = useRef<Record<string, PlateSize>>({});
+  const sizes = useSharedValue<Record<string, PlateSize> | null>(null);
+  const setSize = useCallback(
+    (id: string, { width, height }: PlateSize) => {
+      measured.current = { ...measured.current, [id]: { width, height } };
+      sizes.value = measured.current;
+    },
+    [sizes],
+  );
+  const spots = useMemo(() => named.map(({ city: { x, y }, id }) => ({ x, y, id })), [named]);
+  const places = useDerivedValue(() => {
+    'worklet';
+    const known = sizes.value;
+    return placePlates(
+      spots,
+      spots.map(({ id }) => known?.[id]),
+      camera.value,
+      view,
+      limits,
+    );
+  });
 
   return (
     <View
@@ -100,19 +209,17 @@ export function CityPlates({
       pointerEvents="none"
       style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
     >
-      {cities.map((city) =>
-        // Servers older than the field send no name.
-        city.player_name && city.x >= minX && city.x <= maxX && city.y >= minY && city.y <= maxY ? (
-          <CityPlate
-            key={`${city.x}:${city.y}`}
-            city={city}
-            name={city.player_name}
-            marker={castleMarker(city, playerTag)}
-            camera={camera}
-            view={view}
-          />
-        ) : null,
-      )}
+      {named.map(({ id, ...plate }, index) => (
+        <CityPlate
+          key={id}
+          {...plate}
+          view={view}
+          limits={limits}
+          index={index}
+          places={places}
+          onSize={(size) => setSize(id, size)}
+        />
+      ))}
     </View>
   );
 }

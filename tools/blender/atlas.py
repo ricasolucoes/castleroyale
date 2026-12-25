@@ -28,21 +28,21 @@ NIVEL = -.35             # altura da água; o chão fica em volta de 0
 
 # ------------------------------------------------------------------ os lugares
 # rio e estrada: pontos por onde a curva passa e largura no começo e no fim. serra: pontos da crista, altura e base.
-# mata e colina: elipses (x, y, raio x, raio y). castelo: (tipo, x, y). ponte: (x, y, ângulo da estrada).
+# mata e colina: elipses (x, y, raio x, raio y). clareira: raio sem árvore em volta do castelo, em unidades dele. castelo: (tipo, x, y). ponte: (x, y, ângulo da estrada).
 MUNDO = dict(
     descricao="O reino inteiro: a serra ao norte, os rios até o mar, as matas e as estradas entre os castelos.",
-    px=(1200, 800), larg=150., semente=11, passo=.34, ilha=(66., 72.), predio=1.5, arvore=.62, copa=1.35, estrada=.62, neve=7.6,
+    px=(1200, 800), larg=150., semente=11, passo=.34, ilha=(66., 72.), predio=1.85, clareira=4.8, arvore=.62, copa=1.35, estrada=.62, neve=7.6,
     serras=[([(-47, 26), (-34, 41), (-17, 47), (2, 45), (20, 41), (33, 30), (39, 15)], 17., 9., 19),
             ([(-52, -25), (-43, -33)], 8.5, 6., 3)],
     colinas=[(-30, 27, 15, 9), (8, 33, 22, 7), (50, 16, 10, 16), (-40, -32, 15, 11), (38, -44, 15, 9)],
-    matas=[(-52, 6, 11, 17), (-3, 14, 15, 13), (46, 40, 11, 13), (48, -14, 13, 17), (-14, -36, 14, 15), (22, -56, 13, 9), (-29, 60, 17, 7), (24, 21, 6, 7)],
+    matas=[(-56, 1, 7, 14), (-3, 14, 15, 13), (46, 40, 11, 13), (54, -15, 9, 15), (-14, -36, 14, 15), (22, -56, 13, 9), (-29, 60, 17, 7), (24, 21, 6, 7)],
     rios=[([(-20, 40), (-23, 30), (-18, 20), (-24, 8), (-31, -2), (-28, -13), (-36, -20), (-52, -14), (-80, -18)], .5, 2.6),
           ([(17, 36), (13, 25), (17, 14), (12, 2), (15, -10), (6, -22), (9, -38), (2, -52), (6, -90)], .5, 3.4),
           ([(37, 17), (32, 10), (23, 9), (13.6, 5)], .4, 1.2)],
-    estradas=[[(-41, 12), (-31, 14), (-20.2, 14), (-10, 4), (0, -3)], [(0, -3), (13.4, -5), (24, -9), (33, -6)], [(33, -6), (37, -20), (31, -32)],
+    estradas=[[(-40, 7.5), (-31, 11.5), (-20.2, 14), (-10, 4), (0, -3)], [(0, -3), (13.4, -5), (24, -9), (33, -6)], [(33, -6), (37, -20), (31, -32)],
               [(0, -3), (-6, -14), (-26, -20), (-29, -36), (-31, -45)], [(0, -3), (3, 12), (0, 27), (3, 33)], [(31, -32), (20, -36), (8.6, -34), (-3, -39), (-12, -48), (-31, -47)],
               [(33, -6), (40, 6), (51, 27)]],
-    castelos=[("player", 0, -3), ("ally", -41, 12), ("ally", 33, -6), ("other", 31, -33), ("other", -31, -46), ("other", 52, 27), ("other", 3, 31)],
+    castelos=[("player", 0, -3), ("ally", -40, 7.5), ("ally", 33, -6), ("other", 31, -33), ("other", -31, -46), ("other", 52, 27), ("other", 3, 31)],
     soltas=420, pedras=60, tufos=0)
 
 REGIAO = dict(
@@ -58,10 +58,10 @@ REGIAO = dict(
     soltas=120, pedras=40, tufos=900)
 
 CASTELOS = dict(
-    descricao="Os três castelos do mapa num mesmo campo: o seu, de telhado azul; o de aliado, verde com três bandeiras; o de outro governador, vermelho.",
+    descricao="Os três castelos do mapa num mesmo campo: o seu, de telhado azul; o de aliado, com duas torres altas de telhado verde; o de outro governador, vermelho, com uma torre quadrada.",
     px=(1200, 560), larg=54., centro=1.7, semente=8, passo=.2, predio=1.72, arvore=1., copa=2., estrada=1.15, neve=99,
-    borda=[(0, 1.5, 25.5, 18.)], estradas=[[(-19.8, -1.5), (-19, -6), (-14.5, -10), (-6, -12.6), (4, -12.6), (10.5, -9.8), (12.6, -6), (12, -1.5)], [(-6, -12.6), (-4, -10.5), (-3.4, -7)]],
-    castelos=[("ally", -16, 2), ("player", 0, -1.5), ("other", 16, 2)],
+    borda=[(0, 1.5, 25.5, 18.)], estradas=[[(-19.8, -2.7), (-19, -6), (-14.5, -10), (-6, -12.6), (4, -12.6), (10.5, -9.8), (12.6, -6), (12, -2.7)], [(-6, -12.6), (-4, -10.5), (-3.4, -7)]],
+    castelos=[("ally", -16, .8), ("player", 0, -1.5), ("other", 16, .8)],
     matas=[(-7.5, 14, 6, 4), (9, 14.5, 7, 3.5)], soltas=14, pedras=12, tufos=420)
 
 _X, _Y = 19., 27.
@@ -322,16 +322,6 @@ def um(faz, semente, nome):
     return Carimbo(m, nome)
 
 
-def debrum(m, alt=1., comp=.95, larg=.5, aba=.13):
-    """Pano claro atrás da flâmula de castelo.py, que sobra em volta dela."""
-    V, n = [], 9
-    for i in range(n + 1):
-        u = i / n
-        x, y, meia = .02 + u * (comp + aba), .09 * math.sin(u * 7) * u + .03, larg / 2 * (1 - .75 * u) + aba
-        V += [((x - y) * .707, (x + y) * .707, alt - larg / 2 - .05 * u + s * meia) for s in (-1, 1)]
-    m.faces("flor", V, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)], tom=1.)
-
-
 def montar(c, super_, amostras, cpu):
     """Monta a cena e devolve a configuração de render."""
     import mapa
@@ -368,12 +358,7 @@ def montar(c, super_, amostras, cpu):
     feitos = {}
     for tipo, a, b in c["castelos"]:
         if tipo not in feitos:
-            m = mapa.PECAS[f"map_castle_{tipo}"]["modelo"]()
-            if tipo == "ally":                         # sem o debrum claro, a bandeira verde some na grama em tons de cinza
-                for a_, b_, z_ in ((-2.1, -2.1, 1.7), (2.1, 2.1, 1.8)):
-                    with m.em(a_, b_, z_, 0, 1.9):
-                        debrum(m)
-            feitos[tipo] = Carimbo(m, tipo)
+            feitos[tipo] = Carimbo(mapa.PECAS[f"map_castle_{tipo}"]["modelo"](), tipo)
         feitos[tipo].em(a, b, .16, -45, c["predio"])
 
     # pontes onde a estrada corta o rio
@@ -389,7 +374,7 @@ def montar(c, super_, amostras, cpu):
     S = np.random.default_rng(c["semente"])
     gx, gy = gx + S.uniform(-.42, .42, gx.shape) * p, gy + S.uniform(-.42, .42, gy.shape) * p
     fora = lambda a, b: np.min([np.full(a.shape, 99.)] + [np.hypot(a - i, b - j) for i, j in vaos], 0) > 5.5 * e
-    livre = lambda g: (g["beira"] > .9) & (g["estrada"] > e + .9 * k) & (g["castelo"] > 4.1) & (g["z"] > -.1) & (g.get("borda", np.full(g["z"].shape, -9.)) < -1.2)
+    livre = lambda g: (g["beira"] > .9) & (g["estrada"] > e + .9 * k) & (g["castelo"] > c.get("clareira", 4.1)) & (g["z"] > -.1) & (g.get("borda", np.full(g["z"].shape, -9.)) < -1.2)
     g = L.em(gx, gy)
     pinho = ruido(gx * .09, gy * .09, c["semente"] + 60) + 1.6 * suave(g["serra"], 0, .2) + .006 * gy
     pe = (g["serra"] > .03) & (g["serra"] < .36) & (S.random(gx.shape) < .55)
@@ -443,7 +428,7 @@ def renderizar(nome, a):
     sc = montar(c, a.super, a.amostras, a.cpu)
     sc.render.filepath = os.path.join(a.saida, nome + ".png")
     bpy.ops.render.render(write_still=True)
-    fontes = ["castelo.py", "mapa.py", "atlas.py"]
+    fontes = ["castelo.py", "mapa.py", "aliado.py", "atlas.py"]
     dados = {"blender": bpy.app.version_string, "aparelho": "CPU, 4 threads" if a.cpu else "GPU", "data": datetime.date.today().isoformat(), "super": a.super, "amostras": a.amostras,
              "cpu": a.cpu, "segundos": round(time.time() - t, 1), "sha": {f: hashlib.sha256((AQUI / f).read_bytes()).hexdigest()[:16] for f in fontes}}
     Path(a.saida, nome + ".json").write_text(json.dumps(dados, indent=2) + "\n")

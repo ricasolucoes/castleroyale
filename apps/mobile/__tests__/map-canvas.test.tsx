@@ -460,13 +460,17 @@ describe('MapCanvas Component', () => {
       }
     });
 
-    it('hangs the name under its city, in the middle', () => {
+    it('hangs the name under its city, in the middle, once the plate is measured', () => {
       const view = measure(render(<MapCanvas {...props} cities={NAMED.slice(0, 1)} />));
-      const { width, transform } = StyleSheet.flatten(
-        view.getByTestId('city-plate', inside).props['style'],
-      );
+      const plate = () => view.getByTestId('city-plate', inside);
+      expect(StyleSheet.flatten(plate().props['style']).opacity).toBe(0);
+      const layout = { x: 0, y: 0, width: 100, height: 18 };
+      fireEvent(plate(), 'layout', { nativeEvent: { layout } });
+      view.rerender(<MapCanvas {...props} cities={NAMED.slice(0, 1)} coveredBottom={1} />);
+      const { opacity, transform } = StyleSheet.flatten(plate().props['style']);
       const [{ translateX }, { translateY }] = transform;
-      expect(translateX + width / 2).toBeCloseTo(FRAME.width / 2);
+      expect(opacity).toBe(1);
+      expect(translateX + layout.width / 2).toBeCloseTo(FRAME.width / 2);
       expect(translateY).toBeCloseTo(FRAME.height / 2 + 22);
     });
 
