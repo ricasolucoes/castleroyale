@@ -680,7 +680,7 @@ class Malha:
                             q = solto.uniform(.45, .8)
                             self.caixa("bloco_escuro", (0, 0, 0), (q * lado / n, fundo * q * 1.3, alto), .05, tom=solto.random())
                     for _ in range(5):
-                        with self.em(x + solto.gauss(0, .3), -L + solto.gauss(-.05, .2), 0, solto.uniform(0, 360), solto.uniform(1.1, 1.9)):
+                        with self.em(max(.4 - L, min(L - .4, x + solto.gauss(0, .3))), max(-L - .3, -L + solto.gauss(-.05, .2)), 0, solto.uniform(0, 360), solto.uniform(1.1, 1.9)):
                             moita(self, solto)
 
     def degraus(self, w, n=3, p=.18, a=.1, mat="bloco"):

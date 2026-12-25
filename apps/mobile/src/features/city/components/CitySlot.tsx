@@ -211,7 +211,8 @@ export function CitySlotArt({
   // the ground, the accent against the outer one and the lot. A square on its
   // corner, flattened as the camera flattens the lot, and under the picture: the
   // building covers what is behind it.
-  const lozenge = (reach: number, color: string) => {
+  // An outline: the ground of the lot fades into the grass, and a filled one would show through.
+  const lozenge = (reach: number, width: number, color: string) => {
     const length = (side * LOT.halfWidth + reach) * Math.SQRT2;
     return (
       <View
@@ -222,7 +223,8 @@ export function CitySlotArt({
           top: side * LOT.middle - length / 2,
           width: length,
           height: length,
-          backgroundColor: color,
+          borderWidth: width,
+          borderColor: color,
           transform: [{ scaleY: LOT_FLATTENING }, { rotate: '45deg' }],
         }}
       />
@@ -236,8 +238,8 @@ export function CitySlotArt({
     >
       {isSelected && (
         <>
-          {lozenge(edge * 4, selection.stroke)}
-          {lozenge(edge * (isLight ? 1.5 : 2.5), selection.accent)}
+          {lozenge(edge * 4, edge * 4, selection.stroke)}
+          {lozenge(edge * (isLight ? 1.5 : 2.5), edge * 2, selection.accent)}
         </>
       )}
 

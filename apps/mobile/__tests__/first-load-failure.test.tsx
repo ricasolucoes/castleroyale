@@ -18,6 +18,7 @@ jest.mock('expo-router', () => {
   const { useEffect } = require('react');
   return {
     router: { navigate: jest.fn(), canGoBack: () => true, back: jest.fn() },
+    useIsFocused: () => true,
     useFocusEffect: (effect: () => void) => {
       mockFocus = effect;
       useEffect(effect, [effect]);

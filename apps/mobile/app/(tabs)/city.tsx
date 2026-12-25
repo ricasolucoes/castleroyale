@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { useIsFocused } from 'expo-router';
 
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
@@ -15,6 +16,7 @@ const CITY_KEY = ['game', 'city'];
 
 export default function CityScreen() {
   const { t } = useTranslation();
+  const isInView = useIsFocused();
   const cityQuery = useCityQuery();
   const isOutdated = useIsOutdated(cityQuery);
 
@@ -58,6 +60,7 @@ export default function CityScreen() {
         )
       }
       isRefreshing={cityQuery.isRefetching}
+      isInView={isInView}
       onRefresh={refresh}
     />
   );

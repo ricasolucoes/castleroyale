@@ -118,6 +118,8 @@ export type CityLayout = {
   /** Of the whole scene. */
   height: number;
   plots: CityPlot[];
+  /** Index of the first plot of each row. */
+  rowStarts: number[];
   /** Pictures for the cells the last row has over. */
   groves: Rect[];
   /** Pictures for the half cells at the ends of the short rows. */
@@ -361,6 +363,7 @@ export function computeCityLayout({
     scrolls,
     height,
     plots,
+    rowStarts: rows.map((row) => cells.findIndex((place) => place.row === row)),
     groves: cells.slice(plates.length).map((place) => square(xOf(place), baseOf(place.row), picture)),
     edges: rows
       .filter((row) => row % 2 === 1)

@@ -42,6 +42,9 @@ const MEASURE = `
   console.log(JSON.stringify(found));
 `;
 
+/** How far the grass around a lot may pass it, as a share of the picture. */
+const GRASS = 0.04;
+
 type Measured = {
   width: number;
   height: number;
@@ -75,11 +78,11 @@ describe('city art', () => {
         width !== 512 ||
         height !== 512 ||
         cornerAlpha !== 0 ||
-        // A lot is as wide as its kerb, or a little less when it has a fence instead.
-        left < 0.5 - LOT.halfWidth - 0.01 ||
-        right > 0.5 + LOT.halfWidth + 0.01 ||
-        Math.abs((left + right) / 2 - 0.5) > 0.02 ||
-        base > LOT.base + 0.01 ||
+        // The ground of a lot ends in loose grass, a little past its corners and inside its cell.
+        left < 0.5 - LOT.halfWidth - GRASS ||
+        right > 0.5 + LOT.halfWidth + GRASS ||
+        Math.abs((left + right) / 2 - 0.5) > 0.03 ||
+        base > LOT.base + GRASS ||
         base < LOT.base - 0.05
       );
     });

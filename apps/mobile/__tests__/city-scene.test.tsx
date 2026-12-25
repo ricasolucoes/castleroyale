@@ -963,7 +963,7 @@ describe('CitySlot selection', () => {
   });
 
   /** `city_ground_3d.jpg` at 256x256: 95% of it is at or below this luminance. */
-  const LIGHTEST_GROUND = '#686868';
+  const LIGHTEST_GROUND = '#787878';
   const city = buildCity();
   const occupied = city.slots.find((slot) => slot.building !== null)!;
   const empty = city.slots.find((slot) => slot.building === null)!;
@@ -990,7 +990,7 @@ describe('CitySlot selection', () => {
           StyleSheet.flatten(node.props['style']) as {
             width: number;
             top: number;
-            backgroundColor: string;
+            borderColor: string;
           },
       );
     return { view, strokes };
@@ -1018,8 +1018,8 @@ describe('CitySlot selection', () => {
       const { view, strokes } = draw(slot, true);
       const [outer, inner] = strokes as [(typeof strokes)[0], (typeof strokes)[0]];
 
-      expect(contrast(outer.backgroundColor, LIGHTEST_GROUND)).toBeGreaterThanOrEqual(3);
-      expect(contrast(inner.backgroundColor, outer.backgroundColor)).toBeGreaterThanOrEqual(3);
+      expect(contrast(outer.borderColor, LIGHTEST_GROUND)).toBeGreaterThanOrEqual(3);
+      expect(contrast(inner.borderColor, outer.borderColor)).toBeGreaterThanOrEqual(3);
       // Both reach past the lot, one past the other.
       expect(outer.width).toBeGreaterThan(inner.width);
       expect(inner.width / Math.SQRT2).toBeGreaterThan(96 * LOT.halfWidth);

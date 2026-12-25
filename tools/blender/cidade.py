@@ -14,7 +14,7 @@ import random
 import bpy
 import numpy as np
 
-from castelo import BASE, CELULA, PRADO, SEN_ELEV, Malha, Nos, capim, esc
+from castelo import BASE, CELULA, COR, PRADO, SEN_ELEV, Malha, Nos, capim, esc
 
 LADO = 5.9               # guia dos prédios; eles usam ESCALA de 1,00 a 1,07, quase todos 1,00 ou 1,02
 ESC_MURO = 1.5           # a muralha tem a escala das torres do Palácio
@@ -191,11 +191,12 @@ def rua(semente, caminhos, larg, alt):
     return m
 
 
-MEIA = .80               # meia largura das ruas; a célula tem 10
+MEIA = .56               # meia largura das ruas; a célula tem 10
 
 
-def _faixa_de_rua(semente, acima, abaixo, voltas):
-    """acima e abaixo = colunas dos lotes. voltas = linha da rua a cada meia coluna, de 0 a 4: sobe no
+def _faixa_de_rua(semente, acima, voltas):
+    """O app repete as voltas em rendering/folk.ts, para os moradores andarem na rua.
+    acima = colunas dos lotes de cima. voltas = linha da rua a cada meia coluna, de 0 a 4: sobe no
     vão entre os lotes de cima e desce sob eles, cada volta com a sua medida, e sai da tela dos dois lados."""
     R = random.Random(semente)
 
@@ -206,10 +207,9 @@ def _faixa_de_rua(semente, acima, abaixo, voltas):
         return voltas[i] * (1 - f) + voltas[i + 1] * f
     n = 40
     C = [[(u / 4, t(u), MEIA * (1 + .08 * math.sin(4.3 * u + semente))) for u in (-.3 + 4.6 * i / n for i in range(n + 1))]]
-    for L, y in ((acima, 0), (abaixo, 1)):   # acesso de cada lote, um pouco torto e mais estreito
-        for u in L:
-            v = u + R.choice((-1, 1)) * R.uniform(.04, .10)
-            C.append([(u / 4, y, .62), (u / 4, y + (t(v) - y) * .5, .62), (v / 4, t(v), .7)])
+    for u in acima:                          # acesso só pela frente de cada lote, torto e mais estreito: por trás também, vira grade
+        v = u + R.choice((-1, 1)) * R.uniform(.06, .16)
+        C.append([(u / 4, 0, .34), (u / 4, t(v) * .5, .34), (v / 4, t(v), .44)])
     y = 0 if len(acima) == 4 else 1          # avenida do portão, no vão do meio da fileira de quatro
     C.append([(.5, y, MEIA), (.5, y + (t(2) - y) * .5, MEIA), (.5, t(2), MEIA)])
     return rua(semente, C, 4 * CELULA, CELULA)
@@ -219,20 +219,20 @@ QUATRO, TRES = (.5, 1.5, 2.5, 3.5), (1, 2, 3)
 
 
 def rua_a():
-    """Rua de pedra entre uma fileira de quatro lotes, em cima, e uma de três, com acesso a cada lote; plana, para esticar na vertical."""
-    return _faixa_de_rua(3001, QUATRO, TRES, (.50, .58, .39, .54, .44, .61, .42, .55, .47))
+    """Rua de pedra entre uma fileira de quatro lotes, em cima, e uma de três, com acesso aos lotes de cima; plana, para esticar na vertical."""
+    return _faixa_de_rua(3001, QUATRO, (.50, .58, .39, .54, .44, .61, .42, .55, .47))
 
 
 def rua_b():
-    """Rua de pedra entre uma fileira de três lotes, em cima, e uma de quatro, com acesso a cada lote; plana, para esticar na vertical."""
-    return _faixa_de_rua(3002, TRES, QUATRO, (.52, .41, .59, .47, .56, .45, .62, .40, .50))
+    """Rua de pedra entre uma fileira de três lotes, em cima, e uma de quatro, com acesso aos lotes de cima; plana, para esticar na vertical."""
+    return _faixa_de_rua(3002, TRES, (.52, .41, .59, .47, .56, .45, .62, .40, .50))
 
 
 def rua_do_portao():
     """Rua do portão, que se abre em cima para os dois lotes vizinhos; plana, para esticar na vertical."""
     C = [[(.5, -.05, MEIA), (.5, .4, MEIA), (.5, .7, MEIA), (.5, 1.05, MEIA)]]
     for s in (-1, 1):
-        C.append([(.5, .66, MEIA), (.5 + s * .10, .50, .78), (.5 + s * .27, .36, .74), (.5 + s * .42, .16, .7)])
+        C.append([(.5, .66, MEIA), (.5 + s * .10, .50, .54), (.5 + s * .27, .36, .46), (.5 + s * .42, .16, .4)])
     return rua(3003, C, CELULA, CELULA)
 
 
@@ -380,7 +380,50 @@ def muralha_da_cidade():
     return m
 
 
+COR.update({"gente_pele": (.60, .33, .19), "gente_escura": (.17, .085, .045), "gente_cabelo": (.05, .028, .015), "gente_linho": (.66, .56, .40),
+            "gente_ocre": (.50, .27, .06), "gente_verde": (.07, .16, .06), "gente_vinho": (.26, .035, .035), "gente_couro": (.13, .065, .03), "gente_azul": (.055, .12, .22)})
+
+
+def morador(semente, pele, roupa, avental, carga):
+    def modelo():
+        m = Malha(semente)
+        for s, y in ((-1, -.10), (1, .12)):      # pernas em passo, de lado para a rua
+            m.viga("gente_couro", (y * 1.2, s * .07, 0), (y * .3, s * .07, .42), .11)
+            m.caixa("gente_couro", (y * 1.2 + .03, s * .07, 0), (.2, .12, .08), .02)
+        m.cil(roupa, (0, 0, .34), .25, .17, .56, 14)
+        m.cil("gente_couro", (0, 0, .60), .213, .208, .06, 14)
+        m.bola(roupa, (0, 0, .88), .19, 12)
+        if avental:
+            m.caixa("gente_linho", (.17, 0, .38), (.07, .24, .42), .02)
+        for s, x in ((-1, .16), (1, -.14)):
+            m.viga(roupa, (0, s * .19, .90), (x, s * .25, .62), .10)
+            m.bola(pele, (x * 1.15, s * .25, .57), .06, 8)
+        m.bola(pele, (0, 0, 1.17), .155, 14)
+        if carga == "chapeu":
+            m.cil("palha", (0, 0, 1.24), .27, .25, .03, 16)
+            m.cil("palha", (0, 0, 1.26), .15, .10, .13, 14)
+        elif carga == "capuz":
+            m.bola(roupa, (-.04, 0, 1.20), .175, 12)
+        else:
+            m.bola("gente_cabelo", (-.04, 0, 1.22), .158, 12)
+        if carga == "feixe":
+            for i in range(7):
+                m.viga("madeira", (-.24 - .05 * (i % 3), -.36, .82 + .06 * (i // 3)), (-.24 - .05 * (i % 3), .36, .84 + .06 * (i // 3)), .05)
+        if carga == "cesto":
+            m.cil("palha", (.27, 0, .60), .13, .17, .17, 14)
+            for i in range(6):
+                m.bola("legume", (.27 + .08 * math.cos(i), .08 * math.sin(i * 1.7), .78), .055, 8)
+        return m
+    modelo.__doc__ = "Morador da vila andando para a direita da tela."
+    return modelo
+
+
+GENTE = dict(px=(96, 96), larg=2.4, base=.42, rot=-18)
 PECAS = {
+    "folk_a": dict(modelo=morador(3101, "gente_pele", "gente_ocre", False, "chapeu"), **GENTE),
+    "folk_b": dict(modelo=morador(3102, "gente_escura", "gente_vinho", True, "cesto"), **GENTE),
+    "folk_c": dict(modelo=morador(3103, "gente_pele", "gente_verde", False, "feixe"), **GENTE),
+    "folk_d": dict(modelo=morador(3104, "gente_escura", "gente_azul", False, "capuz"), **GENTE),
     "lot_empty": dict(modelo=lote_vazio, px=(512, 512), larg=CELULA, base=BASE, rot=-45, escala=1.01),
     "lot_grove": dict(modelo=arvoredo, px=(512, 512), larg=CELULA, base=BASE, rot=-45),
     "edge_grove_a": dict(modelo=beira_a, px=(256, 512), larg=CELULA / 2, base=BASE),

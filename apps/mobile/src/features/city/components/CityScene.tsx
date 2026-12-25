@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
   RefreshControl,
@@ -12,6 +12,7 @@ import type { CityData } from '@castleroyale/contracts';
 import { cityOrder, computeCityLayout, LOTS_ACROSS, type Rect } from '@/features/city/rendering/grid';
 import { useCitySelectionStore } from '@/features/city/state/citySelectionStore';
 import { idleHintFor, needsUpgradeNotice, upgradeState } from '@/features/city/upgradeState';
+import { CityFolk } from './CityFolk';
 import { CitySlot, CitySlotArt, usePlotCaption } from './CitySlot';
 import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
@@ -65,10 +66,12 @@ export type CitySceneProps = {
    */
   notice?: (saysUpgradeOffline: boolean) => ReactNode;
   isRefreshing: boolean;
+  /** The tab is the one on the screen. Behind another, the people of the city stand still. */
+  isInView?: boolean;
   onRefresh: () => void;
 };
 
-export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }: CitySceneProps) {
+export function CityScene({ city, receivedAt, notice, isRefreshing, isInView = true, onRefresh }: CitySceneProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
@@ -283,16 +286,31 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
                   rect={rect}
                 />
               ))}
-              {plots.map(({ slot, construction }, index) => (
-                <CitySlotArt
-                  key={slot.slot}
-                  slot={slot}
-                  plot={layout.plots[index]!}
-                  isBuilding={construction !== null}
-                  isSelected={selectedSlot === slot.slot}
-                  isPressed={pressedSlot === slot.slot}
-                />
-              ))}
+              {plots.map(({ slot, construction }, index) => {
+                // Whoever walks a street is in front of the row behind it, and behind the next.
+                const row = layout.streets.findIndex(
+                  (_, street) => layout.rowStarts[street + 1] === index,
+                );
+                return (
+                  <Fragment key={slot.slot}>
+                    {row >= 0 && (
+                      <CityFolk
+                        street={layout.streets[row]!}
+                        row={row}
+                        picture={layout.picture}
+                        isInView={isInView}
+                      />
+                    )}
+                    <CitySlotArt
+                      slot={slot}
+                      plot={layout.plots[index]!}
+                      isBuilding={construction !== null}
+                      isSelected={selectedSlot === slot.slot}
+                      isPressed={pressedSlot === slot.slot}
+                    />
+                  </Fragment>
+                );
+              })}
               {/* What the last row has over: trees, so the scene does not end in a hole. */}
               {layout.groves.map((rect, index) => (
                 <Piece key={index} testID="city-grove" source={GROVE} rect={rect} />

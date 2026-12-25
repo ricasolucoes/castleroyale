@@ -7,6 +7,7 @@ import { CATALOGUES, SUPPORTED_LOCALES } from '@castleroyale/localization';
 import { ApiError, apiRequest } from '../src/api/client';
 import CityScreen from '../app/(tabs)/city';
 
+jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('../src/api/client', () => ({
   ...jest.requireActual('../src/api/client'),
   apiRequest: jest.fn(),

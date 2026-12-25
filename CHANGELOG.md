@@ -25,6 +25,8 @@
       formulário de fundação mostra as regras e o que falta preencher
 - [x] **Mapa do mundo** — terreno, matas, serras, rio, estrada e castelos em 3D no lugar dos
       símbolos sobre quadrados, com o nome do governador e a sigla da aliança em cada cidade
+- [x] **Cidade** — prédios assentados na grama, sem a moldura de pedra em volta de cada lote,
+      trilhas de terra no lugar da malha de calçamento e moradores andando pelas ruas
 - [x] **Cidades no mapa** — a folha diz se a cidade é sua ou de outro jogador, e a sua tem
       "Entrar na cidade"
 - [x] **Militar e Aliança sem conexão** — os dados continuam na tela, com aviso
