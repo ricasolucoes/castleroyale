@@ -20,9 +20,10 @@ const GUARD: Artwork = {
 };
 
 /**
- * On a tablet the guard stands beside the numbers, down to the end of the screen.
- * With larger system text the power takes the whole width above both, because eight
- * digits no longer fit the column and would break in the middle.
+ * On a tablet the guard takes the height the numbers leave, standing on the power and
+ * the troops, which share the width at the end of the screen. With larger system text
+ * they go one under the other, because eight digits no longer fit half of it and would
+ * break in the middle.
  */
 export function Garrison({ military }: { military: MilitaryData }) {
   const theme = useTheme();
@@ -32,15 +33,11 @@ export function Garrison({ military }: { military: MilitaryData }) {
   const display = theme.typography.display;
   const styles = StyleSheet.create({
     summary: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.lg },
-    columns: { flexGrow: 1, flexDirection: 'row', gap: theme.spacing.xl },
-    // Four to five: the narrowest tablet still holds eight digits on one line.
-    numbers: {
-      flexGrow: 4,
-      flexShrink: 1,
-      flexBasis: 0,
-      gap: theme.spacing.xl,
-    },
-    guardColumn: { flexGrow: 5, flexShrink: 1, flexBasis: 0 },
+    columns: { flexDirection: 'row', gap: theme.spacing.lg },
+    column: { flex: 1, gap: theme.spacing.sm },
+    stacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+    // As tall as the lone unit beside it, but never stretched along a list of them.
+    powerCard: { flexGrow: 1, justifyContent: 'center', gap: theme.spacing.xs },
     // One and a half times the largest token, which phones already use here.
     power: isTablet
       ? { fontSize: display.size * 1.5, lineHeight: display.lineHeight * 1.5 }
@@ -56,7 +53,7 @@ export function Garrison({ military }: { military: MilitaryData }) {
       paddingHorizontal: theme.spacing.md,
       paddingVertical: isTablet ? theme.spacing.lg : theme.spacing.md,
     },
-    // Stacked on a tablet, where the guard takes more than half the width.
+    // Stacked on a tablet, where the list has half the width.
     unitLine: isTablet
       ? { gap: theme.spacing.xs }
       : { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.md },
@@ -75,25 +72,17 @@ export function Garrison({ military }: { military: MilitaryData }) {
 
   // One size up on a tablet, but still the weight of supporting text.
   const smallVariant = isTablet ? 'heading' : 'label';
-  const power = (
-    <Card style={styles.summary}>
-      <View accessible style={styles.copy}>
-        <Text variant={smallVariant} color={theme.color.text.secondary} style={styles.supporting}>
-          {t('military.power')}
-        </Text>
-        <Text variant="display" style={styles.power}>{number(military.total_power)}</Text>
-        <Text variant={smallVariant} color={theme.color.text.secondary} style={styles.supporting}>
-          {t('military.garrison', { city })}
-        </Text>
-      </View>
-      {!isTablet && (
-        <Image aria-hidden source={GUARD.source} resizeMode="contain" style={styles.guard} />
-      )}
-    </Card>
+  const powerValue = (
+    <>
+      <Text variant="display" style={styles.power}>{number(military.total_power)}</Text>
+      <Text variant={smallVariant} color={theme.color.text.secondary} style={styles.supporting}>
+        {t('military.garrison', { city })}
+      </Text>
+    </>
   );
 
   const troops = (
-    <View style={styles.section}>
+    <>
       <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'}>
         {t('military.units')}
       </Text>
@@ -154,34 +143,58 @@ export function Garrison({ military }: { military: MilitaryData }) {
           );
         })}
       </RowList>
-      <Text
-        variant={isTablet ? 'body' : 'label'}
-        color={theme.color.text.secondary}
-        style={styles.supporting}
-      >
-        {noTraining}
-      </Text>
-    </View>
+    </>
+  );
+
+  const note = (
+    <Text
+      variant={isTablet ? 'body' : 'label'}
+      color={theme.color.text.secondary}
+      style={styles.supporting}
+    >
+      {noTraining}
+    </Text>
   );
 
   if (!isTablet) {
     return (
       <>
-        {power}
-        {troops}
+        <Card style={styles.summary}>
+          <View accessible style={styles.copy}>
+            <Text variant="label" color={theme.color.text.secondary} style={styles.supporting}>
+              {t('military.power')}
+            </Text>
+            {powerValue}
+          </View>
+          <Image aria-hidden source={GUARD.source} resizeMode="contain" style={styles.guard} />
+        </Card>
+        <View style={styles.section}>
+          {troops}
+          {note}
+        </View>
       </>
     );
   }
 
   return (
     <>
-      {hasLargeText && power}
-      <View testID="garrison-columns" style={styles.columns}>
-        <View style={styles.numbers}>
-          {!hasLargeText && power}
-          {troops}
+      <FittedArt testID="garrison-guard" art={GUARD} isStanding />
+      <View style={styles.section}>
+        <View
+          testID="garrison-columns"
+          style={[
+            styles.columns,
+            units.length > 1 && { alignItems: 'flex-start' },
+            hasLargeText && { flexDirection: 'column', alignItems: 'stretch' },
+          ]}
+        >
+          <View accessible style={[styles.column, hasLargeText && styles.stacked]}>
+            <Text variant="title">{t('military.power')}</Text>
+            <Card style={styles.powerCard}>{powerValue}</Card>
+          </View>
+          <View style={[styles.column, hasLargeText && styles.stacked]}>{troops}</View>
         </View>
-        <FittedArt testID="garrison-guard" art={GUARD} isStanding style={styles.guardColumn} />
+        {note}
       </View>
     </>
   );

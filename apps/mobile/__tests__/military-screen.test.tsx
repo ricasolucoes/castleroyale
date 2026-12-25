@@ -125,24 +125,43 @@ describe('military screen', () => {
       expect(screen.queryByTestId('garrison-columns')).toBeNull();
     });
 
-    it('goes from edge to edge on a tablet, with a larger power and the guard beside the troops', async () => {
+    it('goes from edge to edge on a tablet, with a larger power and the guard above the numbers', async () => {
       await openOn(820, 1180);
       expect(maxWidth()).toBeUndefined();
       expect(powerSize()).toBe(48);
       expect(screen.getByTestId('garrison-columns')).toBeTruthy();
-      // The troop's text starts on the same line as the card above it.
+      const order = screen
+        .getAllByTestId(/^garrison-/, HIDDEN)
+        .map((block) => block.props['testID'] as string);
+      expect(order).toEqual(['garrison-guard', 'garrison-columns']);
+      // The same side padding as the card beside it.
       const row = screen.UNSAFE_getAllByProps({ role: 'listitem' })[0]!;
       expect(flat(row.props['style'])).toMatchObject({ paddingHorizontal: 12 });
     });
 
     it.each([
-      ['beside the guard, with the troops', 1, true],
-      ['across the screen with larger system text', 2, false],
-    ])('puts the power %s', async (_name, fontScale, isInColumn) => {
+      ['beside the troops', 1, 'row'],
+      ['above the troops with larger system text', 2, 'column'],
+    ])('puts the power %s', async (_name, fontScale, direction) => {
       await openOn(820, 1180, 1, fontScale);
-      const columns = within(screen.getByTestId('garrison-columns'));
-      expect(columns.queryByText('6.800') !== null).toBe(isInColumn);
-      expect(columns.getByText('340 unidades')).toBeTruthy();
+      const columns = screen.getByTestId('garrison-columns');
+      expect(flat(columns.props['style']).flexDirection).toBe(direction);
+      expect(within(columns).getByText('6.800')).toBeTruthy();
+      expect(within(columns).getByText('340 unidades')).toBeTruthy();
+    });
+
+    it.each([
+      ['as tall as a lone unit', 1, undefined],
+      ['at its own height beside several', 2, 'flex-start'],
+    ])('keeps the power card %s', async (_name, count, alignItems) => {
+      const size = { width: 820, height: 1180, scale: 1, fontScale: 1 };
+      Dimensions.set({ window: size, screen: size });
+      request.mockResolvedValue(
+        military(...Array.from({ length: count }, (_, index) => unit(`u${index}`, 1))),
+      );
+      open();
+      const columns = await screen.findByTestId('garrison-columns');
+      expect(flat(columns.props['style']).alignItems).toBe(alignItems);
     });
 
     it('stands the guard on the end of the room it is given', async () => {

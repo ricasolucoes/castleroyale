@@ -146,6 +146,7 @@
     "city_alliance": "Alianza {tag}",
     "your_alliance": "Tu alianza: {tag}",
     "city_no_alliance": "Sin alianza",
+    "city_no_actions": "Aún no hay acciones para las ciudades de otros jugadores.",
     "map_error": "No se pudo cargar el mapa.",
     "map_empty": "Aún no hay territorio aquí.",
     "map_empty_hint": "El mapa alrededor de tu ciudad aún no está disponible.",
@@ -227,7 +228,9 @@
     "creating": "Fundando...",
     "you": "tú",
     "no_joining": "Todavía no es posible recibir a otros miembros.",
-    "create_conflict": "No se pudo fundar la alianza ahora. Inténtalo de nuevo."
+    "create_conflict": "No se pudo fundar la alianza ahora. Inténtalo de nuevo.",
+    "name_maybe_taken": "Nombre quizá en uso.",
+    "tag_maybe_taken": "Sigla quizá en uso."
   },
   "resources": {
     "food": "Comida",

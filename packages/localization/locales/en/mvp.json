@@ -146,6 +146,7 @@
     "city_alliance": "Alliance {tag}",
     "your_alliance": "Your alliance: {tag}",
     "city_no_alliance": "No alliance",
+    "city_no_actions": "There are no actions for other players' cities yet.",
     "map_error": "The map could not be loaded.",
     "map_empty": "No territory here yet.",
     "map_empty_hint": "The map around your city is not available yet.",
@@ -227,7 +228,9 @@
     "creating": "Creating...",
     "you": "you",
     "no_joining": "Other members cannot join yet.",
-    "create_conflict": "The alliance could not be created right now. Try again."
+    "create_conflict": "The alliance could not be created right now. Try again.",
+    "name_maybe_taken": "The name may be in use.",
+    "tag_maybe_taken": "The tag may be in use."
   },
   "resources": {
     "food": "Food",

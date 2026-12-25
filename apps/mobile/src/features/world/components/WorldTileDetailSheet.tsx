@@ -118,6 +118,7 @@ export function WorldTileDetailSheet({
               {t(`world.terrain_desc_${tile.terrain}`)}
             </SheetText>
           </View>
+          {city && !city.is_player_city && <SheetText>{t('world.city_no_actions')}</SheetText>}
         </>
       )}
     </>

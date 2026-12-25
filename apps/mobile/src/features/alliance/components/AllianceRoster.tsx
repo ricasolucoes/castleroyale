@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { AllianceData } from '@castleroyale/contracts';
 
@@ -22,7 +22,8 @@ type AllianceRosterProps = {
 
 /**
  * On a tablet the members go down two columns, so a name stays close to its rank
- * and a full alliance takes half the scroll. A single member takes one of them.
+ * and a full alliance takes half the scroll. A single member takes one of them, and
+ * the other says why there is nobody else.
  */
 export function AllianceRoster({ alliance, members, playerId }: AllianceRosterProps) {
   const theme = useTheme();
@@ -33,11 +34,25 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
   const textStyle = { fontWeight: theme.typography.body.weight } as const;
   const half = Math.ceil(members.length / 2);
   const isRoomy = isTablet && half <= SHORT_COLUMN;
+  const isAlone = isTablet && members.length === 1;
+  const hasLargeText = useWindowDimensions().fontScale > 1;
+  const display = theme.typography.display;
   const styles = StyleSheet.create({
-    identity: { gap: theme.spacing.xs },
+    // The height the embassy cannot use is shared above it, and above and below the name.
+    identity: { gap: theme.spacing.xs, ...(isRoomy && { marginVertical: 'auto' }) },
+    // The size of the military power, unless the system already enlarges the text.
+    allianceName: isRoomy && !hasLargeText
+      ? { fontSize: display.size * 1.5, lineHeight: display.lineHeight * 1.5 }
+      : {},
     section: { gap: theme.spacing.sm },
     columns: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.lg },
     column: { flex: 1 },
+    // The name over the rank, for the one card of the screen.
+    loneMember: {
+      gap: theme.spacing.xs,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.xl,
+    },
     member: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -67,12 +82,12 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
         accessible
         role="listitem"
         aria-label={[member.player_name, you, role].filter(Boolean).join(', ')}
-        style={styles.member}
+        style={isAlone ? styles.loneMember : styles.member}
       >
-        <Text variant={textVariant} style={styles.name}>
+        <Text variant={isAlone ? 'title' : textVariant} style={!isAlone && styles.name}>
           {member.player_name}
           {you && (
-            <Text variant={textVariant} color={theme.color.text.secondary} style={textStyle}>
+            <Text variant={isAlone ? 'title' : textVariant} color={theme.color.text.secondary} style={textStyle}>
               {' '}
               ({you})
             </Text>
@@ -88,7 +103,7 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
             />
           )}
           <Text
-            variant={isTablet ? 'body' : 'label'}
+            variant={isAlone ? 'heading' : isTablet ? 'body' : 'label'}
             color={leads ? theme.color.text.primary : theme.color.text.secondary}
           >
             {role}
@@ -100,8 +115,12 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
 
   return (
     <>
+      {isTablet && (
+        <FittedArt testID="alliance-art" art={EMBASSY_ART} isFeatured={isRoomy} />
+      )}
+
       <View accessible style={styles.identity}>
-        <Text variant="title">
+        <Text variant="title" style={styles.allianceName}>
           [{alliance.tag}] {alliance.name}
         </Text>
         <Text variant={textVariant} color={theme.color.text.secondary} style={textStyle}>
@@ -112,26 +131,29 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
         </Text>
       </View>
 
-      {isTablet && <FittedArt testID="alliance-art" art={EMBASSY_ART} />}
-
       <View style={styles.section}>
         <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'}>
           {t('alliance.roster')}
         </Text>
-        <View testID="alliance-roster" style={styles.columns}>
+        <View
+          testID="alliance-roster"
+          style={[styles.columns, isAlone && { alignItems: 'center' }]}
+        >
           {columns.map((column, index) => (
             <View key={index} style={styles.column}>
               {column.length > 0 && (
                 <RowList label={t('alliance.roster')}>{column.map(row)}</RowList>
               )}
+              {isAlone && index === 1 && (
+                <Text variant={textVariant} color={theme.color.text.secondary} style={textStyle}>
+                  {t('alliance.no_joining')}
+                </Text>
+              )}
             </View>
           ))}
         </View>
-        {alliance.member_count === 1 && (
-          <Text
-            variant={isTablet ? 'body' : 'label'}
-            color={theme.color.text.secondary}
-          >
+        {alliance.member_count === 1 && !isAlone && (
+          <Text variant={isTablet ? 'body' : 'label'} color={theme.color.text.secondary}>
             {t('alliance.no_joining')}
           </Text>
         )}

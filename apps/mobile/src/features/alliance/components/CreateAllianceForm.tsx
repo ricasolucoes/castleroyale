@@ -42,6 +42,13 @@ function describeFailure(error: unknown): FormErrors {
   // Not about the name or the tag: a taken one has its own code, which does not
   // say which of the two it is.
   if (error.code === 'CONFLICT') return { form: 'alliance.create_conflict' };
+  if (error.code === 'ALLIANCE_NAME_TAKEN') {
+    return {
+      name: 'alliance.name_maybe_taken',
+      tag: 'alliance.tag_maybe_taken',
+      form: 'errors.ALLIANCE_NAME_TAKEN',
+    };
+  }
   if (error.code !== 'VALIDATION_FAILED') return { form: `errors.${error.code}` };
 
   // The contract names the field but not the rule, so the message is the whole rule.
@@ -80,6 +87,11 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
     action: { gap: theme.spacing.sm },
   });
 
+  /** What still stands once a field is edited. A refusal of the pair falls with either one. */
+  function keepError(field: 'name' | 'tag') {
+    setErrors((current) => (current.form ? {} : { [field]: current[field] }));
+  }
+
   function found() {
     // The ref closes the gap between a tap and the render that disables the button.
     if (missing || isSending.current) return;
@@ -109,13 +121,14 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
             label={t('alliance.name_label')}
             hint={t('alliance.name_hint')}
             error={errors.name && t(errors.name)}
+            aria-invalid={Boolean(errors.name)}
             autoCapitalize="words"
             autoCorrect={false}
             editable={!isPending}
             maxLength={NAME.max}
             onChangeText={(value) => {
               setName(value);
-              setErrors((current) => ({ tag: current.tag }));
+              keepError('tag');
             }}
             onSubmitEditing={() => tagInput.current?.focus()}
             placeholder={t('alliance.name_placeholder')}
@@ -131,13 +144,14 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
             label={t('alliance.tag_label')}
             hint={t('alliance.tag_hint')}
             error={errors.tag && t(errors.tag)}
+            aria-invalid={Boolean(errors.tag)}
             autoCapitalize="characters"
             autoCorrect={false}
             editable={!isPending}
             maxLength={TAG.max}
             onChangeText={(value) => {
               setTag(value.toUpperCase());
-              setErrors((current) => ({ name: current.name }));
+              keepError('name');
             }}
             onFocus={onTagFocus}
             onSubmitEditing={found}

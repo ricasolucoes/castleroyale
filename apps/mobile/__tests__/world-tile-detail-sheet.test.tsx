@@ -223,6 +223,43 @@ describe('WorldTileDetailSheet', () => {
     expect(onHeightChange).toHaveBeenLastCalledWith(0);
   });
 
+  describe('the note that there is nothing to do there', () => {
+    const NOTE = 'world.city_no_actions';
+    const city = { id: 'c', name_key: 'n', x: 10, y: 20, is_player_city: false };
+    const show = (shown: WorldMapCity | null, status: 'ready' | 'error' = 'ready') =>
+      render(
+        <WorldTileDetailSheet
+          tile={status === 'ready' ? mockTile : null}
+          status={status}
+          open
+          city={shown}
+          playerTag="AUR"
+          onClose={jest.fn()}
+          onRetry={jest.fn()}
+          onReset={jest.fn()}
+          onEnterCity={jest.fn()}
+        />,
+      );
+
+    it.each<[string, WorldMapCity]>([
+      ['of another alliance', { ...city, player_name: 'Leonor', alliance_tag: 'LOBO' }],
+      ['of no alliance', { ...city, player_name: 'Leonor', alliance_tag: null }],
+      ["of the player's alliance", { ...city, player_name: 'Leonor', alliance_tag: 'AUR' }],
+      ['from a server that does not name its owner', city],
+    ])('closes the sheet of a city %s, within reach of a screen reader', (_whose, shown) => {
+      const texts = show(shown).getAllByText(/^world\./, { includeHiddenElements: false });
+      expect(texts.at(-1)).toHaveTextContent(NOTE);
+    });
+
+    it.each<[string, WorldMapCity | null, 'ready' | 'error']>([
+      ["the player's own city", { ...city, is_player_city: true }, 'ready'],
+      ['a terrain without a city', null, 'ready'],
+      ['a tile that failed to load, which has a button', city, 'error'],
+    ])('is not on %s', (_what, shown, status) => {
+      expect(show(shown, status).queryByText(NOTE)).toBeNull();
+    });
+  });
+
   describe('the terrain under a city', () => {
     const props = {
       open: true,

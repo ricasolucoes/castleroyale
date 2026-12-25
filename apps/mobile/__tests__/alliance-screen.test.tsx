@@ -70,6 +70,9 @@ const founding = () => request.mock.calls.filter(([, init]) => init?.method === 
 const cta = () => screen.getByRole('button', { name: 'Fundar aliança' });
 const type = (label: string, value: string) =>
   fireEvent.changeText(screen.getByLabelText(label), value);
+/** Whether the name and the tag, in this order, are marked as wrong for a screen reader. */
+const invalid = () =>
+  ['Nome', 'Sigla'].map((label) => screen.getByLabelText(label).props['aria-invalid'] as boolean);
 async function openFilled() {
   request.mockResolvedValueOnce(NONE);
   open();
@@ -215,8 +218,8 @@ describe('founding an alliance', () => {
   });
 
   it.each([
-    ['a taken name', apiError('ALLIANCE_NAME_TAKEN'), 'Nome ou sigla já em uso. Troque um deles.'],
     ['a conflict', apiError('CONFLICT'), 'Não foi possível fundar a aliança agora. Tente novamente.'],
+    ['a server error', apiError('SERVER_ERROR'), 'Erro no servidor. Tente novamente em instantes.'],
     ['no connection', new TypeError('x'), 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.'],
   ])('keeps what was typed after %s, and drops the message on edit', async (_case, error, message) => {
     await openFilled();
@@ -226,10 +229,33 @@ describe('founding an alliance', () => {
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.getByLabelText('Sigla').props['value']).toBe('AUR');
     expect(cta()).toBeEnabled();
-    // The server does not say which of the two is taken, so neither is marked.
+    // Not about what was typed, so no field is marked.
     expect(screen.queryByTestId('icon-alert-circle-outline', HIDDEN)).toBeNull();
+    expect(invalid()).toEqual([false, false]);
     type('Nome', 'Guardiões II');
     expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it.each([
+    ['Nome', 'Guardiões II'],
+    ['Sigla', 'AUR2'],
+  ])('marks both fields when one is taken, until %s is edited', async (field, value) => {
+    await openFilled();
+    request.mockRejectedValueOnce(apiError('ALLIANCE_NAME_TAKEN'));
+    fireEvent.press(cta());
+
+    // The server does not say which of the two it is, and neither does the form.
+    expect(await screen.findByText('Nome ou sigla já em uso. Troque um deles.')).toBeTruthy();
+    expect(screen.getByText('Nome talvez em uso.')).toBeTruthy();
+    expect(screen.getByText('Sigla talvez em uso.')).toBeTruthy();
+    expect(invalid()).toEqual([true, true]);
+    expect(screen.getByLabelText('Nome')).toHaveProp('value', ' Guardiões ');
+    expect(screen.getByLabelText('Sigla')).toHaveProp('value', 'AUR');
+    expect(cta()).toBeEnabled();
+
+    type(field, value);
+    expect(screen.queryByText(/em uso/)).toBeNull();
+    expect(invalid()).toEqual([false, false]);
   });
 
   it('puts a refused field next to the field', async () => {
@@ -353,6 +379,40 @@ describe('the alliance on a tablet', () => {
 
     act(() => showOn(360, 800));
     expect(screen.queryByTestId('alliance-art', HIDDEN_ART)).toBeNull();
+  });
+
+  it('gives a lone member half the width and says in the other why nobody else is there', async () => {
+    showOn(820, 1180);
+    request.mockResolvedValue(withMembers(1));
+    open();
+    const roster = within(await screen.findByTestId('alliance-roster'));
+    expect(roster.getByLabelText('Jogador 1, você, Líder')).toBeTruthy();
+    expect(roster.getByText('Ainda não é possível receber outros membros.')).toBeTruthy();
+    expect(screen.getAllByText('Ainda não é possível receber outros membros.')).toHaveLength(1);
+  });
+
+  it.each([
+    [1, 1, 48],
+    [7, 1, 48],
+    [50, 1, 24],
+    [1, 2, 24],
+  ])('with %i members and text at %i, writes the name at %i', async (count, fontScale, size) => {
+    const tablet = { width: 820, height: 1180, scale: 1, fontScale };
+    Dimensions.set({ window: tablet, screen: tablet });
+    request.mockResolvedValue(withMembers(count));
+    open();
+    const name = await screen.findByText('[AUR] Guardiões');
+    expect(StyleSheet.flatten(name.props['style']).fontSize).toBe(size);
+  });
+
+  it('takes no more height for the embassy than its own pixels fill', async () => {
+    const size = { width: 744, height: 1133, scale: 2, fontScale: 1 };
+    Dimensions.set({ window: size, screen: size });
+    request.mockResolvedValue(withMembers(1));
+    open();
+    await screen.findByText('Membros');
+    const art = StyleSheet.flatten(screen.getByTestId('alliance-art', HIDDEN_ART).props['style']);
+    expect(art.maxHeight).toBe((1039 - 245) / 2 + 32 * 2);
   });
 
   it('starts a full roster right after the name, with no room kept for the embassy', async () => {
