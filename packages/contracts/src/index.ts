@@ -29,6 +29,7 @@ export type WorldList = components['schemas']['WorldList'];
 export type WorldOption = components['schemas']['WorldOption'];
 export type Construction = components['schemas']['Construction'];
 export type WorldData = components['schemas']['WorldData'];
+export type WorldMapCity = components['schemas']['WorldMapCity'];
 export type WorldViewport = components['schemas']['WorldViewport'];
 export type WorldTile = components['schemas']['WorldTile'];
 export type MilitaryData = components['schemas']['MilitaryData'];

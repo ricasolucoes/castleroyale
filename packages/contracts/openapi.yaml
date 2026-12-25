@@ -885,6 +885,16 @@ components:
           $ref: '#/components/schemas/ResourceBundle'
         build_time_seconds:
           type: integer
+        next_level_effects:
+          type: array
+          description: >-
+            The effects in force at the next level, in the same shape as a
+            technology level's effects. They replace the current level's effects;
+            the value is not the gain over it. Empty when the building is at max
+            level or when the next level has no effect. Optional: servers older
+            than this field omit it.
+          items:
+            $ref: '#/components/schemas/TechnologyEffect'
 
     CitySlot:
       type: object
@@ -1147,6 +1157,16 @@ components:
           type: integer
         is_player_city:
           type: boolean
+        player_name:
+          type: [string, 'null']
+          description: >-
+            Display name of the governor who owns the city. Optional: servers
+            older than this field omit it.
+        alliance_tag:
+          type: [string, 'null']
+          description: >-
+            Tag of the owner's alliance, or null when the owner has none.
+            Optional: servers older than this field omit it.
 
     WorldData:
       type: object

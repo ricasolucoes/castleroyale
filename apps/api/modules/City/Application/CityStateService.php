@@ -87,6 +87,7 @@ final readonly class CityStateService
                         (int) ($next['build_time_seconds'] ?? 0),
                         (int) config('game.time_scale'),
                     ),
+                    'next_level_effects' => $this->catalog->levelEffects($next),
                 ];
             }
 

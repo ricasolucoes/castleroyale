@@ -452,6 +452,8 @@ export interface components {
             max_level: number;
             next_level_cost: components["schemas"]["ResourceBundle"];
             build_time_seconds: number;
+            /** @description The effects in force at the next level, in the same shape as a technology level's effects. They replace the current level's effects; the value is not the gain over it. Empty when the building is at max level or when the next level has no effect. Optional: servers older than this field omit it. */
+            next_level_effects?: components["schemas"]["TechnologyEffect"][];
         };
         /** @description One plot of the city's fixed build roster. The array is always returned in full and in roster order; an empty plot is an entry, not an omission. */
         CitySlot: {
@@ -568,6 +570,10 @@ export interface components {
             x: number;
             y: number;
             is_player_city: boolean;
+            /** @description Display name of the governor who owns the city. Optional: servers older than this field omit it. */
+            player_name?: string | null;
+            /** @description Tag of the owner's alliance, or null when the owner has none. Optional: servers older than this field omit it. */
+            alliance_tag?: string | null;
         };
         WorldData: {
             player: components["schemas"]["Player"];

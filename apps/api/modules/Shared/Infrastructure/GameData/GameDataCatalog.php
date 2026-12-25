@@ -341,10 +341,12 @@ final class GameDataCatalog
     }
 
     /**
+     * One level's authored effects; none for a level that does not exist.
+     *
      * @param array<string, mixed>|null $level
      * @return list<array{target:string,operation:string,value:int}>
      */
-    private function levelEffects(?array $level): array
+    public function levelEffects(?array $level): array
     {
         if ($level === null || ! is_array($level['effects'] ?? null)) {
             return [];
