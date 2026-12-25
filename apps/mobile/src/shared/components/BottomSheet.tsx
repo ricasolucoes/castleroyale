@@ -1,11 +1,33 @@
-import { forwardRef, type ReactNode } from 'react';
+import { forwardRef, useMemo, type ReactNode } from 'react';
+import { View } from 'react-native';
 import GorhomBottomSheet, {
+  BottomSheetHandle,
   BottomSheetScrollView,
+  type BottomSheetBackgroundProps,
+  type BottomSheetHandleProps,
   type BottomSheetProps as BaseProps,
 } from '@gorhom/bottom-sheet';
 import { useTheme } from '@/theme';
 
 export type BottomSheetProps = Omit<BaseProps, 'children'> & { children?: ReactNode };
+
+/**
+ * gorhom makes the content, the handle and the background one adjustable element each,
+ * named in English. iOS never goes into the children of such an element, so nothing in
+ * the sheet could be reached with VoiceOver. `null` drops the library's own default.
+ */
+const NOT_AN_ELEMENT = {
+  accessible: false,
+  accessibilityRole: null,
+  accessibilityLabel: null,
+} as const;
+
+/** The corners of gorhom's own background, which cannot be told to stay silent. */
+const CORNER_RADIUS = 15;
+
+function SheetBackground({ pointerEvents, style }: BottomSheetBackgroundProps) {
+  return <View pointerEvents={pointerEvents} style={[{ borderRadius: CORNER_RADIUS }, style]} />;
+}
 
 /**
  * A themed sheet, as tall as its content and scrollable once that content
@@ -20,12 +42,32 @@ export type BottomSheetProps = Omit<BaseProps, 'children'> & { children?: ReactN
  * or call `onClose` with the sheet still on screen.
  */
 export const BottomSheet = forwardRef<GorhomBottomSheet, BottomSheetProps>(
-  ({ backgroundStyle, handleIndicatorStyle, children, ...rest }, ref) => {
+  (
+    {
+      backgroundStyle,
+      handleIndicatorStyle,
+      handleComponent: Handle = BottomSheetHandle,
+      children,
+      ...rest
+    },
+    ref,
+  ) => {
     const theme = useTheme();
+    // A sheet's own handle passes its props on to `BottomSheetHandle`.
+    const SilentHandle = useMemo(
+      () =>
+        Handle &&
+        ((props: BottomSheetHandleProps) => (
+          <Handle {...props} {...NOT_AN_ELEMENT} accessibilityHint={null} />
+        )),
+      [Handle],
+    );
 
     return (
       <GorhomBottomSheet
         ref={ref}
+        {...NOT_AN_ELEMENT}
+        backgroundComponent={SheetBackground}
         backgroundStyle={[
           { backgroundColor: theme.color.surface.raised },
           backgroundStyle,
@@ -35,6 +77,7 @@ export const BottomSheet = forwardRef<GorhomBottomSheet, BottomSheetProps>(
           handleIndicatorStyle,
         ]}
         {...rest}
+        handleComponent={SilentHandle}
       >
         <BottomSheetScrollView>{children}</BottomSheetScrollView>
       </GorhomBottomSheet>

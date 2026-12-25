@@ -84,6 +84,7 @@
     "slot_accessible_empty": "Empty plot",
     "slot_accessible_occupied": "{building}, level {level}",
     "slot_accessible_upgradable": "{building}, level {level}, upgrade available",
+    "slot_accessible_building": "{building}, level {level}, under construction",
     "queue_title": "Construction queue",
     "queue_slots": "{active} of {max} slots in use",
     "queue_accessibility": "Construction queue: {active} of {max} slots in use",
@@ -471,7 +472,12 @@
     "close": "Close",
     "back": "Back",
     "offline": "No connection",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "hours": "{count} hours",
+    "hours_one": "1 hour",
+    "minutes": "{count} minutes",
+    "minutes_one": "1 minute",
+    "hours_and_minutes": "{hours} and {minutes}"
   },
   "intro": {
     "skip": "Skip intro",

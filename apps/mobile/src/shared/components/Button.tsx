@@ -1,14 +1,11 @@
 import React, {
-  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
-  useState,
   type ComponentProps,
   type Ref,
 } from 'react';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Platform,
   Pressable,
@@ -17,6 +14,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useReduceMotion } from '@/shared/utils/useReduceMotion';
 import { useTheme } from '@/theme';
 import { Box } from './Box';
 import { Text } from './Text';
@@ -47,18 +45,8 @@ const NO_PRESSES = {
 
 /** Turns while the action runs; a still hourglass for who asked the system for less motion. */
 function LoadingMark({ color }: { color: string }) {
-  // Empty until the system answers, so nothing turns before it is known to be welcome.
-  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let isCurrent = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((isEnabled) => {
-      if (isCurrent) setReduceMotion(isEnabled);
-    });
-    return () => {
-      isCurrent = false;
-    };
-  }, []);
+  // Empty until the system answers.
+  const reduceMotion = useReduceMotion();
 
   return (
     <View

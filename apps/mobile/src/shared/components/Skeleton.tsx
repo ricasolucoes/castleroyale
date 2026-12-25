@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, type ViewStyle, type DimensionValue } from 'react-native';
+import { useReduceMotion } from '@/shared/utils/useReduceMotion';
 import { useTheme } from '@/theme';
 
 export interface SkeletonProps {
@@ -9,31 +10,31 @@ export interface SkeletonProps {
   style?: ViewStyle;
 }
 
+/** Pulses while something loads; still for who asked the system for less motion. */
 export function Skeleton({ width = '100%', height = 20, borderRadius = 4, style }: SkeletonProps) {
   const theme = useTheme();
+  const reduceMotion = useReduceMotion();
   const opacity = useRef(new Animated.Value(0.3)).current;
 
   useEffect(() => {
-    // Only animate if the theme's motion allows it (assuming reduce-motion check or similar,
-    // though tokens use 0 for instant, Animated loop ignores tokens without custom logic.
-    // For a simple implementation, we'll loop it unless motion is instant).
-    if (theme.motion.base > 0) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(opacity, {
-            toValue: 0.7,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-          Animated.timing(opacity, {
-            toValue: 0.3,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-        ])
-      ).start();
-    }
-  }, [opacity, theme.motion.base]);
+    if (reduceMotion !== false) return;
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, {
+          toValue: 0.7,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 0.3,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [opacity, reduceMotion]);
 
   return (
     <Animated.View

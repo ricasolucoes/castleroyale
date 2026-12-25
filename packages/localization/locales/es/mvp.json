@@ -84,6 +84,7 @@
     "slot_accessible_empty": "Parcela vacía",
     "slot_accessible_occupied": "{building}, nivel {level}",
     "slot_accessible_upgradable": "{building}, nivel {level}, mejora disponible",
+    "slot_accessible_building": "{building}, nivel {level}, en construcción",
     "queue_title": "Cola de construcción",
     "queue_slots": "{active} de {max} espacios en uso",
     "queue_accessibility": "Cola de construcción: {active} de {max} espacios en uso",
@@ -471,7 +472,12 @@
     "close": "Cerrar",
     "back": "Atrás",
     "offline": "Sin conexión",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "hours": "{count} horas",
+    "hours_one": "1 hora",
+    "minutes": "{count} minutos",
+    "minutes_one": "1 minuto",
+    "hours_and_minutes": "{hours} y {minutes}"
   },
   "intro": {
     "skip": "Saltar introducción",

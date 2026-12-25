@@ -665,9 +665,9 @@ describe('CityScene', () => {
     for (const piece of [back, front]) {
       expect(piece).toEqual({ ...art, position: 'absolute', top: 0, left: 0 });
     }
-    // Said by the plot's own button, as before.
+    // Said by the plot's own button too.
     expect(
-      view.getByLabelText('city.slot_accessible_occupied {"building":"buildings.farm","level":1}'),
+      view.getByLabelText('city.slot_accessible_building {"building":"buildings.farm","level":1}'),
     ).toBeTruthy();
 
     view.rerender(scene([]));

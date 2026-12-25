@@ -84,6 +84,7 @@
     "slot_accessible_empty": "Lote vazio",
     "slot_accessible_occupied": "{building}, nível {level}",
     "slot_accessible_upgradable": "{building}, nível {level}, melhoria disponível",
+    "slot_accessible_building": "{building}, nível {level}, em construção",
     "queue_title": "Fila de construção",
     "queue_slots": "{active} de {max} vagas em uso",
     "queue_accessibility": "Fila de construção: {active} de {max} vagas em uso",
@@ -471,7 +472,12 @@
     "close": "Fechar",
     "back": "Voltar",
     "offline": "Sem conexão",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "hours": "{count} horas",
+    "hours_one": "1 hora",
+    "minutes": "{count} minutos",
+    "minutes_one": "1 minuto",
+    "hours_and_minutes": "{hours} e {minutes}"
   },
   "intro": {
     "skip": "Pular introdução",

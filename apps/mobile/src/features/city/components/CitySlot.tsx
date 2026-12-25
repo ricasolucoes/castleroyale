@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import {
   Image,
   Pressable,
@@ -23,7 +23,7 @@ import { Text } from '@/shared/components/Text';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme, type AppTheme } from '@/theme';
-import { useTranslation } from '@/i18n/useTranslation';
+import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
 import { PlotTimer } from './PlotTimer';
 import { UpgradeArrow } from './UpgradeArrow';
 
@@ -301,6 +301,41 @@ export type CitySlotTileProps = {
 };
 
 /**
+ * Minutes until a deadline, rounded up, and 0 without one. It only changes by the minute,
+ * so a label that carries it is not read again every second.
+ */
+function useMinutesLeft(targetTimestamp: number | null): number {
+  const subscribe = useCallback(
+    (onTick: () => void) => {
+      if (targetTimestamp === null) return () => undefined;
+      const interval = setInterval(() => {
+        onTick();
+        if (Date.now() >= targetTimestamp) clearInterval(interval);
+      }, 1000);
+      return () => clearInterval(interval);
+    },
+    [targetTimestamp],
+  );
+  return useSyncExternalStore(subscribe, () =>
+    targetTimestamp === null ? 0 : Math.max(0, Math.ceil((targetTimestamp - Date.now()) / 60_000)),
+  );
+}
+
+/** "1 hour and 30 minutes": `formatDuration` would be read as a time of day. */
+function spokenDuration(totalMinutes: number, t: TranslateFn): string {
+  const count = (key: string, value: number) =>
+    value === 1 ? t(`common.${key}_one`) : t(`common.${key}`, { count: value });
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return count('minutes', minutes);
+  if (minutes === 0) return count('hours', hours);
+  return t('common.hours_and_minutes', {
+    hours: count('hours', hours),
+    minutes: count('minutes', minutes),
+  });
+}
+
+/**
  * One plot's button: what answers to a touch, and the plate. The picture under it is
  * `CitySlotArt`.
  */
@@ -327,15 +362,20 @@ export function CitySlot({
   const captionFor = usePlotCaption(size);
   const building = slot.building;
 
-  const accessibilityLabel =
+  const minutesLeft = useMinutesLeft(isBuilding ? constructionFinishTimestamp : null);
+  const status = isBuilding ? 'building' : offersUpgrade ? 'upgradable' : 'occupied';
+  const label =
     building === null
       ? t('city.slot_accessible_empty')
-      : t(
-          offersUpgrade
-            ? 'city.slot_accessible_upgradable'
-            : 'city.slot_accessible_occupied',
-          { building: t(building.name_key), level: building.level },
-        );
+      : t(`city.slot_accessible_${status}`, {
+          building: t(building.name_key),
+          level: building.level,
+        });
+  // Its time can be up before the server says so.
+  const accessibilityLabel =
+    building !== null && minutesLeft > 0
+      ? `${label}. ${t('city.construction_finish')} ${spokenDuration(minutesLeft, t)}`
+      : label;
 
   const measured =
     building === null
