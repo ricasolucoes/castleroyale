@@ -7,9 +7,9 @@ import type { CityData } from '@castleroyale/contracts';
 import { CATALOGUES, SUPPORTED_LOCALES } from '@castleroyale/localization';
 import { MIN_TOUCH_TARGET, palette, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
-import { CitySlot } from '../src/features/city/components/CitySlot';
+import { CitySlot, CitySlotArt } from '../src/features/city/components/CitySlot';
 import { CityScene } from '../src/features/city/components/CityScene';
-import { LOT } from '../src/features/city/rendering/grid';
+import { LOT, type CityPlot } from '../src/features/city/rendering/grid';
 import { useCitySelectionStore } from '../src/features/city/state/citySelectionStore';
 
 // The mocked BottomSheet always renders with `accessibilityViewIsModal`
@@ -167,6 +167,30 @@ function buildCity(): CityData {
   } as unknown as CityData;
 }
 
+/** A plot on its own, with the picture as wide as its cell or a little smaller. */
+function plotOf(size: number, picture = size): CityPlot {
+  const base = picture * LOT.base;
+  return {
+    x: size / 2,
+    base,
+    picture: { left: (size - picture) / 2, top: 0, width: picture, height: picture },
+    plateX: size / 2,
+    plateTop: base - picture * 0.12,
+    arrowSide: 'right',
+    areas: [{ left: 0, top: 0, width: size, height: base }],
+  };
+}
+
+/** What a finger meets on a plot: the button itself lets touches through. */
+const touchable = (plot: ReturnType<ReturnType<typeof render>['getByRole']>) =>
+  within(plot).getAllByTestId('city-slot-area')[0]!;
+
+/**
+ * `fireEvent.press` skips a `box-none` view even for a touch on what is inside it, so the
+ * press comes as the click a screen reader and a keyboard send.
+ */
+const press = (plot: Parameters<typeof fireEvent>[0]) => fireEvent(plot, 'click', {});
+
 describe('CityScene', () => {
   beforeEach(() => {
     useCitySelectionStore.setState({ selectedSlot: null });
@@ -215,84 +239,20 @@ describe('CityScene', () => {
     });
 
     for (const button of getAllByRole('button')) {
-      const style = Array.isArray(button.props['style'])
-        ? Object.assign({}, ...button.props['style'].flat(Infinity))
-        : button.props['style'];
-      const { left, right, top, bottom } = button.props['hitSlop'];
-      expect(style.width + left + right).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
-      expect(style.height + top + bottom).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+      // The box crosses its neighbours': only the areas in it are touched.
+      expect(button.props['pointerEvents']).toBe('box-none');
+      const areas = within(button).getAllByTestId('city-slot-area');
+      const { width } = StyleSheet.flatten(areas[0]!.props['style']) as Record<string, number>;
+      const { height } = StyleSheet.flatten(button.props['style']) as Record<string, number>;
+      expect(width).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+      expect(height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+      for (const area of areas) expect(area.props['collapsable']).toBe(false);
     }
   });
 
-  describe('plot height', () => {
+  describe('layout', () => {
     afterEach(() => {
       mockWindow = PHONE;
-    });
-
-    function plotsIn(width: number, height: number, city = buildCity()) {
-      const view = render(
-        <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
-      );
-      fireEvent(view.getByTestId('city-scroll'), 'layout', {
-        nativeEvent: { layout: { width, height, x: 0, y: 0 } },
-      });
-      const scene = within(view.getByTestId('city-scroll'));
-      const plots = scene
-        .queryAllByRole('button')
-        .map((plot) => ({
-          ...(StyleSheet.flatten(plot.props['style']) as { width: number; height: number }),
-          picture: Number(
-            StyleSheet.flatten(within(plot).getByTestId('city-slot-art').props['style']).width,
-          ),
-        }));
-      view.unmount();
-      return plots;
-    }
-
-    it('draws no plot until the scrolling area is measured', () => {
-      const view = render(
-        <CityScene
-          city={buildCity()}
-          receivedAt={Date.now()}
-          isRefreshing={false}
-          onRefresh={jest.fn()}
-        />,
-      );
-      expect(within(view.getByTestId('city-scroll')).queryAllByRole('button')).toHaveLength(0);
-      expect(plotsIn(360, 0)).toHaveLength(0);
-      expect(plotsIn(0, 580)).toHaveLength(0);
-    });
-
-    // The scrolling area of each screen, with and without the notice.
-    it.each([
-      [320, 421.5, PHONE, 0.95],
-      [360, 581, PHONE, 1],
-      [360, 526, PHONE, 1],
-      [412, 695, PHONE, 1],
-      [820, 966, TABLET, 0.95],
-      [820, 911, TABLET, 0.94],
-    ])('shows all five rows at once in %d x %d', (width, height, window, share) => {
-      mockWindow = window;
-      const plots = plotsIn(width, height);
-      expect(plots).toHaveLength(18);
-      expect(plots[0]!.width).toBe(width / 4);
-      expect(new Set(plots.map((plot) => plot.picture)).size).toBe(1);
-      expect(plots[0]!.picture).toBeLessThanOrEqual((width / 4) * 1.06);
-      expect(plots[0]!.picture).toBeGreaterThanOrEqual(Math.floor((width / 4) * share));
-      const rows = [0, 4, 8, 12, 16].map((index) => plots[index]!.height);
-      expect(rows.reduce((sum, row) => sum + row, 0)).toBeLessThanOrEqual(height);
-    });
-
-    it('scrolls full-width pictures when the city outgrows the screen', () => {
-      const city = buildCity();
-      const empty = city.slots.at(-1)!;
-      city.slots = [
-        ...city.slots,
-        ...Array.from({ length: 42 }, (_, index) => ({ ...empty, slot: `plot_${index + 19}` })),
-      ];
-      const plots = plotsIn(360, 581, city);
-      expect(plots[0]).toMatchObject({ width: 90, picture: 95 });
-      expect(plots.reduce((sum, plot) => sum + plot.height / 4, 0)).toBeGreaterThan(581);
     });
 
     function sceneIn(width: number, height: number, city = buildCity()) {
@@ -304,45 +264,126 @@ describe('CityScene', () => {
       });
       return view;
     }
+    const styleOf = (node: { props: Record<string, unknown> }) =>
+      StyleSheet.flatten(node.props['style'] as object) as Record<string, number>;
+    const sceneHeight = (view: ReturnType<typeof render>) =>
+      styleOf(view.getByLabelText('city.scene_accessibility'))['height'];
 
-    it('does not scroll to the transparent foot of the last pictures', () => {
+    it('draws no plot until the scrolling area is measured', () => {
+      for (const [width, height] of [
+        [0, 0],
+        [360, 0],
+        [0, 580],
+      ] as const) {
+        const view = sceneIn(width, height);
+        expect(within(view.getByTestId('city-scroll')).queryAllByRole('button')).toHaveLength(0);
+        expect(view.queryByTestId('city-art')).toBeNull();
+        view.unmount();
+      }
+    });
+
+    // The scrolling area of each screen, with and without the notice.
+    it.each([
+      [360, 581, PHONE, 1.05],
+      [360, 526, PHONE, 1.05],
+      [412, 697, PHONE, 1.05],
+      [820, 964, TABLET, 0.9],
+      [820, 909, TABLET, 0.84],
+    ])('shows the five rows and the whole wall in %d x %d', (width, height, window, share) => {
+      mockWindow = window;
+      const view = sceneIn(width, height);
+      expect(sceneHeight(view)).toBe(height);
+      const wall = styleOf(view.getByTestId('city-wall'));
+      expect(wall['top']! + wall['height']!).toBeCloseTo(height);
+      const pictures = view.getAllByTestId('city-slot-picture').map(styleOf);
+      expect(pictures).toHaveLength(18);
+      expect(pictures[0]!['width']).toBeGreaterThanOrEqual(Math.floor((width / 4) * share));
+      for (const { top, height: side } of pictures) {
+        expect(top! + side! * LOT.base).toBeLessThanOrEqual(wall['top']!);
+      }
+    });
+
+    it('scrolls to the wall when the city outgrows the screen', () => {
+      const city = buildCity();
+      const empty = city.slots.at(-1)!;
+      city.slots = [
+        ...city.slots,
+        ...Array.from({ length: 42 }, (_, index) => ({ ...empty, slot: `plot_${index + 19}` })),
+      ];
+      const view = sceneIn(360, 581, city);
+      expect(sceneHeight(view)).toBeGreaterThan(581);
+      const wall = styleOf(view.getByTestId('city-wall'));
+      expect(wall['top']! + wall['height']!).toBeCloseTo(sceneHeight(view)!);
+      expect(styleOf(view.getAllByTestId('city-slot-picture')[0]!)['width']).toBe(95);
+    });
+
+    it('ends with the wall, with nothing past it to scroll to', () => {
       const ground = sceneIn(820, 966).getByLabelText('city.scene_accessibility');
       expect(StyleSheet.flatten(ground.props['style']).overflow).toBe('hidden');
     });
 
-    it('plants trees in the cells the last row has over, out of touch and of the screen reader', () => {
-      const view = sceneIn(360, 581);
-      const groves = view.getAllByTestId('city-grove');
-      expect(groves).toHaveLength(2);
-      for (const grove of groves) {
-        expect(grove.props['aria-hidden']).toBe(true);
-        expect(grove.props['importantForAccessibility']).toBe('no-hide-descendants');
-        expect(grove.props['pointerEvents']).toBe('none');
-      }
-      view.unmount();
-
-      const full = buildCity();
-      full.slots = full.slots.slice(0, 16);
-      expect(sceneIn(360, 581, full).queryAllByTestId('city-grove')).toHaveLength(0);
+    it('draws the scenery and every building under all the plates, out of touch and of the screen reader', () => {
+      const view = sceneIn(412, 697);
+      const art = view.getByTestId('city-art');
+      expect(art.props['aria-hidden']).toBe(true);
+      expect(art.props['importantForAccessibility']).toBe('no-hide-descendants');
+      expect(art.props['pointerEvents']).toBe('none');
+      const layers = view
+        .getAllByTestId(
+          /^city-(ground|street|gate-road|plaza|wall|edge|slot-art|grove|slot-caption)$/,
+        )
+        .map((node) => String(node.props['testID']));
+      expect(layers.filter((id, index) => id !== layers[index - 1])).toEqual([
+        'city-ground',
+        'city-street',
+        'city-gate-road',
+        'city-plaza',
+        'city-wall',
+        'city-edge',
+        'city-slot-art',
+        'city-slot-caption',
+      ]);
+      expect(within(art).queryAllByTestId('city-slot-caption')).toHaveLength(0);
+      // From the back to the front.
+      const bases = view
+        .getAllByTestId('city-slot-picture')
+        .map(styleOf)
+        .map(({ top, height }) => Math.round(top! + height! * LOT.base));
+      expect(bases).toEqual([...bases].sort((a, b) => a - b));
     });
 
-    it('draws ground, wall and lots in this order, the wall out of flow and out of touch', () => {
-      const view = sceneIn(412, 900);
-      const wall = view.getByTestId('city-wall');
-      expect(wall.props['pointerEvents']).toBe('none');
-      expect(StyleSheet.flatten(wall.props['style'])).toMatchObject({
-        position: 'absolute',
-        bottom: 0,
-        overflow: 'hidden',
-      });
-      const layers = view
-        .getAllByTestId(/^city-(ground|wall|slot-art)$/)
-        .map((node) => String(node.props['testID']));
-      expect(layers.slice(0, 3)).toEqual(['city-ground', 'city-wall', 'city-slot-art']);
-      view.unmount();
+    it('plants trees in the cells the last row has over', () => {
+      expect(sceneIn(360, 581).queryAllByTestId('city-grove')).toHaveLength(0);
+      const city = buildCity();
+      city.slots = city.slots.slice(0, 16);
+      expect(sceneIn(360, 581, city).getAllByTestId('city-grove')).toHaveLength(2);
+    });
 
-      // The lots take it all: no wall rather than a wall over them.
-      expect(sceneIn(320, 421.5).queryByTestId('city-wall')).toBeNull();
+    it('reads the plots as they stand, with the palace in the middle of the second row', () => {
+      const view = sceneIn(360, 581);
+      const buttons = within(view.getByTestId('city-scroll')).getAllByRole('button');
+      expect(buttons[5]!.props['accessibilityLabel']).toContain('buildings.palace');
+      expect(buttons[1]!.props['accessibilityLabel']).toContain('buildings.farm');
+      const palace = styleOf(view.getAllByTestId('city-slot-picture')[5]!);
+      expect(palace['left']! + palace['width']! / 2).toBeCloseTo(180);
+      expect(palace['width']).toBe(95 * 1.25);
+      // Only its place on the screen changes: the plot keeps its number.
+      press(buttons[5]!);
+      expect(useCitySelectionStore.getState().selectedSlot).toBe('plot_01');
+      const kerb = within(view.getAllByTestId('city-slot-picture')[5]!);
+      expect(kerb.getAllByTestId('city-slot-selection')).toHaveLength(2);
+      expect(view.getAllByTestId('city-slot-selection')).toHaveLength(2);
+    });
+
+    it('answers in the picture while a finger is on the plot', () => {
+      const view = sceneIn(360, 581);
+      const farm = touchable(within(view.getByTestId('city-scroll')).getAllByRole('button')[1]!);
+      const opacity = () => styleOf(view.getAllByTestId('city-slot-picture')[1]!)['opacity'];
+      expect(opacity()).toBe(1);
+      fireEvent(farm, 'pressIn');
+      expect(opacity()).toBe(0.75);
+      fireEvent(farm, 'pressOut');
+      expect(opacity()).toBe(1);
     });
   });
 
@@ -358,7 +399,7 @@ describe('CityScene', () => {
     });
 
     const emptyPlotIndex = city.slots.findIndex((slot) => slot.slot === 'plot_07');
-    fireEvent.press(getAllByRole('button')[emptyPlotIndex]!);
+    press(getAllByRole('button')[emptyPlotIndex]!);
 
     expect(useCitySelectionStore.getState().selectedSlot).toBe('plot_07');
     expect(getByText('city.slot_empty')).toBeTruthy();
@@ -421,7 +462,7 @@ describe('CityScene', () => {
 
   it('opens the sheet with building details and the upgrade CTA when an occupied plot is pressed', () => {
     const city = buildCity();
-    const { getByLabelText, getAllByRole, getByText } = render(
+    const { getByLabelText, getByText } = render(
       <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
     );
 
@@ -430,8 +471,7 @@ describe('CityScene', () => {
       nativeEvent: { layout: { width: 390, height: 600, x: 0, y: 0 } },
     });
 
-    const palaceIndex = city.slots.findIndex((slot) => slot.slot === 'plot_01');
-    fireEvent.press(getAllByRole('button')[palaceIndex]!);
+    press(getByLabelText(/^city\.slot_accessible_.*"buildings\.palace"/));
 
     expect(useCitySelectionStore.getState().selectedSlot).toBe('plot_01');
     expect(getByText('progression.level_of {"level":1,"max":10}')).toBeTruthy();
@@ -763,14 +803,18 @@ describe('CitySlot selection', () => {
 
   function draw(slot: CityData['slots'][number], isSelected: boolean, size = 96) {
     const view = render(
-      <CitySlot
-        slot={slot}
-        size={size}
-        isBuilding={false}
-        constructionFinishTimestamp={null}
-        isSelected={isSelected}
-        onPress={jest.fn()}
-      />,
+      <>
+        <CitySlotArt slot={slot} plot={plotOf(size)} isSelected={isSelected} />
+        <CitySlot
+          slot={slot}
+          plot={plotOf(size)}
+          size={size}
+          isBuilding={false}
+          constructionFinishTimestamp={null}
+          isSelected={isSelected}
+          onPress={jest.fn()}
+        />
+      </>,
     );
     const strokes = view
       .queryAllByTestId('city-slot-selection')
@@ -789,7 +833,7 @@ describe('CitySlot selection', () => {
   function captionColors(view: ReturnType<typeof render>) {
     const ink = StyleSheet.flatten(view.getByTestId('city-slot-name').props['style'])
       .color as string;
-    const plate = StyleSheet.flatten(view.getByTestId('city-slot-caption').props['style'])
+    const plate = StyleSheet.flatten(view.getByTestId('city-slot-plate').props['style'])
       .backgroundColor as string;
     return { ink, plate };
   }
@@ -836,51 +880,56 @@ describe('CitySlot selection', () => {
 
   // Plot sizes on 320, 360 and 820pt screens, with the picture whole or a little smaller.
   it.each([
-    [80, 81, 71, PHONE],
-    [90, 123, 90, PHONE],
-    [205, 215, 200, TABLET],
-  ])(
-    'draws a square, whole picture on a %i x %i plot, and holds still when selected',
-    (size, height, picture, window) => {
-      mockWindow = window;
-      try {
-        const place = (isSelected: boolean) => {
-          const view = render(
-            <CitySlot
-              slot={occupied}
-              size={size}
-              height={height}
-              picture={picture}
-              isBuilding={false}
-              constructionFinishTimestamp={null}
-              isSelected={isSelected}
-              onPress={jest.fn()}
-            />,
-          );
-          const node = view.getByLabelText(/^city\.building_image_accessibility/);
-          expect(node.props['resizeMode']).toBe('contain');
-          const plot = StyleSheet.flatten(view.getByRole('button').props['style']);
-          const art = StyleSheet.flatten(node.props['style']);
-          view.unmount();
-          return { plot, art };
-        };
+    [80, 71],
+    [90, 90],
+    [205, 200],
+  ])('draws a square, whole picture on a %ipt plot, and holds still when selected', (size, side) => {
+    const plot = plotOf(size, side);
+    const place = (isSelected: boolean) => {
+      const view = render(<CitySlotArt slot={occupied} plot={plot} isSelected={isSelected} />);
+      const art = view.getByTestId('city-slot-art');
+      expect(art.props['resizeMode']).toBe('contain');
+      expect(StyleSheet.flatten(art.props['style'])).toEqual({ width: side, height: side });
+      const box = StyleSheet.flatten(view.getByTestId('city-slot-picture').props['style']);
+      view.unmount();
+      return box;
+    };
+    expect(place(false)).toEqual({ position: 'absolute', opacity: 1, ...plot.picture });
+    expect(place(true)).toEqual(place(false));
+  });
 
-        expect(place(false)).toEqual({
-          plot: { width: size, height },
-          art: {
-            position: 'absolute',
-            top: 0,
-            left: (size - picture) / 2,
-            width: picture,
-            height: picture,
-          },
-        });
-        expect(place(true)).toEqual(place(false));
-      } finally {
-        mockWindow = PHONE;
-      }
-    },
-  );
+  it('keeps the button around everything that answers to a touch', () => {
+    const plot = {
+      ...plotOf(90),
+      areas: [
+        { left: -5, top: 30, width: 100, height: 70 },
+        { left: 20, top: 4, width: 50, height: 26 },
+      ],
+    };
+    const view = render(
+      <CitySlot
+        slot={occupied}
+        plot={plot}
+        size={90}
+        isBuilding={false}
+        constructionFinishTimestamp={null}
+        onPress={jest.fn()}
+      />,
+    );
+    expect(StyleSheet.flatten(view.getByRole('button').props['style'])).toMatchObject({
+      left: -5,
+      top: 4,
+      width: 100,
+      height: 96,
+    });
+    const areas = view
+      .getAllByTestId('city-slot-area')
+      .map((area) => StyleSheet.flatten(area.props['style']));
+    expect(areas).toEqual([
+      { position: 'absolute', left: 0, top: 26, width: 100, height: 70 },
+      { position: 'absolute', left: 25, top: 0, width: 50, height: 26 },
+    ]);
+  });
 
   /** The plot with a timer or an arrow. */
   function drawAction(
@@ -890,6 +939,7 @@ describe('CitySlot selection', () => {
     const view = render(
       <CitySlot
         slot={occupied}
+        plot={plotOf(size)}
         size={size}
         isBuilding={kind === 'timer'}
         canUpgrade={kind === 'upgrade'}
@@ -903,24 +953,43 @@ describe('CitySlot selection', () => {
   }
 
   it.each([false, true])(
-    'keeps the arrow in the corner under the lot and the timer in the plate (selected: %s)',
+    'keeps the arrow at the side of the lot and the timer in the plate (selected: %s)',
     (isSelected) => {
       const upgrade = drawAction('upgrade', { isSelected });
       // Above the plate whatever its height, so it never covers the name.
       expect(
-        within(upgrade.view.getByTestId('city-slot-lot')).getByTestId('city-slot-upgrade'),
-      ).toBeTruthy();
-      expect(upgrade.plate).toMatchObject({ position: 'absolute', right: 4, bottom: 2 });
+        within(upgrade.view.getByTestId('city-slot-plate')).queryByTestId('city-slot-upgrade'),
+      ).toBeNull();
+      expect(upgrade.plate).toMatchObject({ position: 'absolute', right: 4, bottom: '100%' });
       expect(upgrade.view.queryByTestId('city-slot-timer')).toBeNull();
       upgrade.view.unmount();
 
       const timer = drawAction('timer', { isSelected });
-      const caption = timer.view.getByTestId('city-slot-caption');
+      const caption = timer.view.getByTestId('city-slot-plate');
       expect(within(caption).getByTestId('city-slot-timer')).toBeTruthy();
       expect(StyleSheet.flatten(caption.props['style']).flexDirection).toBe('column');
       expect(timer.view.queryByTestId('city-slot-upgrade')).toBeNull();
     },
   );
+
+  it('keeps the arrow at the corner of the lot when the plate stands aside from the tower', () => {
+    const plot = { ...plotOf(90), plateX: 35, arrowSide: 'left' as const };
+    const { getByTestId } = render(
+      <CitySlot
+        slot={occupied}
+        plot={plot}
+        size={90}
+        isBuilding={false}
+        canUpgrade
+        constructionFinishTimestamp={null}
+        onPress={jest.fn()}
+      />,
+    );
+    const caption = StyleSheet.flatten(getByTestId('city-slot-caption').props['style']);
+    const arrow = StyleSheet.flatten(getByTestId('city-slot-upgrade').props['style']);
+    expect(caption.left).toBe(-10);
+    expect(Number(caption.left) + Number(arrow.left)).toBe(4);
+  });
 
   it.each([
     ['light', false],
@@ -932,7 +1001,7 @@ describe('CitySlot selection', () => {
     const { view, plate } = drawAction('timer', { isSelected });
     expect(plate.backgroundColor).toBeUndefined();
     const { backgroundColor } = StyleSheet.flatten(
-      view.getByTestId('city-slot-caption').props['style'],
+      view.getByTestId('city-slot-plate').props['style'],
     );
     const { color } = StyleSheet.flatten(view.getByText(/^\d\d:\d\d:\d\d$/).props['style']);
     expect(contrast(color as string, backgroundColor as string)).toBeGreaterThanOrEqual(4.5);
@@ -944,7 +1013,7 @@ describe('CitySlot selection', () => {
       nativeEvent: { layout: { width: 85, height: 20, x: 0, y: 0 } },
     });
     const { maxWidth, minWidth } = StyleSheet.flatten(
-      view.getByTestId('city-slot-caption').props['style'],
+      view.getByTestId('city-slot-plate').props['style'],
     );
     expect(maxWidth).toBe(size - 4);
     expect(minWidth).toBeLessThanOrEqual(size - 4);
@@ -955,7 +1024,7 @@ describe('CitySlot selection', () => {
     try {
       const { view } = drawAction('timer', { size: 260 });
       expect(
-        StyleSheet.flatten(view.getByTestId('city-slot-caption').props['style']).flexDirection,
+        StyleSheet.flatten(view.getByTestId('city-slot-plate').props['style']).flexDirection,
       ).toBe('row');
     } finally {
       mockWindow = PHONE;
@@ -1201,6 +1270,7 @@ describe('CitySlot caption', () => {
     const view = render(
       <CitySlot
         slot={occupiedBy(building)}
+        plot={plotOf(size)}
         size={size}
         usesShortName={isShort}
         isBuilding={isBuilding}

@@ -3,7 +3,8 @@ import { render } from '@testing-library/react-native';
 import type { CitySlot as CitySlotData } from '@castleroyale/contracts';
 import { terrainColors } from '@castleroyale/tooling/design-tokens';
 
-import { CitySlot } from '../src/features/city/components/CitySlot';
+import { CitySlot, CitySlotArt } from '../src/features/city/components/CitySlot';
+import type { CityPlot } from '../src/features/city/rendering/grid';
 import { getBuildingAsset } from '../src/features/city/buildingAssets';
 import { HudPanel } from '../src/shared/components/HudPanel';
 
@@ -17,6 +18,16 @@ jest.mock('../src/i18n/useTranslation', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+
+const PLACE: CityPlot = {
+  x: 48,
+  base: 88,
+  picture: { left: 0, top: 0, width: 96, height: 96 },
+  plateX: 48,
+  plateTop: 79,
+  arrowSide: 'right',
+  areas: [{ left: 0, top: 0, width: 96, height: 88 }],
+};
 
 function plot(building: CitySlotData['building']): CitySlotData {
   return { slot: 'plot_01', building } as CitySlotData;
@@ -113,42 +124,34 @@ describe('a plot shows the building, not a glyph', () => {
   });
 
   it('renders the generated artwork for a building that has it', () => {
-    const { getByLabelText } = render(
-      <CitySlot
+    const { getByTestId, queryByTestId } = render(
+      <CitySlotArt
         slot={plot({ code: 'palace', level: 1, name_key: 'buildings.palace', category: 'core' } as CitySlotData['building'])}
-        size={96}
-        isBuilding={false}
-        constructionFinishTimestamp={null}
-        onPress={jest.fn()}
+        plot={PLACE}
       />,
     );
 
-    expect(
-      getByLabelText('city.building_image_accessibility {"building":"buildings.palace"}'),
-    ).toBeTruthy();
+    expect(getByTestId('city-slot-art').props['source']).toBe(getBuildingAsset('palace', 1));
+    expect(queryByTestId('city-slot-glyph')).toBeNull();
   });
 
   it('falls back to the category glyph for a building with no rendered level', () => {
-    const { queryByLabelText } = render(
-      <CitySlot
+    const { getByTestId } = render(
+      <CitySlotArt
         slot={plot({ code: 'tavern', level: 9, name_key: 'buildings.tavern', category: 'economy' } as CitySlotData['building'])}
-        size={96}
-        isBuilding={false}
-        constructionFinishTimestamp={null}
-        onPress={jest.fn()}
+        plot={PLACE}
       />,
     );
 
     // No artwork exists for tavern level 9, and the plot must still render.
-    expect(
-      queryByLabelText('city.building_image_accessibility {"building":"buildings.tavern"}'),
-    ).toBeNull();
+    expect(getByTestId('city-slot-glyph')).toBeTruthy();
   });
 
   it('keeps the plot reachable by its own accessible name', () => {
     const { getByLabelText } = render(
       <CitySlot
         slot={plot(null)}
+        plot={PLACE}
         size={96}
         isBuilding={false}
         constructionFinishTimestamp={null}

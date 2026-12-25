@@ -4,8 +4,8 @@ uso: python3 montagem.py folha PASTA_DOS_PREDIOS [--chao city_ground_3d.jpg] [--
      python3 montagem.py pecas PASTA_DAS_PECAS
      python3 montagem.py prova PASTA_DOS_PREDIOS PASTA_DAS_PECAS SAIDA.png [--tela 412x700]
 folha otimiza todos os PASTA/*-level-*.png e grava folha.png com eles em 512, 206, 64 px e 64 px em cinza;
-sem --chao, o fundo é liso. pecas otimiza lot_empty, lot_grove e city_wall. prova monta a cena em 2x, sem
-alterar os arquivos: chão em cover, 4 colunas, 15 tipos de prédio e 3 lotes vazios, arvoredo e muralha.
+sem --chao, o fundo é liso. pecas otimiza os PNG de peças da cidade que houver na pasta. prova monta a cena antiga, em grade e sem
+ruas, em 2x e sem alterar os arquivos: chão em cover, 4 colunas, 15 tipos de prédio e 3 lotes vazios, arvoredo e muralha.
 """
 import argparse, re, sys
 from pathlib import Path
@@ -150,12 +150,15 @@ def main():
         folha(img, Image.open(a.chao).convert("RGB") if a.chao else None, a.pasta / "folha.png")
         conferir(img, a.pasta)
     elif a.modo == "pecas":
-        for n in ("lot_empty", "lot_grove"):
+        cheias = [n for n in ("lot_empty", "lot_grove", "edge_grove_a", "edge_grove_b") if (a.pasta / f"{n}.png").exists()]
+        planas = [n for n in ("city_street_a", "city_street_b", "city_gate_road", "city_plaza", "city_wall") if (a.pasta / f"{n}.png").exists()]
+        for n in cheias:
             otimizar(a.pasta / f"{n}.png")
-        f = a.pasta / "city_wall.png"
-        if Image.open(f).mode != "P":        # grande demais para cor cheia: 256 cores RGBA
-            paleta(Image.open(f).convert("RGBA")).save(f, optimize=True)
-        conferir({n: Image.open(a.pasta / f"{n}.png").convert("RGBA") for n in ("lot_empty", "lot_grove", "city_wall")}, a.pasta)
+        for n in planas:                     # grandes demais para cor cheia: 256 cores RGBA
+            f = a.pasta / f"{n}.png"
+            if Image.open(f).mode != "P":
+                paleta(Image.open(f).convert("RGBA")).save(f, optimize=True)
+        conferir({n: Image.open(a.pasta / f"{n}.png").convert("RGBA") for n in cheias + planas}, a.pasta)
     else:
         prova(a.predios, a.pecas, a.saida, *map(int, a.tela.split("x")))
 

@@ -75,6 +75,8 @@ export type Caption = Fit & {
   isLevelApart: boolean;
   /** The countdown fits beside the name, and takes no line of its own. */
   isInline: boolean;
+  /** Of the text and the countdown, however they share the plate. */
+  contentWidth: number;
 };
 
 /** The text at the largest size, from its own down to `minSize`, that fits in the lines given. */
@@ -128,12 +130,17 @@ export function measureCaption(
     };
 
   const textHeight = fit.text.split('\n').length * name.lineHeight;
-  const isInline =
-    timer !== null &&
-    !fit.text.includes('\n') &&
-    fit.width + gap + textEms(timer) * digits.size <= width;
+  const timerWidth = timer === null ? 0 : textEms(timer) * digits.size;
+  const inlineWidth = fit.width + gap + timerWidth;
+  const isInline = timer !== null && !fit.text.includes('\n') && inlineWidth <= width;
   let height = textHeight;
   if (isInline) height = Math.max(name.lineHeight, digits.lineHeight);
   else if (timer !== null) height += digits.lineHeight;
-  return { ...fit, height: height + padding, isLevelApart: together === null, isInline };
+  return {
+    ...fit,
+    height: height + padding,
+    isLevelApart: together === null,
+    isInline,
+    contentWidth: isInline ? inlineWidth : Math.max(fit.width, timerWidth),
+  };
 }

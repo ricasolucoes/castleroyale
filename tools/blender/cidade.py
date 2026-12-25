@@ -1,7 +1,7 @@
-"""Peças da cena da Cidade: lote vazio, arvoredo, calçamento e muralha.
+"""Peças da cena da Cidade: lote vazio, arvoredos, chão, ruas, praça do Palácio e muralha.
 
-A tela monta a cena em camadas (chão, lotes e prédios, muralha), porque a altura das
-fileiras muda com o aparelho. Carregado por castelo.py; cada chave de PECAS é um alvo dele.
+A tela monta a cena em camadas (chão, ruas, praça, lotes e prédios, muralha), porque a altura das
+fileiras muda com o aparelho. As ruas são planas: a tela as estica na vertical para o passo das fileiras. Carregado por castelo.py; cada chave de PECAS é um alvo dele.
 
 Campos: modelo (função que devolve Malha; a docstring vira a descrição), px (tamanho da saída),
 larg (unidades na largura; um lote tem 10), base (altura, na imagem, do ponto (0, 0, 0)),
@@ -9,10 +9,19 @@ rot e escala do modelo, lados=False para peça que vai de borda a borda, opaca +
 paleta=True para a peça que montagem.py reduz a 256 cores.
 """
 import math
+import random
 
-from castelo import BASE, CELULA, Malha, capim, lajes
+import bpy
+import numpy as np
+
+from castelo import BASE, CELULA, SEN_ELEV, Malha, Nos, capim, esc
 
 LADO = 5.9               # guia dos prédios; eles usam ESCALA de 1,00 a 1,07, quase todos 1,00 ou 1,02
+ESC_MURO = 1.5           # a muralha tem a escala das torres do Palácio
+RUA = (.140, .158, .175)     # pedra das ruas: fria sob o sol quente, entre o verde do chão e a guia clara dos lotes
+GUIA = (.235, .25, .26)
+BARRO = (.125, .096, .062)
+PRADO = (.078, .099, .048)
 
 
 def lote_vazio():
@@ -56,62 +65,330 @@ def arvoredo():
     return m
 
 
-def calcamento():
-    """Calçamento contínuo com tufos de grama nas juntas, sem lote, muro nem marco."""
-    m = Malha(2903)
+def _materiais():
+    """Materiais do chão da cidade: sem oclusão, porque a peça é plana, e com pouco contraste interno."""
+    def liso(nome, cor, claro, escuro, grao, rel, mancha=None):
+        if nome in bpy.data.materials:
+            return
+        mat = bpy.data.materials.new(nome)
+        mat.use_nodes = True
+        N = Nos(mat)
+        pos = N.n("NewGeometry").outputs["Position"]
+        tom = N.n("Attribute", {"attribute_name": "tom"}).outputs["Fac"]
+        ruido = lambda e, d=3.: N.n("TexNoise", Vector=pos, Scale=e, Detail=d).outputs[0]
+        c = N.mistura(tom, esc(cor, escuro), esc(cor, claro))
+        c = N.mistura(N.faixa(ruido(grao, 4.), .45, .72, 0, .45), c, esc(cor, .6))
+        for escala, a, b, forca, outra in mancha or ():
+            c = N.mistura(N.faixa(ruido(escala, 6.), a, b, 0, forca), c, outra)
+        b = N.n("BsdfPrincipled", Base_Color=c, Roughness=.9, Normal=N.n("Bump", Strength=rel, Distance=.05, Height=ruido(grao * 1.6, 4.)).outputs[0])
+        N.n("OutputMaterial", i0=b.outputs[0])
+    liso("rua_pedra", RUA, 1.22, .74, 3.5, .3)
+    liso("rua_guia", GUIA, 1.15, .8, 3.5, .3)
+    liso("rua_terra", BARRO, 1.1, .9, 2.2, .5, ((6., .55, .7, .4, esc(BARRO, 1.5)),))
+    liso("prado", PRADO, 1., 1., 4.5, .9, ((.13, .44, .62, .55, esc(PRADO, .72)), (.21, .54, .70, .75, esc(BARRO, .9)), (1.3, .50, .64, .5, esc(BARRO, .85)),
+                                                 (3.2, .50, .60, .5, esc(PRADO, 1.45)), (7., .52, .62, .55, esc(PRADO, .5))))
+    liso("prado_tufo", PRADO, 1.7, .75, 3., .1)
+
+
+def pedra_plana(m, mat, P, gap=.045, z=.07, ch=.07, tom=None):
+    """Laje baixa de contorno convexo P (anti-horário), recuada da junta e com a quina quebrada."""
+    cx, cy = sum(p[0] for p in P) / len(P), sum(p[1] for p in P) / len(P)
+
+    def recuo(d):
+        s = []
+        for x, y in P:
+            q = math.hypot(x - cx, y - cy) or 1
+            f = max(.2, 1 - d * 1.25 / q)
+            s.append((cx + (x - cx) * f, cy + (y - cy) * f))
+        return s
+    a, b, n = recuo(gap), recuo(gap + ch), len(P)
+    V = [(*p, 0) for p in a] + [(*p, z * .7) for p in a] + [(*p, z) for p in b]
+    F = [tuple(range(2 * n, 3 * n))] + [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in (0, 1) for i in range(n)]
+    m.faces(mat, V, F, tom=tom)
+
+
+def celulas(R, x0, x1, y0, y1, s):
+    """Pedras irregulares: células de Voronoi de uma grade tremida de passo s. Devolve (centro, polígono)."""
+    nx, ny = int((x1 - x0) / s) + 3, int((y1 - y0) / s) + 3
+    G = [[(x0 + (i - 1 + (.5 if j % 2 else 0) + R.uniform(-.27, .27)) * s, y0 + (j - 1 + R.uniform(-.27, .27)) * s) for i in range(nx)] for j in range(ny)]
+    for j in range(ny):
+        for i in range(nx):
+            c = G[j][i]
+            P = [(c[0] - s, c[1] - s), (c[0] + s, c[1] - s), (c[0] + s, c[1] + s), (c[0] - s, c[1] + s)]
+            for l in range(max(0, j - 2), min(ny, j + 3)):
+                for k in range(max(0, i - 2), min(nx, i + 3)):
+                    if (k, l) == (i, j):
+                        continue
+                    q = G[l][k]
+                    nn = (q[0] - c[0], q[1] - c[1])
+                    h = (q[0] ** 2 + q[1] ** 2 - c[0] ** 2 - c[1] ** 2) / 2
+                    lado = [nn[0] * p[0] + nn[1] * p[1] - h for p in P]
+                    if max(lado) <= 0:
+                        continue
+                    S = []
+                    for a in range(len(P)):
+                        b = (a + 1) % len(P)
+                        if lado[a] <= 0:
+                            S.append(P[a])
+                        if lado[a] * lado[b] < 0:
+                            t = lado[a] / (lado[a] - lado[b])
+                            S.append((P[a][0] + (P[b][0] - P[a][0]) * t, P[a][1] + (P[b][1] - P[a][1]) * t))
+                    P = S
+            if len(P) > 2:
+                yield c, P
+
+
+def _curva(pts, passo=.12):
+    """Catmull-Rom pelos pontos (x, y, meia largura)."""
+    L = [pts[0], *pts, pts[-1]]
+    s = []
+    for a, b, c, d in zip(L, L[1:], L[2:], L[3:]):
+        n = max(2, int(math.dist(b[:2], c[:2]) / passo))
+        for i in range(n):
+            t = i / n
+            s.append(tuple(.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - u) * t * t + (3 * q - p - 3 * r + u) * t ** 3) for p, q, r, u in zip(a, b, c, d)))
+    return s + [pts[-1]]
+
+
+def rua(semente, caminhos, larg, alt):
+    """Rua de pedra irregular com beira de terra. Caminhos em (coluna 0..1, linha 0..1 de cima para baixo, meia largura)."""
+    m = Malha(semente)
+    _materiais()
     R = m.r
-    m.faces("calcada", [(-24, -56, 0), (24, -56, 0), (24, 56, 0), (-24, 56, 0)], [(0, 1, 2, 3)])
-    for _ in range(190):                     # tufos em grupos pequenos
+    X, Y = larg / 2, alt / SEN_ELEV / 2
+    C = np.array([p for c in caminhos for p in _curva([((u - .5) * 2 * X, (.5 - t) * 2 * Y, w) for u, t, w in c])])
+    fase = [R.uniform(0, 6.28) for _ in range(4)]
+
+    def dist(x, y):                          # distância à borda da rua, negativa por dentro
+        d = np.full(len(x), 9.)
+        for b in np.array_split(C, len(C) // 60 + 1):
+            d = np.minimum(d, (np.hypot(x[:, None] - b[:, 0], y[:, None] - b[:, 1]) - b[:, 2]).min(1))
+        return d
+    onda = lambda x, y: .13 * np.sin(1.1 * x + fase[0]) * np.sin(1.3 * y + fase[1]) + .10 * np.sin(2.9 * x + 1.7 * y + fase[2]) + .06 * np.sin(5.3 * y - 4.1 * x + fase[3])
+    e = .16                                  # leito de terra: malha cuja beira é puxada para o contorno
+    gx, gy = np.meshgrid(np.arange(-X - 2 * e, X + 3 * e, e), np.arange(-Y - 2 * e, Y + 3 * e, e))
+    x, y = gx.ravel(), gy.ravel()
+    D = dist(x, y).reshape(gx.shape)
+    S = np.minimum(D, 2) - .30 - 1.3 * onda(gx, gy)
+    dy, dx = np.gradient(S, e)
+    q = np.maximum(np.hypot(dx, dy), .3)
+    k = np.clip(S / q, 0, .95 * e) / q
+    px, py, dentro = gx - dx * k, gy - dy * k, S < 0
+    c = dentro[:-1, :-1] | dentro[1:, :-1] | dentro[:-1, 1:] | dentro[1:, 1:]
+    w = gx.shape[1]
+    m.faces("rua_terra", list(zip(px.ravel(), py.ravel(), [.004] * px.size)), [(int(j * w + i), int(j * w + i + 1), int(j * w + w + i + 1), int(j * w + w + i)) for j, i in zip(*np.nonzero(c))], tom=.5)
+    Q = list(celulas(R, -X - .6, X + .6, -Y - .6, Y + .6, .57))
+    q = np.array([c for c, _ in Q])
+    for (c, P), a in zip(Q, dist(q[:, 0], q[:, 1])):
+        if a > .02 or (a > -.3 and R.random() < .07):
+            continue
+        guia = a > -.36
+        pedra_plana(m, "rua_guia" if guia else "rua_pedra", P, z=.13 if guia else .07 + R.uniform(-.015, .02))
+    beira = [(gx[j, i], gy[j, i]) for j, i in zip(*np.nonzero((D > .08) & (S < .12)))]
+    for px, py in R.sample(beira, int(len(beira) * .24)):                 # capim que invade a beira
+        with m.em(px, py, 0, 0, 1.5):
+            capim(m, .1, 1, mat="prado_tufo")
+    return m
+
+
+MEIA = .80               # meia largura das ruas; a célula tem 10
+
+
+def _faixa_de_rua(semente, acima, abaixo, voltas):
+    """acima e abaixo = colunas dos lotes. voltas = linha da rua a cada meia coluna, de 0 a 4: sobe no
+    vão entre os lotes de cima e desce sob eles, cada volta com a sua medida, e sai da tela dos dois lados."""
+    R = random.Random(semente)
+
+    def t(u):
+        k = min(7.999, max(0, u * 2))
+        i = int(k)
+        f = (1 - math.cos(math.pi * (k - i))) / 2
+        return voltas[i] * (1 - f) + voltas[i + 1] * f
+    n = 40
+    C = [[(u / 4, t(u), MEIA * (1 + .08 * math.sin(4.3 * u + semente))) for u in (-.3 + 4.6 * i / n for i in range(n + 1))]]
+    for L, y in ((acima, 0), (abaixo, 1)):   # acesso de cada lote, um pouco torto e mais estreito
+        for u in L:
+            v = u + R.choice((-1, 1)) * R.uniform(.04, .10)
+            C.append([(u / 4, y, .62), (u / 4, y + (t(v) - y) * .5, .62), (v / 4, t(v), .7)])
+    y = 0 if len(acima) == 4 else 1          # avenida do portão, no vão do meio da fileira de quatro
+    C.append([(.5, y, MEIA), (.5, y + (t(2) - y) * .5, MEIA), (.5, t(2), MEIA)])
+    return rua(semente, C, 4 * CELULA, CELULA)
+
+
+QUATRO, TRES = (.5, 1.5, 2.5, 3.5), (1, 2, 3)
+
+
+def rua_a():
+    """Rua de pedra entre uma fileira de quatro lotes, em cima, e uma de três, com acesso a cada lote; plana, para esticar na vertical."""
+    return _faixa_de_rua(3001, QUATRO, TRES, (.50, .58, .39, .54, .44, .61, .42, .55, .47))
+
+
+def rua_b():
+    """Rua de pedra entre uma fileira de três lotes, em cima, e uma de quatro, com acesso a cada lote; plana, para esticar na vertical."""
+    return _faixa_de_rua(3002, TRES, QUATRO, (.52, .41, .59, .47, .56, .45, .62, .40, .50))
+
+
+def rua_do_portao():
+    """Rua do portão, que se abre em cima para os dois lotes vizinhos; plana, para esticar na vertical."""
+    C = [[(.5, -.05, MEIA), (.5, .4, MEIA), (.5, .7, MEIA), (.5, 1.05, MEIA)]]
+    for s in (-1, 1):
+        C.append([(.5, .66, MEIA), (.5 + s * .10, .50, .78), (.5 + s * .27, .36, .74), (.5 + s * .42, .16, .7)])
+    return rua(3003, C, CELULA, CELULA)
+
+
+def praca():
+    """Praça redonda em torno do lote do Palácio: anéis de lajes, faixas radiais claras e guia; plana."""
+    m = Malha(3004)
+    _materiais()
+    R = m.r
+    F = 8.75
+    n = 180
+    V = [(0, 0, .002)] + [((F + .3 + .10 * math.sin(7 * a) + .07 * math.sin(17 * a + 1)) * math.cos(a), (F + .3 + .10 * math.sin(7 * a) + .07 * math.sin(17 * a + 1)) * math.sin(a), .002) for a in (2 * math.pi * i / n for i in range(n))]
+    m.faces("rua_terra", V, [(0, i + 1, (i + 1) % n + 1) for i in range(n)], tom=.45)
+
+    def anel(r0, r1, k, mat, z=.07, raios=False):
+        """Anel de k lajes; com raios, os oito setores deixam livre a faixa radial entre eles."""
+        setores, q = (8, 3) if raios else (1, 3)
+        for g in range(setores):
+            def ang(r, t):
+                f = math.asin(.39 / r) if raios else 0
+                return 2 * math.pi * g / setores + f + (2 * math.pi / setores - 2 * f) * t
+            n = round(k / setores)
+            for i in range(n):
+                T = [(i + j / q) / n for j in range(q + 1)]
+                P = [(r1 * math.cos(ang(r1, t)), r1 * math.sin(ang(r1, t))) for t in T] + [(r0 * math.cos(ang(r0, t)), r0 * math.sin(ang(r0, t))) for t in reversed(T)]
+                pedra_plana(m, mat, P, gap=.035, z=z)
+    anel(8.2, F, 80, "rua_guia", .14)
+    for r0, r1, k in ((7.35, 8.2, 72), (6.55, 7.35, 64), (5.4, 6.2, 56), (4.6, 5.4, 48), (3.6, 4.6, 40)):
+        anel(r0, r1, k, "rua_pedra", raios=True)
+    anel(6.2, 6.55, 60, "rua_guia", .09)
+    for i in range(8):                       # faixas radiais
+        a = math.pi * i / 4
+        r = 3.7
+        while r < 8.15:
+            if not 6.0 < r < 6.55:
+                e = min(.62, 8.2 - r, 6.2 - r if r < 6.2 else 9)
+                u, v = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+                pedra_plana(m, "rua_guia", [(u[0] * p + v[0] * q, u[1] * p + v[1] * q) for p, q in ((r, -.38), (r + e, -.38), (r + e, .38), (r, .38))], z=.09)
+                r += e
+            else:
+                r = 6.55
+    for _ in range(700):
+        a, r = R.uniform(0, 6.283), F + .12 + abs(R.gauss(0, .16))
+        with m.em(r * math.cos(a), r * math.sin(a), 0, 0, 1.5):
+            capim(m, .1, 1, mat="prado_tufo")
+    return m
+
+
+def prado():
+    """Chão da cidade: grama baixa e dessaturada com falhas de terra, tufos e pedrisco, sem calçamento."""
+    m = Malha(2903)
+    _materiais()
+    R = m.r
+    m.faces("prado", [(-24, -56, 0), (24, -56, 0), (24, 56, 0), (-24, 56, 0)], [(0, 1, 2, 3)])
+    for _ in range(9000):                    # grama rala, em manchas
         x, y = R.uniform(-21, 21), R.uniform(-52, 52)
-        for _ in range(R.randint(2, 9)):
-            with m.em(x + R.gauss(0, .35), y + R.gauss(0, .5), 0, 0, 1.6):
-                capim(m, .1, 2, mat=R.choice(["grama", "folha_clara", "folha_clara"]))
+        if math.sin(.9 * x + 1.3 * math.sin(.35 * y)) + math.sin(.6 * y - .5 * x) > R.uniform(-1.6, .9):
+            with m.em(x, y, 0, 0, 1.5):
+                capim(m, .1, 1, mat="prado_tufo")
+    for _ in range(420):                     # tufos em grupos
+        x, y = R.uniform(-21, 21), R.uniform(-52, 52)
+        for _ in range(R.randint(2, 8)):
+            with m.em(x + R.gauss(0, .5), y + R.gauss(0, .7), 0, 0, 1.7):
+                capim(m, .1, 2, mat="prado_tufo")
+    for _ in range(420):
+        q = R.uniform(.07, .19)
+        m.caixa("rua_pedra", (R.uniform(-21, 21), R.uniform(-52, 52), -.03), (q, q * .8, q * .6), .03, torto=3)
+    return m
+
+
+def beira_a():
+    """Beira da vila: duas árvores copadas, moitas floridas e pedras, na metade livre de um lote."""
+    m = Malha(3005)
+    m.arvore(-1.05, 1.3, 2.6, .98)
+    m.arvore(.05, -.35, 2.0, .78)
+    for x, y, r, c, f in ((-1.5, -.45, .42, "folha_escura", 0), (-.5, -1.35, .38, "folha", 6), (.95, -1.35, .28, "folha", 4), (1.2, .75, .36, "folha_escura", 0)):
+        m.arbusto(x, y, r, c, f)
+    for x, y, q in ((.35, -1.75, .4), (.72, -1.95, .24), (-1.5, .75, .36)):
+        m.caixa("bloco_escuro", (x, y, -.02), (q, q * .8, q * .65), q * .22, torto=3)
+    return _capim_solto(m)
+
+
+def beira_b():
+    """Beira da vila: ciprestes, uma árvore baixa e uma carroça, na metade livre de um lote."""
+    m = Malha(3006)
+    m.cipreste(-1.6, 1.0, 3.2, .48)
+    m.cipreste(-.7, 1.6, 3.9, .54)
+    m.cipreste(.3, 1.15, 2.7, .43)
+    m.arvore(-1.1, -.8, 1.7, .64)
+    with m.em(.55, -.75, 0, -28, 1.2):
+        m.carroca(0, 0)
+    m.arbusto(1.2, .25, .32, "folha", 5)
+    m.arbusto(-.15, -1.75, .3, "folha_escura")
+    m.arbusto(-1.6, .2, .3, "folha", 3)
+    return _capim_solto(m)
+
+
+def _capim_solto(m):
+    _materiais()
+    R = m.r
+    for _ in range(620):                     # rareia para fora, sem contorno
+        a, d = R.uniform(0, 6.2832), 1.9 * R.random() ** .6
+        d *= 1 + .12 * math.sin(3 * a + 1) + .08 * math.sin(7 * a)
+        with m.em(d * math.cos(a), d * 1.1 * math.sin(a), 0, 0, 1.6):
+            capim(m, .1, 1, mat=R.choice(["prado_tufo", "prado_tufo", "folha_clara"]))
     return m
 
 
 def muralha_da_cidade():
-    """Muralha com portão ao centro, vista de fora, com torres redondas no portão e quadradas nos flancos."""
+    """Muralha baixa com portão inteiro ao centro, vista de fora, torres de telhado azul no portão e torres quadradas nos flancos."""
     m = Malha(2904)
+    _materiais()
     R = m.r
-    H = 1.75                                 # altura do pano; torres baixas para as ameias aparecerem cedo
-    X = 10.2
-    for a, b in ((-X, -1.2), (1.2, X)):
-        m.muro((a, 0), (b, 0), H, .75, 4)
-    with m.em(0, -.05):
-        m.caixa("pedra", (0, 0, 0), (2.2, 1.0, 2.05), .03)
-        with m.em(0, -.5, .02):
-            m.portao(1.15, 1.6)
-        m.caixa("bloco", (0, 0, 2.05), (2.2, 1.15, .1), .03)
-        m.ameias((-1, -.52), (1, -.52), 2.15, .2, .27, .27)
+    H, X = 1.45, 20 / ESC_MURO + .3
+    for a, b in ((-X, -1.3), (1.3, X)):
+        m.muro((a, 0), (b, 0), H, .75, 5)
+    with m.em(0, -.1):
+        m.caixa("pedra", (0, 0, 0), (2.4, 1.1, 2.15), .03)
+        with m.em(0, -.55, .02):
+            m.portao(1.35, 1.75)
+        m.caixa("bloco", (0, 0, 2.15), (2.4, 1.25, .1), .03)
+        m.ameias((-1.1, -.57), (1.1, -.57), 2.25, .22, .3, .3)
     for s in (-1, 1):
-        with m.em(s * 1.5, -.1):
-            m.torre_r(.62, 2.2)
-            m.cil("pedra", (0, 0, 2.2), .56, .56, .42, 24)
-            m.agulha(.84, 1.05, 2.56, 14)
-            with m.em(0, -.62, 0):
-                m.estandarte(.46, 1.1, 1.85)
-        with m.em(s * 5.3, -.1):
-            m.torre_q(1.25, 2.3)
-            with m.em(0, -.625, 0):
-                m.estandarte(.46, 1.05, 1.9)
-        with m.em(s * 9.35, -.1):
-            m.torre_r(.72, 2.3)
-    lajes(m, -.7, .7, -1.5, -.6, .34)
-    for s in (-1, 1):                        # moitas no pé do muro
-        for x in (2.6, 3.9, 6.6, 7.9):
+        with m.em(s * 1.78, -.2):
+            m.torre_r(.66, 2.15)
+            m.cil("pedra", (0, 0, 2.15), .56, .56, .42, 24)
+            m.agulha(.86, 1.15, 2.5, 14)
+            with m.em(0, -.66, 0):
+                m.estandarte(.46, 1.0, 1.75)
+        for x in (5.4, 9.6):
+            with m.em(s * x, -.12):
+                m.torre_q(1.3, 1.95)
+                with m.em(0, -.65, 0):
+                    m.estandarte(.46, .95, 1.6)
+        for x in (2.95, 4.1, 6.9, 8.1, 10.9, 12.3):   # moitas no pé do muro
             x += R.uniform(-.25, .25)
-            m.arbusto(s * x, -.85, R.uniform(.2, .32), R.choice(["folha", "folha_escura"]), R.choice([0, 6]))
-    for _ in range(900):
-        x, y = R.uniform(-9.6, 9.6), -.5 - .75 * R.random() ** 1.6
-        if abs(x) > .8:
+            m.arbusto(s * x, -.8, R.uniform(.18, .28), R.choice(["folha", "folha_escura"]), R.choice([0, 5]))
+    for c, P in celulas(R, -1.1, 1.1, -1.9, -.4, .4):     # calçada diante do portão
+        if abs(c[0]) < .85 - .1 * math.sin(4 * c[1]):
+            pedra_plana(m, "rua_guia" if abs(c[0]) > .62 else "rua_pedra", P, gap=.03, ch=.04)
+    for _ in range(1100):
+        x, y = R.uniform(-X, X), -.45 - .6 * R.random() ** 1.6
+        if abs(x) > 1:
             with m.em(x, y):
-                capim(m, .1, 1, mat=R.choice(["grama", "folha_clara"]))
+                capim(m, .1, 1, mat="prado_tufo")
     return m
 
 
 PECAS = {
     "lot_empty": dict(modelo=lote_vazio, px=(512, 512), larg=CELULA, base=BASE, rot=-45, escala=1.01),
     "lot_grove": dict(modelo=arvoredo, px=(512, 512), larg=CELULA, base=BASE, rot=-45),
-    "city_ground_3d": dict(modelo=calcamento, px=(1024, 1536), larg=4 * CELULA, base=0, opaca=True, qualidade=82),
-    "city_wall": dict(modelo=muralha_da_cidade, px=(1640, 424), larg=4 * CELULA, base=2.3, escala=2.1, lados=False, paleta=True),
+    "edge_grove_a": dict(modelo=beira_a, px=(256, 512), larg=CELULA / 2, base=BASE),
+    "edge_grove_b": dict(modelo=beira_b, px=(256, 512), larg=CELULA / 2, base=BASE),
+    "city_street_a": dict(modelo=rua_a, px=(1640, 410), larg=4 * CELULA, base=CELULA / 2, lados=False, paleta=True),
+    "city_street_b": dict(modelo=rua_b, px=(1640, 410), larg=4 * CELULA, base=CELULA / 2, lados=False, paleta=True),
+    "city_gate_road": dict(modelo=rua_do_portao, px=(410, 410), larg=CELULA, base=CELULA / 2, lados=False, paleta=True),
+    "city_plaza": dict(modelo=praca, px=(1024, 1024), larg=2 * CELULA, base=CELULA, paleta=True),
+    "city_ground_3d": dict(modelo=prado, px=(1024, 1536), larg=4 * CELULA, base=0, opaca=True, qualidade=80),
+    "city_wall": dict(modelo=muralha_da_cidade, px=(1640, 246), larg=4 * CELULA, base=1.35, escala=ESC_MURO, lados=False, paleta=True),
 }

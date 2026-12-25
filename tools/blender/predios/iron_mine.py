@@ -8,7 +8,7 @@ from mathutils.geometry import delaunay_2d_cdt
 from castelo import Malha, Nos, capim, esc
 
 COR = {
-    "mina_rocha": (.050, .043, .045),
+    "mina_rocha": (.112, .114, .122),
     "mina_viga": (.50, .27, .115),
     "mina_escora": (.27, .135, .06),
     "mina_minerio": (.105, .029, .013),
@@ -23,7 +23,7 @@ LADO = 2.72              # meio lado útil do lote, por dentro do meio-fio
 
 
 def _material_rocha():
-    """Rocha bruta escura, com manchas de ferrugem e sem junta de alvenaria."""
+    """Rocha opaca cinza-escura: um tom cheio por faceta e veios de ferro estreitos e irregulares, de borda firme."""
     if "mina_rocha" in bpy.data.materials:
         return
     mat = bpy.data.materials.new("mina_rocha")
@@ -32,14 +32,21 @@ def _material_rocha():
     pos = N.n("NewGeometry").outputs["Position"]
     tom = N.n("Attribute", {"attribute_name": "tom"}).outputs["Fac"]
     ruido = lambda e, d=3.: N.n("TexNoise", Vector=pos, Scale=e, Detail=d).outputs[0]
-    veio = N.n("TexNoise", Vector=N.n("Mapping", i0=pos, Rotation=(.5, .3, 0.), Scale=(.8, .8, 3.2)).outputs[0], Scale=1.1, Detail=4.).outputs[0]
-    c = N.mistura(tom, esc(cor, .68), esc(cor, 1.4))
-    c = N.mistura(N.faixa(ruido(7.), .5, .75, 0, .45), c, esc(cor, .5))
-    c = N.mistura(N.faixa(veio, .57, .66, 0, .6), c, (.17, .042, .014))
-    ao = N.n("AmbientOcclusion", {"samples": 6}, Distance=.45).outputs["AO"]
-    c = N.mistura(N.faixa(ao, .15, .85, .72, 0.), c, (.02, .015, .014))
-    alt = N.conta("ADD", N.conta("MULTIPLY", ruido(3.5, 4.), .9), N.conta("MULTIPLY", ruido(12., 5.), .4))
-    b = N.n("BsdfPrincipled", Base_Color=c, Roughness=.88, Normal=N.n("Bump", Strength=.5, Distance=.06, Height=alt).outputs[0])
+    c = N.mistura(tom, esc(cor, .72), esc(cor, 1.38))
+    c = N.mistura(N.faixa(ruido(9.), .52, .7, 0, .22), c, esc(cor, .6))
+    # veio: linha onde um ruído alongado cruza o valor médio; a espessura varia e some em trechos
+    v = N.n("Mapping", i0=pos, Rotation=(.55, .5, 0.), Scale=(.55, .55, 1.25)).outputs[0]
+    n = N.n("TexNoise", Vector=v, Scale=.62, Detail=2.5, Roughness=.62).outputs[0]
+    dist = N.conta("ABSOLUTE", N.conta("SUBTRACT", n, .5))
+    larg = N.faixa(ruido(1.1, 1.), .40, .62, .0, .0085)
+    folga = N.conta("SUBTRACT", larg, dist)
+    c = N.mistura(N.faixa(folga, -.006, -.003), c, (.062, .034, .027))     # borda escura do veio
+    ferro = N.mistura(N.faixa(ruido(5.), .4, .6), (.155, .052, .024), (.235, .086, .036))
+    c = N.mistura(N.faixa(folga, -.001, .001), c, ferro)
+    ao = N.n("AmbientOcclusion", {"samples": 6}, Distance=.35).outputs["AO"]
+    c = N.mistura(N.faixa(ao, .1, .7, .6, 0.), c, esc(cor, .25))
+    alt = ruido(14., 5.)
+    b = N.n("BsdfPrincipled", Base_Color=c, Roughness=.95, Specular_IOR_Level=.2, Normal=N.n("Bump", Strength=.35, Distance=.04, Height=alt).outputs[0])
     N.n("OutputMaterial", i0=b.outputs[0])
 
 
