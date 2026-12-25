@@ -260,6 +260,31 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /auth/account:
+    delete:
+      tags: [Auth]
+      summary: Delete the signed-in account and everything it owns
+      description: >-
+        Removes the account, its players, cities, research and device sessions.
+        Alliance leadership passes to the oldest remaining member. This cannot be undone.
+      operationId: authDeleteAccount
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Account deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /auth/sessions:
     get:
       tags: [Auth]

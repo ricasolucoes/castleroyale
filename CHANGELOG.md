@@ -8,6 +8,8 @@
 
 - [ ] **Phase 01 — Engineering Foundation** — Docker stack, CI, migrations contra
       PostgreSQL + PostGIS, seeds de desenvolvimento e Makefile
+- [x] **Excluir conta** — no Perfil, com confirmação; apaga a conta, a cidade e o
+      progresso no servidor (`DELETE /auth/account`)
 
 ### 🎨 Melhorias
 

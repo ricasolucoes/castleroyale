@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Game\Identity\Interface\Http;
 
+use Game\Identity\Application\AccountDeleter;
 use Game\Identity\Application\AccountUpgrader;
 use Game\Identity\Application\GuestLoginHandler;
 use Game\Identity\Application\LoginHandler;
@@ -33,6 +34,7 @@ final readonly class AuthController
         private SocialIdentityVerifier $socialVerifier,
         private IdempotencyService $idempotency,
         private Clock $clock,
+        private AccountDeleter $deleter,
     ) {}
 
     public function guest(Request $request): JsonResponse
@@ -132,6 +134,20 @@ final readonly class AuthController
             if ($token instanceof PersonalAccessToken) {
                 $token->delete();
             }
+
+            return ApiResponse::success([]);
+        });
+    }
+
+    public function destroy(Request $request): JsonResponse
+    {
+        return $this->idempotency->run($request, function () use ($request): JsonResponse {
+            $account = $request->user();
+            if (! $account instanceof Account) {
+                throw GameException::of(ErrorCode::Unauthenticated, 'Authentication is required.');
+            }
+
+            $this->deleter->delete((string) $account->getKey());
 
             return ApiResponse::success([]);
         });

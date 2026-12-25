@@ -128,6 +128,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete the signed-in account and everything it owns
+         * @description Removes the account, its players, cities, research and device sessions. Alliance leadership passes to the oldest remaining member. This cannot be undone.
+         */
+        delete: operations["authDeleteAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/sessions": {
         parameters: {
             query?: never;
@@ -1021,6 +1041,35 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Logged out successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: unknown[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    authDeleteAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated ULID or UUID, unique per logical operation — **not**
+                 *     per retry. A retry reuses the same key. See docs/api/idempotency.md.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account deleted */
             200: {
                 headers: {
                     [name: string]: unknown;

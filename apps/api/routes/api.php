@@ -47,6 +47,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::get('/sessions', [AuthController::class, 'sessions'])->name('sessions');
             Route::delete('/sessions/{id}', [AuthController::class, 'revokeSession'])->name('sessions.revoke');
             Route::post('/upgrade', [AuthController::class, 'upgrade'])->name('upgrade');
+            Route::delete('/account', [AuthController::class, 'destroy'])->name('account.destroy');
         });
 
         Route::post('/game/bootstrap', GameBootstrapController::class)->name('game.bootstrap');

@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { GameBootstrap } from '@castleroyale/contracts';
 
-import { apiRequest } from '@/api/client';
+import { ApiError, apiRequest } from '@/api/client';
 import { clearTokens, getAccountKind, type AccountKind } from '@/features/auth/SecureStorage';
 import { useCameraStore } from '@/features/world/state/cameraStore';
 import { ActionError } from '@/shared/components/ActionError';
 import { Badge, type BadgeProps } from '@/shared/components/Badge';
 import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
+import { DeleteAccountConfirm } from '@/shared/components/DeleteAccountConfirm';
 import { LinkAccountButton } from '@/shared/components/LinkAccountButton';
 import { LogoutConfirm } from '@/shared/components/LogoutConfirm';
 import { TabQueryScreen } from '@/shared/components/TabQueryScreen';
@@ -27,6 +28,9 @@ import { useTranslation } from '@/i18n/useTranslation';
  * server changes nothing in the game, as in `GET /game/city`, which runs the same
  * service. It does keep one idempotency record per call.
  */
+// The policy the server publishes, in the language the app is showing.
+const PRIVACY_URL = 'https://castleroyale.ricasolucoes.com.br/privacy';
+
 const PROFILE_QUERY = {
   queryKey: ['game', 'profile'],
   queryFn: () =>
@@ -58,7 +62,7 @@ const ACCOUNT_BLOCK: Record<
 
 export default function ProfileScreen() {
   const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const queryClient = useQueryClient();
   const profileQuery = useTabQuery(PROFILE_QUERY);
   const isTablet = useIsTablet();
@@ -72,6 +76,11 @@ export default function ProfileScreen() {
   // Which confirmation is open. Numbered, because a sheet dragged closed reports
   // it only after settling, when the player may have asked for the next one.
   const [confirmation, setConfirmation] = useState<number | null>(null);
+  const deleteButton = useRef<View>(null);
+  const isDeleting = useRef(false);
+  const deletionCount = useRef(0);
+  // Numbered for the same reason.
+  const [deletion, setDeletion] = useState<number | null>(null);
   // Null until read, so the block never flashes the wrong account state.
   const [accountKind, setAccountKind] = useState<AccountKind | 'unknown' | null>(null);
 
@@ -87,19 +96,34 @@ export default function ProfileScreen() {
       return () => {
         isCurrent = false;
         setConfirmation(null);
+        setDeletion(null);
       };
     }, []),
   );
+
+  async function leaveForLogin() {
+    await clearTokens();
+    hasLeft.current = true;
+    router.replace('/auth/login');
+  }
 
   const logout = useMutation({
     mutationFn: () =>
       apiRequest<unknown>('/auth/logout', { method: 'POST' }, { authenticated: true }),
     // Without a connection the default mode would wait for one, and never leave.
     networkMode: 'always',
-    onSettled: async () => {
-      await clearTokens();
-      hasLeft.current = true;
-      router.replace('/auth/login');
+    onSettled: leaveForLogin,
+  });
+
+  // Unlike leaving, a failure here keeps the player: the account still exists.
+  const erasure = useMutation({
+    mutationFn: () =>
+      apiRequest<unknown>('/auth/account', { method: 'DELETE' }, { authenticated: true }),
+    networkMode: 'always',
+    onSuccess: leaveForLogin,
+    // The server no longer knows the session: there is no account to stay in.
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 401) await leaveForLogin();
     },
   });
 
@@ -141,6 +165,28 @@ export default function ProfileScreen() {
     setConfirmation(null);
     if (Platform.OS === 'web') logoutButton.current?.focus();
   }, [confirmation]);
+
+  function askToDelete() {
+    erasure.reset();
+    setConfirmation(null);
+    setDeletion(++deletionCount.current);
+  }
+
+  function deleteAccount() {
+    if (isDeleting.current) return;
+    isDeleting.current = true;
+    erasure.mutate(undefined, {
+      onSettled: () => {
+        isDeleting.current = hasLeft.current;
+      },
+    });
+  }
+
+  const cancelDeletion = useCallback(() => {
+    if (deletion !== deletionCount.current) return;
+    setDeletion(null);
+    if (Platform.OS === 'web') deleteButton.current?.focus();
+  }, [deletion]);
 
   const nameVariant = isTablet ? 'title' : 'heading';
   const textVariant = isTablet ? 'heading' : 'body';
@@ -245,6 +291,17 @@ export default function ProfileScreen() {
                     {t(account.copy)}
                   </Text>
                   {account.canLink && <LinkAccountButton isOffline={isOffline} onPress={openLink} />}
+                  <Button
+                    ref={deleteButton}
+                    title={t('profile.delete_account')}
+                    onPress={askToDelete}
+                    variant="secondary"
+                  />
+                  <Button
+                    title={t('profile.privacy')}
+                    onPress={() => void Linking.openURL(`${PRIVACY_URL}?locale=${locale}`)}
+                    variant="secondary"
+                  />
                 </Card>
               )}
               {wayOut}
@@ -262,6 +319,16 @@ export default function ProfileScreen() {
           onLink={openLink}
           onLogout={leave}
           onCancel={cancelLogout}
+        />
+      )}
+
+      {deletion !== null && (
+        <DeleteAccountConfirm
+          key={deletion}
+          isDeleting={erasure.isPending}
+          {...(erasure.error && { error: t(errorKey(erasure.error)) })}
+          onDelete={deleteAccount}
+          onCancel={cancelDeletion}
         />
       )}
     </View>

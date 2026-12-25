@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -73,12 +74,26 @@ describe('account block on the profile', () => {
     expect(await screen.findByText(GUEST_COPY)).toBeTruthy();
     expect(screen.getByText('Convidado')).toBeTruthy();
     const buttons = screen.getAllByRole('button');
-    expect(buttons).toHaveLength(2);
+    expect(buttons).toHaveLength(4);
     expect(buttons[0]).toHaveTextContent(LINK);
-    expect(buttons[1]).toHaveTextContent('Sair da conta');
+    expect(buttons[1]).toHaveTextContent('Excluir conta');
+    expect(buttons[2]).toHaveTextContent('Política de privacidade');
+    expect(buttons[3]).toHaveTextContent('Sair da conta');
 
     fireEvent.press(screen.getByText(LINK));
     expect(mockPush).toHaveBeenCalledWith('/auth/upgrade');
+  });
+
+  it('opens the privacy policy in the language of the app', async () => {
+    mockGetAccountKind.mockResolvedValue('guest');
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    open();
+
+    fireEvent.press(await screen.findByText('Política de privacidade'));
+    expect(openURL).toHaveBeenCalledWith(
+      'https://castleroyale.ricasolucoes.com.br/privacy?locale=pt-BR',
+    );
+    openURL.mockRestore();
   });
 
   it('puts the account after the place, and names world and city once each', async () => {
