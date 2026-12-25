@@ -118,7 +118,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
   const closestUpgrade = closestShortfall(
     plots.flatMap(({ slot: { slot, building } }) =>
       building !== null && upgradeStates.get(slot) === 'cannot_afford'
-        ? [{ nameKey: building.name_key, cost: building.next_level_cost }]
+        ? [{ id: slot, nameKey: building.name_key, cost: building.next_level_cost }]
         : [],
     ),
     city.resources.current,

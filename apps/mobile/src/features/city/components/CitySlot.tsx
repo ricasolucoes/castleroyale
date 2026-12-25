@@ -254,7 +254,7 @@ export type CitySlotTileProps = {
   isBuilding: boolean;
   /**
    * The city allows the upgrade, by the same rule as the building's sheet. Without
-   * a connection the plot still marks it, but no longer offers it.
+   * a connection the plot does not offer it.
    */
   canUpgrade?: boolean;
   /**
@@ -292,6 +292,7 @@ export function CitySlot({
   const { fontScale } = useWindowDimensions();
   const isTablet = useIsTablet();
   const isOffline = useIsDeviceOffline();
+  const offersUpgrade = canUpgrade && !isOffline;
   const [timerWidth, setTimerWidth] = useState(0);
   const captionFor = usePlotCaption(size);
   const building = slot.building;
@@ -300,7 +301,7 @@ export function CitySlot({
     building === null
       ? t('city.slot_accessible_empty')
       : t(
-          canUpgrade && !isOffline
+          offersUpgrade
             ? 'city.slot_accessible_upgradable'
             : 'city.slot_accessible_occupied',
           { building: t(building.name_key), level: building.level },
@@ -311,7 +312,7 @@ export function CitySlot({
       ? null
       : captionFor(building, { isBuilding, isShort: usesShortName });
   const caption = measured?.caption ?? null;
-  const hasArrow = canUpgrade && !isBuilding;
+  const hasArrow = offersUpgrade && !isBuilding;
 
   const edge = plotEdge(theme);
   const selectedColor =

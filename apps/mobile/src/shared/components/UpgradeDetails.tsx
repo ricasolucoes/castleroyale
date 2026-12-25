@@ -31,6 +31,8 @@ export function missingResources(
 }
 
 export type Shortfall = {
+  /** What opens the option: the plot of a building, the code of a technology. */
+  id: string;
   /** Translation key of the building or technology. */
   nameKey: string;
   missing: Partial<ResourceBundle>;
@@ -41,16 +43,16 @@ export type Shortfall = {
  * tie, so `options` come in the order of the screen. Null when nothing is lacking.
  */
 export function closestShortfall(
-  options: readonly { nameKey: string; cost: Partial<ResourceBundle> }[],
+  options: readonly { id: string; nameKey: string; cost: Partial<ResourceBundle> }[],
   available: Partial<ResourceBundle>,
 ): Shortfall | null {
   let closest: Shortfall | null = null;
   let least = Infinity;
-  for (const { nameKey, cost } of options) {
+  for (const { id, nameKey, cost } of options) {
     const missing = missingResources(cost, available);
     const total = totalOf(missing);
     if (total > 0 && total < least) {
-      closest = { nameKey, missing };
+      closest = { id, nameKey, missing };
       least = total;
     }
   }
@@ -68,18 +70,27 @@ function formatMissing(missing: Partial<ResourceBundle>, t: TranslateFn, locale:
     .join(' · ');
 }
 
+/** "Missing", in the number of what is lacking. */
+function lacksText(missing: Partial<ResourceBundle>, t: TranslateFn): string {
+  return t(totalOf(missing) === 1 ? 'progression.missing_one' : 'progression.missing');
+}
+
+/** `ShortfallNote` in words, for the button around it. */
+export function shortfallLabel({ nameKey, missing }: Shortfall, t: TranslateFn, locale: Locale): string {
+  return `${t('progression.closest', { name: t(nameKey) })} ${lacksText(missing, t)}: ${formatMissing(missing, t, locale)}`;
+}
+
 /**
  * The closest option and what it still lacks, for a band. Every part wraps on its own, so
  * a narrow screen or a larger system font takes another line instead of cutting a number.
  * "Missing" goes with the first resource: alone at the end of a line, it says nothing.
+ * The band is a button that opens the option, and speaks for it with `shortfallLabel`.
  */
-export function ShortfallNote({ nameKey, missing }: Shortfall) {
+export function ShortfallNote({ nameKey, missing }: Pick<Shortfall, 'nameKey' | 'missing'>) {
   const theme = useTheme();
   const { t, locale } = useTranslation();
   const iconSize = theme.spacing[useIsTablet() ? 'xl' : 'lg'];
-  const closest = t('progression.closest', { name: t(nameKey) });
   const [first, ...others] = RESOURCE_KEYS.filter((resource) => missing[resource] !== undefined);
-  const lacks = t(`progression.closest_missing_${totalOf(missing) === 1 ? 'one' : 'other'}`);
 
   const amount = (resource: (typeof RESOURCE_KEYS)[number]) => (
     <View
@@ -101,8 +112,6 @@ export function ShortfallNote({ nameKey, missing }: Shortfall) {
   return (
     <View
       testID="shortfall-note"
-      accessible
-      accessibilityLabel={`${closest} ${lacks}: ${formatMissing(missing, t, locale)}`}
       style={{
         flexDirection: 'row',
         flexWrap: 'wrap',
@@ -110,7 +119,7 @@ export function ShortfallNote({ nameKey, missing }: Shortfall) {
         columnGap: theme.spacing.sm,
       }}
     >
-      <SheetText variant="label">{closest}</SheetText>
+      <SheetText variant="label">{t('progression.closest', { name: t(nameKey) })}</SheetText>
       {/* It still breaks inside when the font is so large that the pair alone overflows. */}
       <View
         testID="shortfall-first"
@@ -122,7 +131,7 @@ export function ShortfallNote({ nameKey, missing }: Shortfall) {
           maxWidth: '100%',
         }}
       >
-        <SheetText variant="label">{lacks}</SheetText>
+        <SheetText variant="label">{lacksText(missing, t)}</SheetText>
         {first && amount(first)}
       </View>
       {others.map(amount)}
@@ -164,7 +173,7 @@ export function UpgradeDetails({
     title,
     ...effects.map((effect) => `${t('progression.effect')}: ${effect}`),
     `${t('progression.cost')}: ${costText}`,
-    ...(missingText ? [`${t('progression.missing')}: ${missingText}`] : []),
+    ...(missingText ? [`${lacksText(missing, t)}: ${missingText}`] : []),
     `${t('progression.duration')}: ${duration}`,
   ].join('. ');
 
@@ -208,7 +217,7 @@ export function UpgradeDetails({
         </View>
       </DetailRow>
       {missingText !== '' && (
-        <DetailRow label={t('progression.missing')}>
+        <DetailRow label={lacksText(missing, t)}>
           <SheetText variant="label">{missingText}</SheetText>
         </DetailRow>
       )}

@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { CATALOGUES, SUPPORTED_LOCALES } from '@castleroyale/localization';
 import { palette } from '@castleroyale/tooling/design-tokens';
 import type { ErrorCode } from '@castleroyale/contracts';
@@ -161,6 +161,22 @@ describe('how it is shown', () => {
       expect(cause.length).toBeGreaterThan(0);
       expect(cause.length).toBeLessThanOrEqual(25);
     }
+  });
+
+  it.each([
+    [360, 800, [14, 12, 14]],
+    [800, 360, [14, 12, 14]],
+    [820, 1180, [18, 16, 18]],
+  ])('writes the notice one size up only on a tablet: %d x %d', (width, height, sizes) => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    const size = { width, height, scale: 1, fontScale: 1 };
+    act(() => Dimensions.set({ window: size, screen: size }));
+    render(<StaleDataNotice error={null} isPaused {...common} />);
+    const written = screen
+      .getAllByText(/./)
+      .map((node) => StyleSheet.flatten(node.props['style']).fontSize);
+    act(() => Dimensions.set(initial));
+    expect(written).toEqual(sizes);
   });
 
   it('takes the margin of the screen it is on', () => {

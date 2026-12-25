@@ -32,7 +32,7 @@ export type TechnologyNodeCardProps = {
   clockSkewMs: number;
   /**
    * The research can be ordered now, by the same rule as the sheet's button. Without
-   * a connection the card still marks it, but no longer offers it.
+   * a connection the card does not offer it, and keeps the arrow's place empty.
    */
   canResearch?: boolean;
   /** Its sheet is open. */
@@ -157,7 +157,8 @@ export function TechnologyNodeCard({
           </View>
           <Badge variant="neutral" label={level} isLarge={isLarge} style={{ alignSelf: 'center' }} />
           {canResearch && (
-            // An icon's own line is taller than its glyph, and could grow the row.
+            // An icon's own line is taller than its glyph, and could grow the row. The box
+            // stays without a connection, or the level would move.
             <View
               testID="technology-card-arrow"
               style={{
@@ -167,7 +168,7 @@ export function TechnologyNodeCard({
                 justifyContent: 'center',
               }}
             >
-              <UpgradeArrow size={cornerSize} />
+              {!isOffline && <UpgradeArrow size={cornerSize} />}
             </View>
           )}
           {isLocked && (

@@ -96,7 +96,7 @@
     "open_research": "Open research",
     "building_image_accessibility": "{building} illustration",
     "loading": "Opening the gates...",
-    "stale": "The city may be out of date."
+    "stale": "The city may have changed."
   },
   "world": {
     "title": "World",
@@ -119,7 +119,7 @@
     "tile_error": "Terrain details could not be loaded.",
     "loading": "Drawing the map of the realm...",
     "sync_working": "Syncing territory",
-    "sync_stale": "The map may be out of date.",
+    "sync_stale": "The map may have changed.",
     "distance_from_city": "{tiles} tiles from your city",
     "distance_from_city_one": "1 tile from your city",
     "art_title": "Realm atlas",
@@ -166,7 +166,7 @@
     "link_email": "Link email and password",
     "link_offline": "Connect to the internet to link.",
     "loading": "Loading profile...",
-    "stale": "The profile may be out of date.",
+    "stale": "The profile may have changed.",
     "logout_confirm_title": "Sign out?",
     "logout_confirm_guest": "You are playing as a guest. Without a linked email and password, you cannot return to your city after signing out.",
     "logout_confirm_unknown": "We cannot tell whether this account has a linked sign-in. If it does not, you may lose access to your city when you sign out.",
@@ -187,11 +187,11 @@
     "class_infantry": "Infantry",
     "class_ranged": "Ranged",
     "loading": "Loading troops...",
-    "stale": "Your troops may be out of date.",
+    "stale": "Troops may have changed.",
     "unit_count_one": "1 unit",
     "power_each": "{power} power each",
     "empty": "There are no troops in {city}.",
-    "no_training": "Troops cannot be trained yet."
+    "no_training": "Troop training is not in the game yet."
   },
   "alliance": {
     "title": "Alliance",
@@ -206,7 +206,7 @@
     "leader": "Leader",
     "member": "Member",
     "loading": "Loading alliance...",
-    "stale": "The alliance may be out of date.",
+    "stale": "The alliance may have changed.",
     "none": "You are not in an alliance. For now you can only create your own, not join another player's.",
     "cannot_create": "You are not in an alliance and cannot create one right now.",
     "name_hint": "3 to 32 characters.",
@@ -311,7 +311,7 @@
   },
   "technology": {
     "research": "Research",
-    "research_level": "Research level {level}",
+    "research_level": "Research to level {level}",
     "researching": "Starting...",
     "max_level": "Max level",
     "locked": "Locked",
@@ -347,9 +347,9 @@
     "queue_free_in": "Queue free in",
     "researching_to": "Researching level {level}",
     "finishes_in": "Finishes in",
-    "requirement_level": "Requires level {required}; you have {current}",
+    "requirement_level": "Level {required}; you have {current}",
     "loading": "Loading research...",
-    "stale": "Research may be out of date.",
+    "stale": "Research may have changed.",
     "research_target": "{technology}, level {level}",
     "requires_level": "Requires {technology} level\u00a0{level}",
     "requires_more": "and {count} more",
@@ -367,9 +367,8 @@
     "no_cost": "No cost",
     "duration": "Time",
     "missing": "Missing",
+    "missing_one": "Missing",
     "closest": "Closest: {name}.",
-    "closest_missing_one": "Missing",
-    "closest_missing_other": "Missing",
     "requires": "Requires"
   },
   "order": {

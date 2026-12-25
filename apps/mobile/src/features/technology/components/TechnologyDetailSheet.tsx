@@ -192,11 +192,16 @@ export function TechnologyDetailSheet({
                         const name = required
                           ? `${t(required.name_key)} · ${t(`technology.category_${required.category}`)}`
                           : prerequisite.code;
+                        const level = t('technology.requirement_level', {
+                          required: prerequisite.level,
+                          current,
+                        });
 
                         return (
                           <View
                             key={prerequisite.code}
                             accessible
+                            accessibilityLabel={`${t('progression.requires')}: ${name}. ${level}`}
                             style={{ flexDirection: 'row', gap: theme.spacing.sm }}
                           >
                             <MaterialCommunityIcons
@@ -207,7 +212,7 @@ export function TechnologyDetailSheet({
                             <View style={{ flex: 1 }}>
                               <SheetText variant="label">{name}</SheetText>
                               <SheetText variant="caption" color={theme.color.text.secondary}>
-                                {t('technology.requirement_level', { required: prerequisite.level, current })}
+                                {level}
                               </SheetText>
                             </View>
                           </View>

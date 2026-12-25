@@ -417,7 +417,7 @@ describe('technology research CTA', () => {
         { code: 'masonry', level: 3 },
       ],
     });
-    const { getByText, getAllByTestId } = renderSheet({
+    const { getByText, getByLabelText, getAllByTestId } = renderSheet({
       technology,
       technologyByCode: new Map([technology, met, unmet].map((tech) => [tech.code, tech])),
     });
@@ -426,6 +426,8 @@ describe('technology research CTA', () => {
     expect(getAllByTestId('icon-lock-outline')).toHaveLength(1);
     expect(getByText('technology.requirement_level {"required":2,"current":2}')).toBeTruthy();
     expect(getByText('technology.requirement_level {"required":3,"current":1}')).toBeTruthy();
+    // The label beside it says "requires" to the eye; a screen reader hears it with each one.
+    expect(getByLabelText(/^progression\.requires: technologies\.masonry .*"required":3/)).toBeTruthy();
   });
 
   it('names each resource it is short of, and by how much', () => {
@@ -434,6 +436,16 @@ describe('technology research CTA', () => {
     });
 
     expect(getByText('resources.wood 54 · resources.stone 1')).toBeTruthy();
+    expect(getByText('progression.missing')).toBeTruthy();
+  });
+
+  it('counts a single unit in the singular', () => {
+    const { getByText } = renderSheet({
+      resources: { ...AFFORDABLE, wood: 99 } as unknown as ResourceBundle,
+    });
+
+    expect(getByText('resources.wood 1')).toBeTruthy();
+    expect(getByText('progression.missing_one')).toBeTruthy();
   });
 
   it('says which level the research reaches', () => {

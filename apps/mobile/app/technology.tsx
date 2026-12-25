@@ -166,6 +166,7 @@ export default function TechnologyTreeScreen() {
   }
 
   const data = technologyQuery.data;
+  const { research } = data;
   const resources = cityQuery.data?.resources.current ?? null;
   const researchStates = new Map(
     data.technologies.map((tech) => [
@@ -183,7 +184,11 @@ export default function TechnologyTreeScreen() {
         inTierOrder(data.technologies.filter((tech) => tech.category === category)),
       )
         .filter(({ code }) => researchStates.get(code) === 'cannot_afford')
-        .map((tech) => ({ nameKey: tech.name_key, cost: tech.next_level?.cost ?? {} })),
+        .map((tech) => ({
+          id: tech.code,
+          nameKey: tech.name_key,
+          cost: tech.next_level?.cost ?? {},
+        })),
       resources,
     );
   // Measured when the snapshot arrived, not on each render: see CityScene.
@@ -244,12 +249,12 @@ export default function TechnologyTreeScreen() {
     if (y !== undefined) goTo(category, y);
   }
 
-  function openActiveResearch() {
-    if (!data.research) return;
+  /** From the band above the tree. */
+  function openFromBand(code: string) {
     // Opening its sheet brings the card into view. Already open, the player may
     // have scrolled away from it.
-    if (selected?.code === data.research.technology_code) cardAboveSheet.reveal();
-    else selectTechnology(data.research.technology_code);
+    if (selected?.code === code) cardAboveSheet.reveal();
+    else selectTechnology(code);
   }
 
   const sectionWidth = Math.floor((treeWidth - sectionGap * (columns - 1)) / columns);
@@ -269,12 +274,12 @@ export default function TechnologyTreeScreen() {
         />
       )}
       {headerRow}
-      {data.research ? (
+      {research ? (
         <ActiveResearchRow
-          research={data.research}
-          technology={technologyByCode.get(data.research.technology_code)}
+          research={research}
+          technology={technologyByCode.get(research.technology_code)}
           clockSkewMs={clockSkewMs}
-          onPress={openActiveResearch}
+          onPress={() => openFromBand(research.technology_code)}
         />
       ) : (
         data.technologies.length > 0 && (
@@ -286,6 +291,7 @@ export default function TechnologyTreeScreen() {
               technologyQuery.isOutdated &&
               describeFailure(technologyQuery.error, technologyQuery.isPaused).cause === 'offline'
             }
+            onSelectTechnology={openFromBand}
           />
         )
       )}

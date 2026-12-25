@@ -45,7 +45,13 @@ jest.mock('../src/api/client', () => ({
   ...jest.requireActual('../src/api/client'),
   apiRequest: jest.fn(),
 }));
-jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
+jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return {
+    MaterialCommunityIcons: ({ name }: { name: string }) => <View testID={`icon-${name}`} />,
+  };
+});
 
 const request = apiRequest as jest.MockedFunction<typeof apiRequest>;
 const KEY = ['game', 'technology'];
@@ -276,8 +282,10 @@ describe('the arrow of a card without a connection', () => {
     open();
 
     const tree = within(await screen.findByTestId('technology-tree'));
-    // Still marked, by an outline: `UpgradeArrow` draws it, as in the city.
+    // Without the arrow its place stays, or the level beside it would move.
     expect(tree.getByTestId('technology-card-arrow')).toBeTruthy();
+    const arrows = tree.queryAllByTestId(/^icon-arrow-up/, { includeHiddenElements: true });
+    expect(arrows).toHaveLength(onLine ? 1 : 0);
     expect(tree.getByRole('button').props['accessibilityLabel']).toBe(label);
     expect(screen.getByText(band)).toBeTruthy();
 

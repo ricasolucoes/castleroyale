@@ -8,7 +8,7 @@ export type ResearchBandProps = ViewProps & {
   icon: ReactNode;
   /** A sentence, or what already draws itself. */
   text: ReactNode;
-  /** After the text: the countdown and the progress of a research under way. */
+  /** After the text: the countdown and the progress of a research under way, or a chevron. */
   children?: ReactNode;
 };
 

@@ -89,7 +89,7 @@ describe('military screen', () => {
     expect(await screen.findByText('6.800')).toBeTruthy();
     expect(screen.getByLabelText('Milícia, Infantaria, 340 unidades, 20 de poder cada')).toBeTruthy();
     expect(screen.queryByText('6.800 de poder')).toBeNull();
-    expect(screen.getByText('Ainda não é possível treinar tropas.')).toBeTruthy();
+    expect(screen.getByText('O jogo ainda não tem treino de tropas.')).toBeTruthy();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
@@ -157,7 +157,7 @@ describe('military screen', () => {
     open();
 
     expect(await screen.findByText('Não há tropas em Aurora.')).toBeTruthy();
-    expect(screen.getByText('Ainda não é possível treinar tropas.')).toBeTruthy();
+    expect(screen.getByText('O jogo ainda não tem treino de tropas.')).toBeTruthy();
     expect(screen.queryByText('Milícia')).toBeNull();
   });
 

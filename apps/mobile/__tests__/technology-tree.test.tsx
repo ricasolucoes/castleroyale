@@ -589,17 +589,37 @@ describe('what can be researched now', () => {
       // Locked, whatever it costs.
       { ...locked(), ...cost(501) },
     ]);
-    const note = within(view.getByTestId('idle-research')).getByTestId('shortfall-note');
-    expect(note.props['accessibilityLabel']).toBe(
-      'progression.closest {"name":"technologies.first"} progression.closest_missing_other: resources.wood 1.200',
+    const band = view.getByTestId('idle-research');
+    const note = within(band).getByTestId('shortfall-note');
+    expect(band.props['accessibilityLabel']).toBe(
+      'progression.closest {"name":"technologies.first"} progression.missing: resources.wood 1.200',
     );
     // "Missing" never ends a line without the first number.
     const pair = within(within(note).getByTestId('shortfall-first'));
-    expect(pair.getByText('progression.closest_missing_other')).toBeTruthy();
+    expect(pair.getByText('progression.missing')).toBeTruthy();
     expect(pair.getByText('1.200')).toBeTruthy();
 
-    act(() => useTechnologySelectionStore.setState({ selectedTechnology: 'first' }));
+    // One thing for a screen reader, as tall as a finger needs.
+    expect(band.props['accessibilityRole']).toBe('button');
+    expect(note.props['accessible']).toBeUndefined();
+    expect(StyleSheet.flatten(band.props['style']).minHeight).toBeGreaterThanOrEqual(44);
+    expect(within(band).getByTestId('icon-chevron-right')).toBeTruthy();
+
+    fireEvent.press(band);
+    expect(useTechnologySelectionStore.getState().selectedTechnology).toBe('first');
     expect(view.getByText('resources.wood 1.200')).toBeTruthy();
+  });
+
+  it.each([
+    ['ready', () => [open(), dear()]],
+    ['max_level', () => [done()]],
+  ])('is no button when it names no research: %s', (_hint, technologies) => {
+    const view = show(technologies());
+    const band = view.getByTestId('idle-research');
+    expect(band.props['accessibilityRole']).toBeUndefined();
+    expect(within(band).queryByTestId('icon-chevron-right')).toBeNull();
+    fireEvent.press(band);
+    expect(useTechnologySelectionStore.getState().selectedTechnology).toBeNull();
   });
 
   it('keeps only the first resource beside "missing"', () => {
@@ -703,7 +723,7 @@ describe('what can be researched now', () => {
 
     act(() => useTechnologySelectionStore.setState({ selectedTechnology: 'open' }));
     expect(view.queryByText('technology.cannot_afford')).toBeNull();
-    expect(view.queryByText('progression.missing')).toBeNull();
+    expect(view.queryByText(/^progression\.missing/)).toBeNull();
     expect(view.getByLabelText(/^technology\.research_accessible/)).toBeDisabled();
   });
 });
@@ -962,9 +982,9 @@ describe('the tree under an open sheet', () => {
   });
 
   /** `cards` holds where each card is in the tree. */
-  function open(cards: Record<string, { y: number; height: number }>) {
+  function open(cards: Record<string, { y: number; height: number }>, data = buildTreeData()) {
     useTechnologySelectionStore.setState({ selectedTechnology: null });
-    mockTechnologyQueryState = { ...mockTechnologyQueryState, data: buildTreeData() };
+    mockTechnologyQueryState = { ...mockTechnologyQueryState, data };
     const view = render(<TechnologyTreeScreen />);
     const tree = view.getByTestId('technology-tree');
     fireEvent(tree, 'layout', layout(TREE));
@@ -1254,6 +1274,21 @@ describe('the tree under an open sheet', () => {
     scrollTo.mockClear();
     fireEvent.press(getByTestId('active-research'));
     await settle();
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 400 }));
+  });
+
+  it('brings the card of the closest research back from the same place', async () => {
+    mockCity = { resources: { current: { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 } } };
+    const { select, scroll, scrollTo, settle, getByTestId } = open(
+      { military_tech: { y: 400, height: 80 } },
+      { ...buildTreeData(), research: null },
+    );
+    await select('military_tech', 276);
+    scroll(700);
+    scrollTo.mockClear();
+    fireEvent.press(getByTestId('idle-research'));
+    await settle();
+    mockCity = PLENTY;
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 400 }));
   });
 

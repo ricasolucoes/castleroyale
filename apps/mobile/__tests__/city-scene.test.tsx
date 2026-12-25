@@ -467,8 +467,8 @@ describe('CityScene', () => {
       expect(city.queue_slot_free_caption.length).toBeLessThanOrEqual(8);
       const { progression } = CATALOGUES[locale];
       expect(progression.closest).toContain('{name}');
-      expect(progression.closest_missing_one.trim()).toBeTruthy();
-      expect(progression.closest_missing_other.trim()).toBeTruthy();
+      expect(progression.missing_one.trim()).toBeTruthy();
+      expect(progression.missing.trim()).toBeTruthy();
       for (const hint of [
         city.queue_idle_ready,
         city.queue_idle_cannot_afford,
@@ -858,14 +858,32 @@ describe('what can be upgraded now', () => {
       warehouse.building!.next_level_cost = { ...COST, wood: 1 };
     });
     const view = open(city);
-    const note = within(view.getByTestId('city-queue-hint')).getByTestId('shortfall-note');
-    expect(note.props['accessibilityLabel']).toBe(
-      'progression.closest {"name":"buildings.warehouse"} progression.closest_missing_one: resources.wood 1',
+    const band = view.getByTestId('city-queue-hint');
+    expect(band.props['accessibilityLabel']).toBe(
+      'progression.closest {"name":"buildings.warehouse"} progression.missing_one: resources.wood 1',
     );
     const { slot } = city.slots.find(({ building }) => building?.code === 'warehouse')!;
-    act(() => useCitySelectionStore.setState({ selectedSlot: slot }));
+    expect(band.props['accessibilityRole']).toBe('button');
+    expect(StyleSheet.flatten(band.props['style']).minHeight).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+    expect(within(band).getByTestId('icon-chevron-right')).toBeTruthy();
+
+    fireEvent.press(band);
+    expect(useCitySelectionStore.getState().selectedSlot).toBe(slot);
     expect(view.getByText('resources.wood 1')).toBeTruthy();
     act(() => useCitySelectionStore.setState({ selectedSlot: null }));
+  });
+
+  it('is no button when it names no upgrade', () => {
+    const finished = newCity((next) => {
+      for (const { building } of next.slots) if (building) building.level = building.max_level;
+    });
+    for (const city of [newCity(), finished]) {
+      const view = open(city);
+      const queue = within(view.getByTestId('city-queue'));
+      expect(queue.queryByRole('button')).toBeNull();
+      expect(queue.queryByTestId('icon-chevron-right')).toBeNull();
+      view.unmount();
+    }
   });
 
   it('gives the row back to the pips, at the same height, with the first order', () => {
@@ -1219,20 +1237,25 @@ describe('CitySlot selection', () => {
     });
 
     it.each(['light', 'dark'] as const)(
-      'turns the arrow into a quiet outline and stops offering the upgrade in the %s theme',
+      'takes the arrow away, and the offer with it, without moving the plate in the %s theme',
       (scheme) => {
         mockScheme = scheme;
-        const { view, plate } = drawAction('upgrade', { size: 90 });
-        const mark = within(view.getByTestId('city-slot-upgrade'));
-        const accent = mark.getByTestId('icon-arrow-up-bold').props['color'];
+        const { view } = drawAction('upgrade', { size: 90 });
+        const styles = () =>
+          ['city-slot-caption', 'city-slot-plate'].map((id) =>
+            StyleSheet.flatten(view.getByTestId(id).props['style']),
+          );
+        const before = styles();
+        // Out of the flow, so it takes no room with it.
+        expect(StyleSheet.flatten(view.getByTestId('city-slot-upgrade').props['style']).position).toBe(
+          'absolute',
+        );
 
         report(false);
 
-        expect(mark.queryByTestId('icon-arrow-up-bold')).toBeNull();
-        const { color } = mark.getByTestId('icon-arrow-up-bold-outline').props;
-        expect(color).toBe(palette[scheme].text.secondary);
-        expect(color).not.toBe(accent);
-        expect(contrast(color, plate.backgroundColor as string)).toBeGreaterThanOrEqual(3);
+        expect(view.queryByTestId('city-slot-upgrade')).toBeNull();
+        expect(view.queryByTestId(/^icon-arrow-up/)).toBeNull();
+        expect(styles()).toEqual(before);
         expect(
           view.getByLabelText(
             'city.slot_accessible_occupied {"building":"buildings.palace","level":1}',
@@ -1241,22 +1264,27 @@ describe('CitySlot selection', () => {
 
         report(true);
 
-        expect(mark.getByTestId('icon-arrow-up-bold')).toBeTruthy();
+        expect(view.getByTestId('icon-arrow-up-bold')).toBeTruthy();
         expect(view.getByLabelText(/^city\.slot_accessible_upgradable/)).toBeTruthy();
       },
     );
 
-    it('quiets the arrow beside the hint of an idle queue too', () => {
+    it('says in the idle queue that upgrading needs a connection, at the same height', () => {
       const view = render(
         <CityScene city={city} receivedAt={Date.now()} isRefreshing={false} onRefresh={jest.fn()} />,
       );
       const hint = within(view.getByTestId('city-queue-hint'));
+      const shape = () => StyleSheet.flatten(view.getByTestId('city-queue-hint').props['style']);
+      const online = shape();
       expect(hint.getByTestId('icon-arrow-up-bold')).toBeTruthy();
 
       report(false);
 
-      expect(hint.getByTestId('icon-arrow-up-bold-outline')).toBeTruthy();
-      expect(hint.queryByTestId('icon-arrow-up-bold')).toBeNull();
+      expect(hint.getByText('building.upgrade_offline')).toBeTruthy();
+      expect(hint.queryByText('city.queue_idle_ready')).toBeNull();
+      expect(hint.getByTestId('icon-cloud-off-outline')).toBeTruthy();
+      expect(hint.queryByTestId(/^icon-arrow-up/)).toBeNull();
+      expect(shape()).toEqual(online);
     });
   });
 });

@@ -5,8 +5,9 @@ import type { Construction } from '@castleroyale/contracts';
 import type { IdleHint } from '@/features/city/upgradeState';
 import { buildingIcon } from '@/shared/components/buildingIcons';
 import { Text } from '@/shared/components/Text';
-import { ShortfallNote, type Shortfall } from '@/shared/components/UpgradeDetails';
+import { ShortfallNote, shortfallLabel, type Shortfall } from '@/shared/components/UpgradeDetails';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
+import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -42,7 +43,7 @@ export type ConstructionQueueStripProps = {
  *
  * With nothing under construction, a row of vacancies only repeats the title. One
  * sentence takes their place, in a row as tall as a pip, so the scene does not
- * move when the first order starts.
+ * move when the first order starts. When it names an upgrade, it is the button to it.
  */
 export function ConstructionQueueStrip({
   constructions,
@@ -55,8 +56,9 @@ export function ConstructionQueueStrip({
   onSelectSlot,
 }: ConstructionQueueStripProps) {
   const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const isTablet = useIsTablet();
+  const isOffline = useIsDeviceOffline();
   const smallText = isTablet ? 'body' : 'caption';
   const iconSize = theme.spacing[isTablet ? 'xl' : 'lg'];
 
@@ -72,6 +74,18 @@ export function ConstructionQueueStrip({
 
   // Holds the icon and one line of the name.
   const rowHeight = isTablet ? theme.spacing['3xl'] + theme.spacing.sm : theme.minTouchTarget;
+
+  const hintStyle = {
+    flex: 1,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing.sm,
+    minHeight: rowHeight,
+  };
+  const hintIconSize = theme.spacing[isTablet ? '2xl' : 'xl'];
+  const closest = idleHint === 'cannot_afford' ? closestUpgrade : null;
+  // Only the invitation to tap depends on the connection: the rest is still true without it.
+  const needsConnection = isOffline && idleHint === 'ready';
 
   const pipStyle = {
     flexGrow: 1,
@@ -130,27 +144,40 @@ export function ConstructionQueueStrip({
           gap: theme.spacing.xs,
         }}
       >
-        {isIdle && (
-          <View
+        {isIdle && closest !== null && (
+          <Pressable
             testID="city-queue-hint"
-            style={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.spacing.sm,
-              minHeight: rowHeight,
-            }}
+            accessibilityRole="button"
+            accessibilityLabel={shortfallLabel(closest, t, locale)}
+            onPress={() => onSelectSlot(closest.id)}
+            style={({ pressed }) => ({ ...hintStyle, opacity: pressed ? 0.75 : 1 })}
           >
-            {idleHint === 'ready' && <UpgradeArrow size={theme.spacing[isTablet ? '2xl' : 'xl']} />}
-            {idleHint === 'cannot_afford' && closestUpgrade !== null ? (
-              <View style={{ flex: 1 }}>
-                <ShortfallNote {...closestUpgrade} />
-              </View>
-            ) : (
-              <Text variant={isTablet ? 'heading' : 'label'} style={{ flex: 1 }}>
-                {t(`city.queue_idle_${idleHint}`)}
-              </Text>
+            <View style={{ flex: 1 }}>
+              <ShortfallNote {...closest} />
+            </View>
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={iconSize}
+              color={theme.color.text.secondary}
+              // Its glyph has air around it. The amounts keep that room at 320 pt.
+              style={{ marginHorizontal: -theme.spacing.xs }}
+            />
+          </Pressable>
+        )}
+        {isIdle && closest === null && (
+          <View testID="city-queue-hint" style={hintStyle}>
+            {idleHint === 'ready' && !isOffline && <UpgradeArrow size={hintIconSize} />}
+            {needsConnection && (
+              <MaterialCommunityIcons
+                aria-hidden
+                name="cloud-off-outline"
+                size={hintIconSize}
+                color={theme.color.text.secondary}
+              />
             )}
+            <Text variant={isTablet ? 'heading' : 'label'} style={{ flex: 1 }}>
+              {t(needsConnection ? 'building.upgrade_offline' : `city.queue_idle_${idleHint}`)}
+            </Text>
           </View>
         )}
         {Array.from({ length: isIdle ? 0 : queueLimit }, (_, index) => {

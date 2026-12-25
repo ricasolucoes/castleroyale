@@ -154,10 +154,10 @@ describe('what a research gives and still lacks', () => {
   });
 
   it.each([
-    ['pt-BR', 'Pesquisar o nível 2', 'Ferro 1.234.567'],
-    ['en', 'Research level 2', 'Iron 1,234,567'],
-    ['es', 'Investigar el nivel 2', 'Hierro 1.234.567'],
-  ])('titles it with the verb of the button and keeps the exact gap in %s', (locale, title, gap) => {
+    ['pt-BR', 'Pesquisa do nível 2', 'Ferro 1.234.567'],
+    ['en', 'Research to level 2', 'Iron 1,234,567'],
+    ['es', 'Investigación del nivel 2', 'Hierro 1.234.567'],
+  ])('titles it as an upgrade and keeps the exact gap in %s', (locale, title, gap) => {
     mockLanguageTag = locale;
     openResearch([], 1_234_568);
     expect(screen.getByText(title)).toBeTruthy();

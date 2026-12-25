@@ -96,7 +96,7 @@
     "open_research": "Abrir investigación",
     "building_image_accessibility": "Ilustración de {building}",
     "loading": "Abriendo las puertas...",
-    "stale": "Puede haber cambios."
+    "stale": "Datos sin actualizar."
   },
   "world": {
     "title": "Mundo",
@@ -119,7 +119,7 @@
     "tile_error": "No se pudieron cargar los detalles del terreno.",
     "loading": "Dibujando el mapa del reino...",
     "sync_working": "Sincronizando territorio",
-    "sync_stale": "Puede haber cambios.",
+    "sync_stale": "Datos sin actualizar.",
     "distance_from_city": "A {tiles} casillas de tu ciudad",
     "distance_from_city_one": "A 1 casilla de tu ciudad",
     "art_title": "Atlas del reino",
@@ -166,7 +166,7 @@
     "link_email": "Vincular correo y contraseña",
     "link_offline": "Conéctate a internet para vincular.",
     "loading": "Cargando perfil...",
-    "stale": "Puede haber cambios.",
+    "stale": "Datos sin actualizar.",
     "logout_confirm_title": "¿Cerrar sesión?",
     "logout_confirm_guest": "Juegas como invitado. Sin un correo y una contraseña vinculados, no podrás volver a tu ciudad después de cerrar sesión.",
     "logout_confirm_unknown": "No sabemos si esta cuenta tiene un acceso vinculado. Si no lo tiene, puedes perder el acceso a tu ciudad al cerrar sesión.",
@@ -187,11 +187,11 @@
     "class_infantry": "Infantería",
     "class_ranged": "A distancia",
     "loading": "Cargando tropas...",
-    "stale": "Puede haber cambios.",
+    "stale": "Datos sin actualizar.",
     "unit_count_one": "1 unidad",
     "power_each": "{power} de poder cada una",
     "empty": "No hay tropas en {city}.",
-    "no_training": "Todavía no es posible entrenar tropas."
+    "no_training": "El juego aún no tiene entrenamiento de tropas."
   },
   "alliance": {
     "title": "Alianza",
@@ -206,7 +206,7 @@
     "leader": "Líder",
     "member": "Miembro",
     "loading": "Cargando alianza...",
-    "stale": "Puede haber cambios.",
+    "stale": "Datos sin actualizar.",
     "none": "No estás en una alianza. Por ahora solo puedes fundar la tuya, no entrar en la de otro jugador.",
     "cannot_create": "No estás en una alianza y ahora no puedes fundar una.",
     "name_hint": "De 3 a 32 caracteres.",
@@ -313,7 +313,7 @@
   },
   "technology": {
     "research": "Investigar",
-    "research_level": "Investigar el nivel {level}",
+    "research_level": "Investigación del nivel {level}",
     "researching": "Iniciando...",
     "max_level": "Nivel máximo",
     "locked": "Bloqueada",
@@ -349,9 +349,9 @@
     "queue_free_in": "Cola libre en",
     "researching_to": "Investigando el nivel {level}",
     "finishes_in": "Termina en",
-    "requirement_level": "Requiere nivel {required}; tienes {current}",
+    "requirement_level": "Nivel {required}; tienes {current}",
     "loading": "Cargando investigaciones...",
-    "stale": "Puede haber cambios.",
+    "stale": "Datos sin actualizar.",
     "research_target": "{technology}, nivel {level}",
     "requires_level": "Requiere {technology} nivel\u00a0{level}",
     "requires_more": "y {count} más",
@@ -368,10 +368,9 @@
     "cost": "Coste",
     "no_cost": "Sin coste",
     "duration": "Tiempo",
-    "missing": "Falta",
+    "missing": "Faltan",
+    "missing_one": "Falta",
     "closest": "Más cerca: {name}.",
-    "closest_missing_one": "Falta",
-    "closest_missing_other": "Faltan",
     "requires": "Requiere"
   },
   "order": {

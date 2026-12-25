@@ -191,7 +191,7 @@
     "unit_count_one": "1 unidade",
     "power_each": "{power} de poder cada",
     "empty": "Não há tropas em {city}.",
-    "no_training": "Ainda não é possível treinar tropas."
+    "no_training": "O jogo ainda não tem treino de tropas."
   },
   "alliance": {
     "title": "Aliança",
@@ -313,7 +313,7 @@
   },
   "technology": {
     "research": "Pesquisar",
-    "research_level": "Pesquisar o nível {level}",
+    "research_level": "Pesquisa do nível {level}",
     "researching": "Iniciando...",
     "max_level": "Nível máximo",
     "locked": "Bloqueada",
@@ -349,7 +349,7 @@
     "queue_free_in": "Fila livre em",
     "researching_to": "Pesquisando o nível {level}",
     "finishes_in": "Termina em",
-    "requirement_level": "Requer nível {required}; você tem {current}",
+    "requirement_level": "Nível {required}; você tem {current}",
     "loading": "Carregando pesquisas...",
     "stale": "A pesquisa pode ter mudado.",
     "research_target": "{technology}, nível {level}",
@@ -368,10 +368,9 @@
     "cost": "Custo",
     "no_cost": "Sem custo",
     "duration": "Tempo",
-    "missing": "Falta",
+    "missing": "Faltam",
+    "missing_one": "Falta",
     "closest": "Mais perto: {name}.",
-    "closest_missing_one": "Falta",
-    "closest_missing_other": "Faltam",
     "requires": "Requer"
   },
   "order": {
