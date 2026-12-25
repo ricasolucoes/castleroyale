@@ -366,6 +366,8 @@
     "unsent": "A ordem não foi enviada.",
     "refused": "A ordem não foi aceita.",
     "unconfirmed": "A ordem pode ter chegado. Confira a fila antes de repetir.",
+    "not_queued": "A ordem não está na fila.",
+    "check_queue": "Conferir a fila",
     "cause_server": "Erro no servidor.",
     "cause_unreachable": "Não houve resposta do servidor.",
     "cause_offline": "Sem conexão com a internet."

@@ -57,6 +57,8 @@ const idle = {
   variables: 'farm',
   context: { sentOffline: false },
   trustedCityAt: 1 as number | null,
+  isRereading: false,
+  reread: jest.fn(),
 };
 let mockUpgradeState = idle;
 
@@ -247,6 +249,66 @@ describe('building upgrade CTA', () => {
     expect(renderSheet({ receivedAt: 2 }).queryByTestId('sheet-queue')).toBeNull();
     mockUpgradeState = { ...idle, trustedCityAt: 2 };
     expect(renderSheet({ receivedAt: 2 }).queryByTestId('sheet-queue')).toBeNull();
+  });
+
+  it('offers the reading instead of the order while the order is in doubt', () => {
+    const doubt = { ...idle, error: new Error('offline'), trustedCityAt: null, reread: jest.fn() };
+    mockUpgradeState = doubt;
+    const { getAllByRole, getByRole, queryByText, unmount } = renderSheet({ receivedAt: 1 });
+
+    // Its name is its text, and it takes the order's place: the other button closes the sheet.
+    fireEvent.press(getByRole('button', { name: 'order.check_queue' }));
+    expect(doubt.reread).toHaveBeenCalledTimes(1);
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(queryByText('building.upgrade')).toBeNull();
+    expect(getAllByRole('button')).toHaveLength(2);
+    unmount();
+
+    mockUpgradeState = { ...doubt, isRereading: true };
+    const rereading = renderSheet({ receivedAt: 1 });
+    const busy = rereading.getByRole('button', { name: 'order.check_queue' });
+    expect(busy).toBeBusy();
+    fireEvent.press(busy);
+    expect(doubt.reread).toHaveBeenCalledTimes(1);
+    rereading.unmount();
+
+    mockUpgradeState = { ...doubt, trustedCityAt: 1 };
+    const settled = renderSheet({ receivedAt: 1 });
+    expect(settled.getByText('building.upgrade')).toBeTruthy();
+    // The cause stays, and what became of the order is known now.
+    expect(settled.getByLabelText('order.cause_unreachable order.not_queued')).toBeTruthy();
+    expect(settled.queryByText('order.unconfirmed')).toBeNull();
+  });
+
+  it('keeps the way to the research in the academy while its order is in doubt', () => {
+    mockUpgradeState = {
+      ...idle,
+      variables: 'academy',
+      error: new Error('offline'),
+      trustedCityAt: null,
+    };
+    const { getByText } = renderSheet({ slot: buildSlot({ code: 'academy' }) });
+    expect(getByText('order.check_queue')).toBeTruthy();
+    expect(getByText('city.open_research')).toBeTruthy();
+  });
+
+  it('puts the scaffold around the picture of a building under construction only', () => {
+    const idleSheet = renderSheet({});
+    expect(idleSheet.queryAllByTestId(/^scaffold-/)).toHaveLength(0);
+    const name = idleSheet.getByRole('image').props['accessibilityLabel'];
+    idleSheet.unmount();
+
+    const { getAllByTestId, getByRole } = renderSheet({
+      construction: {
+        id: 'order-1',
+        building_code: 'farm',
+        target_level: 2,
+        started_at: new Date().toISOString(),
+        finishes_at: new Date(Date.now() + 20_000).toISOString(),
+      } as unknown as Construction,
+    });
+    expect(getAllByTestId(/^scaffold-/)).toHaveLength(2);
+    expect(getByRole('image').props['accessibilityLabel']).toBe(name);
   });
 
   it('titles the sheet with the building, once, and closes from the header', () => {

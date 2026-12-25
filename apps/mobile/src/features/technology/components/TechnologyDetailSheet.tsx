@@ -114,6 +114,11 @@ export function TechnologyDetailSheet({
   // Once the tree shows it under research, "it may have arrived" is answered.
   const failure =
     order.failure?.outcome === 'unconfirmed' && isThisTechActive ? null : order.failure;
+  // Until a reading from after the failure is the one on screen, "Research" could
+  // repeat an order that arrived. The cache can be a render ahead of the props.
+  const isReread = research.trustedResearch === activeResearch;
+  const isInDoubt = failure?.outcome === 'unconfirmed' && !isReread;
+  const isNotQueued = failure?.outcome === 'unconfirmed' && isReread;
   const nextLevel = technology.next_level ?? null;
   const missing = nextLevel ? missingResources(nextLevel.cost, resources) : {};
   const affordable = Object.keys(missing).length === 0;
@@ -232,9 +237,29 @@ export function TechnologyDetailSheet({
                   {failure && (
                     <ActionError
                       message={t(failure.message)}
-                      detail={t(failure.detail)}
+                      detail={t(isNotQueued ? 'order.not_queued' : failure.detail)}
                       isLarge={isTablet}
                     />
+                  )}
+
+                  {isNotQueued && activeResearch === null && (
+                    // As the build queue has in its own sheet. A busy one is already named above.
+                    <View
+                      testID="sheet-queue"
+                      accessible
+                      accessibilityLabel={`${t('technology.tree_title')}. ${t('city.queue_slot_free')}`}
+                      style={{
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        columnGap: theme.spacing.sm,
+                      }}
+                    >
+                      <SheetText variant="label">{t('technology.tree_title')}</SheetText>
+                      <SheetText variant="label" color={theme.color.text.secondary}>
+                        {t('city.queue_slot_free')}
+                      </SheetText>
+                    </View>
                   )}
                 </>
               )
@@ -255,12 +280,23 @@ export function TechnologyDetailSheet({
                     <Button
                       isLarge={isTablet}
                       variant="primary"
-                      title={order.isPending ? t('technology.researching') : t('technology.research')}
-                      loading={order.isPending}
-                      accessibilityLabel={t('technology.research_accessible', {
-                        technology: t(technology.name_key),
-                      })}
-                      onPress={() => research.mutate(technology.code)}
+                      // One button for both, so it keeps the keyboard focus.
+                      {...(isInDoubt
+                        ? {
+                            title: t('order.check_queue'),
+                            loading: research.isRereading,
+                            onPress: research.reread,
+                          }
+                        : {
+                            title: order.isPending
+                              ? t('technology.researching')
+                              : t('technology.research'),
+                            loading: order.isPending,
+                            accessibilityLabel: t('technology.research_accessible', {
+                              technology: t(technology.name_key),
+                            }),
+                            onPress: () => research.mutate(technology.code),
+                          })}
                     />
                   )}
                 </>

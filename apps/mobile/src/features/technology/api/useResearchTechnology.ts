@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ResearchOrder } from '@castleroyale/contracts';
+import type { ResearchOrder, TechnologyTreeData } from '@castleroyale/contracts';
 
 import { apiRequest } from '@/api/client';
-import { noteConnection } from '@/shared/utils/useOrder';
+import { noteConnection, useOrderReading } from '@/shared/utils/useOrder';
+
+const TECHNOLOGY_KEY = ['game', 'technology'];
 
 /**
  * Start researching a technology, mirroring `useUpgradeBuilding.ts`: the same
@@ -19,8 +21,8 @@ import { noteConnection } from '@/shared/utils/useOrder';
  */
 export function useResearchTechnology() {
   const queryClient = useQueryClient();
-
-  return useMutation({
+  const { trusted, isRereading, reread } = useOrderReading<TechnologyTreeData>(TECHNOLOGY_KEY);
+  const research = useMutation({
     networkMode: 'always',
     onMutate: noteConnection,
     mutationFn: (technologyCode: string) =>
@@ -30,9 +32,17 @@ export function useResearchTechnology() {
         { authenticated: true },
       ),
     onSettled: (_order, error) => {
-      const reread = queryClient.invalidateQueries({ queryKey: ['game', 'technology'] });
+      const reread = queryClient.invalidateQueries({ queryKey: TECHNOLOGY_KEY });
       void queryClient.invalidateQueries({ queryKey: ['game', 'city'] });
       return error ? undefined : reread;
     },
   });
+
+  return {
+    ...research,
+    /** What the cached tree has under research, or undefined while it is in doubt. */
+    trustedResearch: trusted?.data?.research,
+    isRereading,
+    reread,
+  };
 }

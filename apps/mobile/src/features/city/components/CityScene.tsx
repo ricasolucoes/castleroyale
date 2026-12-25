@@ -240,8 +240,10 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
               pointerEvents="none"
               style={StyleSheet.absoluteFill}
             >
-              {layout.streets.map(({ kind, rect }) => (
-                <Piece key={rect.top} testID="city-street" source={STREETS[kind]} rect={rect} />
+              {/* No key comes from a position: a scene that changes height would mount its
+                  pictures again, and they would blink. */}
+              {layout.streets.map(({ kind, rect }, index) => (
+                <Piece key={index} testID="city-street" source={STREETS[kind]} rect={rect} />
               ))}
               {layout.plots.length > 0 && (
                 <Piece testID="city-gate-road" source={GATE_ROAD} rect={layout.gateRoad} />
@@ -250,26 +252,27 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
                 <Piece testID="city-plaza" source={PLAZA} rect={layout.plaza} />
               )}
               <Piece testID="city-wall" source={WALL} rect={layout.wall} />
-              {layout.edges.map(({ side, rect }) => (
+              {layout.edges.map(({ side, rect }, index) => (
                 <Piece
-                  key={`${side}-${rect.top}`}
+                  key={index}
                   testID="city-edge"
                   source={EDGES[side]}
                   rect={rect}
                 />
               ))}
-              {plots.map(({ slot }, index) => (
+              {plots.map(({ slot, construction }, index) => (
                 <CitySlotArt
                   key={slot.slot}
                   slot={slot}
                   plot={layout.plots[index]!}
+                  isBuilding={construction !== null}
                   isSelected={selectedSlot === slot.slot}
                   isPressed={pressedSlot === slot.slot}
                 />
               ))}
               {/* What the last row has over: trees, so the scene does not end in a hole. */}
-              {layout.groves.map((rect) => (
-                <Piece key={rect.left} testID="city-grove" source={GROVE} rect={rect} />
+              {layout.groves.map((rect, index) => (
+                <Piece key={index} testID="city-grove" source={GROVE} rect={rect} />
               ))}
             </View>
           )}

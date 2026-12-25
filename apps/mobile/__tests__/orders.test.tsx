@@ -129,6 +129,11 @@ describe.each([
     </QueryClientProvider>
   );
   const button = () => screen.getByRole('button', { name: cta });
+  /** What stands in its place while the order is in doubt. */
+  const refresh = () => {
+    expect(screen.queryByRole('button', { name: cta })).toBeNull();
+    return screen.getByRole('button', { name: 'Conferir a fila' });
+  };
 
   async function fail(error: unknown) {
     const view = render(at());
@@ -167,7 +172,8 @@ describe.each([
 
     expect(screen.getByText(cause)).toBeTruthy();
     expect(screen.getByText(outcome)).toBeTruthy();
-    expect(button()).toBeEnabled();
+    // Nothing was reread here, so only a refusal can be sent again.
+    expect(outcome === UNCONFIRMED ? refresh() : button()).toBeEnabled();
   });
 
   it('does not say it was not sent when the connection dropped afterwards', async () => {
@@ -198,7 +204,7 @@ describe.each([
 
       await act(async () => jest.advanceTimersByTimeAsync(2_000));
       expect(screen.queryByText(busy)).toBeNull();
-      expect(button()).toBeEnabled();
+      expect(refresh()).toBeEnabled();
       expect(screen.getByText('Não houve resposta do servidor.')).toBeTruthy();
       expect(screen.getByText(UNCONFIRMED)).toBeTruthy();
       expect(silent).toHaveBeenCalledTimes(1);
@@ -221,7 +227,7 @@ describe.each([
     await fail(new NetworkError('x'));
     expect(reread).toHaveBeenCalledTimes(1);
     expect(observed.state.fetchStatus).toBe('fetching');
-    expect(button()).toBeEnabled();
+    expect(refresh()).toBeBusy();
 
     await act(async () => answer('new'));
     expect(observed.state.data).toBe('new');
@@ -268,6 +274,7 @@ it('shows the research button at work until the answer comes', async () => {
   expect(button()).toBeDisabled();
 
   await act(async () => refuse(new NetworkError('x')));
-  await waitFor(() => expect(button()).toBeEnabled());
-  expect(button()).not.toBeBusy();
+  const refresh = await screen.findByRole('button', { name: 'Conferir a fila' });
+  expect(refresh).toBeEnabled();
+  expect(refresh).not.toBeBusy();
 });

@@ -1,5 +1,10 @@
-import { useEffect, useMemo } from 'react';
-import type { UseMutationResult } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import {
+  useQueryClient,
+  type QueryKey,
+  type QueryState,
+  type UseMutationResult,
+} from '@tanstack/react-query';
 
 import { ApiError } from '@/api/client';
 import { describeFailure, isDeviceOffline } from '@/shared/utils/failure';
@@ -75,4 +80,43 @@ export function useOrder(
   }, [error, isCurrent, reset]);
 
   return { isPending: isPending && isCurrent, failure: isCurrent ? failure : null };
+}
+
+/**
+ * The reading that settles an order in doubt.
+ *
+ * `trusted` is the cached reading, or null while it is in doubt. A failed order
+ * invalidates it before the failure is reported, and only a successful reread
+ * clears that; a failed or paused one leaves it in doubt.
+ *
+ * It watches the screen's own query and repeats that one: it never has another.
+ *
+ * `queryKey` must keep the same identity between renders.
+ */
+export function useOrderReading<TData>(queryKey: QueryKey): {
+  trusted: QueryState<TData> | null;
+  isRereading: boolean;
+  reread: () => void;
+} {
+  const queryClient = useQueryClient();
+  const subscribe = useCallback(
+    (onChange: () => void) => queryClient.getQueryCache().subscribe(onChange),
+    [queryClient],
+  );
+  const getState = () => queryClient.getQueryState<TData>(queryKey);
+  const state = useSyncExternalStore(subscribe, getState, getState);
+  const isTrusted =
+    state?.status === 'success' && !state.isInvalidated && state.fetchStatus !== 'paused';
+
+  const reread = useCallback(() => {
+    // A second press joins the reading under way. A paused one is tried again.
+    const cancelRefetch = queryClient.getQueryState(queryKey)?.fetchStatus === 'paused';
+    void queryClient.refetchQueries({ queryKey, exact: true }, { cancelRefetch });
+  }, [queryClient, queryKey]);
+
+  return {
+    trusted: isTrusted ? state : null,
+    isRereading: state?.fetchStatus === 'fetching',
+    reread,
+  };
 }

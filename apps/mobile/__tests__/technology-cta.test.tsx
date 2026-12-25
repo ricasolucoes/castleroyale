@@ -57,6 +57,9 @@ const idle = {
   error: null as unknown,
   variables: 'agriculture',
   context: { sentOffline: false },
+  trustedResearch: null as ActiveResearch | null | undefined,
+  isRereading: false,
+  reread: jest.fn(),
 };
 let mockResearchState = idle;
 
@@ -304,6 +307,39 @@ describe('technology research CTA', () => {
     expect(getByRole('alert')).toBeTruthy();
     // The sheet did not dismiss — the technology it describes is still on screen.
     expect(getByText('technologies.agriculture')).toBeTruthy();
+  });
+
+  it('offers the reading instead of the order while the order is in doubt', () => {
+    const doubt = {
+      ...idle,
+      error: new Error('offline'),
+      trustedResearch: undefined,
+      reread: jest.fn(),
+    };
+    mockResearchState = doubt;
+    const { getAllByRole, getByRole, queryByText, unmount } = renderSheet({});
+
+    fireEvent.press(getByRole('button', { name: 'order.check_queue' }));
+    expect(doubt.reread).toHaveBeenCalledTimes(1);
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(queryByText('technology.research')).toBeNull();
+    expect(getAllByRole('button')).toHaveLength(2);
+    unmount();
+
+    // The cache already has the research, these props do not.
+    mockResearchState = {
+      ...doubt,
+      trustedResearch: { technology_code: 'agriculture' } as unknown as ActiveResearch,
+    };
+    const ahead = renderSheet({});
+    expect(ahead.queryByText('technology.research')).toBeNull();
+    ahead.unmount();
+
+    mockResearchState = { ...doubt, trustedResearch: null };
+    const settled = renderSheet({});
+    expect(settled.getByText('technology.research')).toBeTruthy();
+    expect(settled.getByLabelText('order.cause_unreachable order.not_queued')).toBeTruthy();
+    expect(settled.queryByText('order.unconfirmed')).toBeNull();
   });
 
   it('names the category of a cross-category prerequisite', () => {

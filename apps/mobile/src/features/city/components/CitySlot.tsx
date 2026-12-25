@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ImageProps,
+  type ImageStyle,
+} from 'react-native';
 import type { CitySlot as CitySlotData } from '@castleroyale/contracts';
 
 import { getBuildingAsset } from '@/features/city/buildingAssets';
@@ -88,9 +96,49 @@ export function usePlotCaption(size: number) {
   };
 }
 
+/* eslint-disable @typescript-eslint/no-require-imports */
+const SCAFFOLD = {
+  back: require('../../../../assets/city/scaffold_back.png'),
+  front: require('../../../../assets/city/scaffold_front.png'),
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+export type BuildingPictureProps = Omit<ImageProps, 'resizeMode' | 'style'> & {
+  /** The server has it under construction. */
+  isBuilding: boolean;
+  /** The picture's square, at the corner of its parent: the scaffold takes the same one. */
+  style: ImageStyle;
+};
+
+/**
+ * A building, inside its scaffold while there is work on it. The scaffold comes out of
+ * the camera of `LOT` in two pieces, one behind the building, and fits any of them.
+ */
+export function BuildingPicture({ isBuilding, style, ...image }: BuildingPictureProps) {
+  const scaffold = (piece: keyof typeof SCAFFOLD) =>
+    isBuilding && (
+      <Image
+        testID={`scaffold-${piece}`}
+        aria-hidden
+        source={SCAFFOLD[piece]}
+        resizeMode="contain"
+        style={[style, styles.scaffold]}
+      />
+    );
+
+  return (
+    <>
+      {scaffold('back')}
+      <Image {...image} resizeMode="contain" style={style} />
+      {scaffold('front')}
+    </>
+  );
+}
+
 export type CitySlotArtProps = {
   slot: CitySlotData;
   plot: CityPlot;
+  isBuilding?: boolean;
   isSelected?: boolean;
   isPressed?: boolean;
 };
@@ -102,6 +150,7 @@ export type CitySlotArtProps = {
 export function CitySlotArt({
   slot: { building },
   plot: { picture },
+  isBuilding = false,
   isSelected = false,
   isPressed = false,
 }: CitySlotArtProps) {
@@ -154,12 +203,12 @@ export function CitySlotArt({
 
       {/* Nothing on an empty lot, not even a plus sign: building there is not
           available yet. */}
-      <Image
+      <BuildingPicture
         testID="city-slot-art"
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         source={artwork ?? require('../../../../assets/city/lot_empty.png')}
+        isBuilding={isBuilding}
         style={{ width: side, height: side }}
-        resizeMode="contain"
       />
 
       {building !== null && artwork === null && (
@@ -459,5 +508,6 @@ export function CitySlot({
 }
 
 const styles = StyleSheet.create({
+  scaffold: { position: 'absolute', top: 0, left: 0 },
   tab: { position: 'absolute', bottom: '100%', justifyContent: 'center' },
 });

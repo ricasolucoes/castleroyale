@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CityData, ErrorCode } from '@castleroyale/contracts';
 
 import {
@@ -114,6 +114,8 @@ async function failOrder(error: Error) {
 }
 
 const queue = () => screen.queryByTestId('sheet-queue');
+const upgrade = () => screen.queryByRole('button', { name: /^Melhorar / });
+const refresh = () => screen.queryByRole('button', { name: 'Conferir a fila' });
 /** Answers the reread and waits for the strip behind the sheet to show it. */
 async function reread(...underConstruction: string[]) {
   await act(async () => answer.resolve(cityWith(...underConstruction)));
@@ -122,6 +124,7 @@ async function reread(...underConstruction: string[]) {
 }
 
 const LOST = new NetworkError('x');
+const IN_DOUBT = 'A ordem pode ter chegado. Confira a fila antes de repetir.';
 
 it.each([
   ['no answer', LOST],
@@ -130,6 +133,9 @@ it.each([
   await failOrder(error);
   // Under way: the queue on hand is from before the order.
   expect(queue()).toBeNull();
+  expect(upgrade()).toBeNull();
+  expect(refresh()).toBeBusy();
+  expect(screen.getByText(IN_DOUBT)).toBeTruthy();
   expect(reads()).toHaveLength(2);
 
   await reread('farm', 'marketplace');
@@ -145,6 +151,11 @@ it.each([
   expect(shown.queryByRole('button')).toBeNull();
   expect(screen.getAllByRole('alert')).toHaveLength(1);
   expect(queue()!.props['accessibilityLiveRegion']).toBeUndefined();
+  // It did not arrive, so it can be sent again.
+  expect(screen.getByText('A ordem não está na fila.')).toBeTruthy();
+  expect(screen.queryByText(IN_DOUBT)).toBeNull();
+  expect(upgrade()).toBeEnabled();
+  expect(refresh()).toBeNull();
   // One order, one reread.
   expect(orders()).toHaveLength(1);
   expect(reads()).toHaveLength(2);
@@ -167,20 +178,92 @@ it('does not pass the old queue for the current one when the reread fails', asyn
   expect(queue()).toBeNull();
   expect(orders()).toHaveLength(1);
   expect(reads()).toHaveLength(2);
+  expect(upgrade()).toBeNull();
+  expect(refresh()).toBeEnabled();
+
+  expect(screen.getByText(IN_DOUBT)).toBeTruthy();
 
   // The next periodic reading settles it.
   await act(async () => void client.refetchQueries({ queryKey: CITY_KEY }));
   expect(queue()).toBeNull();
   await reread('farm', 'marketplace');
   expect(within(queue()!).getByText('Fazenda · Mercado')).toBeTruthy();
+  expect(upgrade()).toBeEnabled();
+});
+
+it('rereads the city once when the player asks for it, and then offers the upgrade', async () => {
+  await failOrder(LOST);
+  await act(async () => answer.reject(LOST));
+  await waitFor(() => expect(refresh()).toBeEnabled());
+
+  const button = refresh()!;
+  await act(async () => {
+    fireEvent.press(button);
+    fireEvent.press(button);
+  });
+  expect(refresh()).toBeBusy();
+  expect(reads()).toHaveLength(3);
+
+  await reread('farm');
+  expect(refresh()).toBeNull();
+  expect(upgrade()).toBeEnabled();
+  expect(orders()).toHaveLength(1);
+});
+
+it('never offers the upgrade between the failure and the reread', async () => {
+  await failOrder(LOST);
+  const seen: boolean[] = [];
+  const stop = client.getQueryCache().subscribe(() => seen.push(upgrade() !== null));
+  await act(async () => answer.reject(LOST));
+  await waitFor(() => expect(refresh()).toBeEnabled());
+  await act(async () => fireEvent.press(refresh()!));
+  stop();
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen).not.toContain(true);
+});
+
+it('is not stuck when the reread waits for a connection', async () => {
+  client.setQueryDefaults(CITY_KEY, { retry: 1, retryDelay: 1 });
+  await failOrder(LOST);
+  const fetchStatus = () => client.getQueryState(CITY_KEY)?.fetchStatus;
+  try {
+    act(() => onlineManager.setOnline(false));
+    await act(async () => answer.reject(LOST));
+    await waitFor(() => expect(fetchStatus()).toBe('paused'));
+    expect(refresh()).toBeEnabled();
+    expect(upgrade()).toBeNull();
+
+    // Pressed, it asks again instead of waiting.
+    await act(async () => fireEvent.press(refresh()!));
+    expect(reads()).toHaveLength(3);
+    expect(refresh()).toBeBusy();
+    await reread('farm');
+    expect(upgrade()).toBeEnabled();
+    expect(orders()).toHaveLength(1);
+  } finally {
+    act(() => onlineManager.setOnline(true));
+  }
+});
+
+it('keeps the full queue as the reason once the reread shows it', async () => {
+  await failOrder(LOST);
+  await reread('farm', 'marketplace', 'palace', 'quarry');
+
+  expect(screen.getByRole('button', { name: 'Fila cheia' })).toBeDisabled();
+  expect(refresh()).toBeNull();
+  expect(upgrade()).toBeNull();
 });
 
 it('leaves the queue out of a refusal, which is not in doubt', async () => {
   const body = { error: { code: 'INSUFFICIENT_RESOURCES' as ErrorCode, message: 'x', retryable: false } };
   await failOrder(new ApiError(409, body));
+  // Even before the reread: nothing arrived.
+  expect(upgrade()).toBeEnabled();
+  expect(refresh()).toBeNull();
   await reread('farm', 'marketplace');
 
   expect(screen.getByText('A ordem não foi aceita.')).toBeTruthy();
+  expect(upgrade()).toBeEnabled();
   expect(queue()).toBeNull();
 });
 
@@ -191,4 +274,6 @@ it('drops the doubt and the queue when the reread shows the building under const
   expect(screen.queryByRole('alert')).toBeNull();
   expect(queue()).toBeNull();
   expect(screen.getByText('Melhorando para o nível 2')).toBeTruthy();
+  expect(refresh()).toBeNull();
+  expect(upgrade()).toBeNull();
 });

@@ -30,6 +30,8 @@ A tela monta a cena em camadas, porque a altura das fileiras muda com o aparelho
 - A guia dos prédios varia pouco entre os tipos (`ESCALA` de cada módulo). O lote vazio usa 1,01, entre os dois valores mais comuns, 1,00 e 1,02.
 - O calçamento é escuro e frio (`CALCADA`) para as guias e os prédios marrons se destacarem. Não tem lote nem marco, então aceita qualquer corte.
 
+`obra.py` (alvos `scaffold_front` e `scaffold_back`, mesmas opções `--super`, `--amostras` e `--saida`) faz o andaime que o app desenha na frente e atrás de qualquer prédio em obra, no mesmo quadrado.
+
 ## Notas
 
 - Teste rápido: `--super 1 --amostras 10`.

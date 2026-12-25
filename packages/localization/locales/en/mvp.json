@@ -364,6 +364,8 @@
     "unsent": "The order was not sent.",
     "refused": "The order was not accepted.",
     "unconfirmed": "The order may have arrived. Check the queue before repeating it.",
+    "not_queued": "The order is not in the queue.",
+    "check_queue": "Check the queue",
     "cause_server": "Server error.",
     "cause_unreachable": "There was no answer from the server.",
     "cause_offline": "No internet connection."

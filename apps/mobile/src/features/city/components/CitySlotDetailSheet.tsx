@@ -5,6 +5,7 @@ import type { CitySlot, Construction, ResourceBundle } from '@castleroyale/contr
 import { useUpgradeBuilding } from '@/features/city/api/useUpgradeBuilding';
 import { getBuildingAsset } from '@/features/city/buildingAssets';
 import { upgradeState } from '@/features/city/upgradeState';
+import { BuildingPicture } from './CitySlot';
 import { QueueSummary } from './QueueSummary';
 import { ActionError } from '@/shared/components/ActionError';
 import { Badge } from '@/shared/components/Badge';
@@ -24,7 +25,7 @@ export type CitySlotDetailSheetProps = {
   construction: Construction | null;
   /** Device clock minus server clock, measured when the snapshot arrived. */
   clockSkewMs: number;
-  /** When the snapshot behind these props arrived. Without it, the queue is not shown. */
+  /** When the snapshot behind these props arrived. Without it, no order in doubt is settled. */
   receivedAt?: number;
   /** cityQuery.data.resources.current — the last server snapshot, never the ticked bar. */
   resources: ResourceBundle;
@@ -113,12 +114,12 @@ export function CitySlotDetailSheet({
   const failure =
     order.failure?.outcome === 'unconfirmed' && construction !== null ? null : order.failure;
 
-  // The sheet covers the strip the doubt sends the player to, so it shows the queue
-  // itself. The cache can be a render ahead of the props: both must be the same reading.
-  const showsQueue =
-    failure?.outcome === 'unconfirmed' &&
-    receivedAt !== undefined &&
-    receivedAt === upgrade.trustedCityAt;
+  // The cache can be a render ahead of the props: both must be the same reading.
+  const isReread = receivedAt !== undefined && receivedAt === upgrade.trustedCityAt;
+  // Until then, "Upgrade" could repeat an order that arrived.
+  const isInDoubt = failure?.outcome === 'unconfirmed' && !isReread;
+  // The sheet covers the queue strip, so what settles the doubt is shown here too.
+  const isNotQueued = failure?.outcome === 'unconfirmed' && isReread;
 
   return (
     <BottomSheet accessibilityViewIsModal enablePanDownToClose onClose={onClose}>
@@ -149,7 +150,12 @@ export function CitySlotDetailSheet({
                       height: `${GROUND_SCALE * 100}%`,
                     }}
                   />
-                  <Image aria-hidden source={buildingAsset} resizeMode="contain" style={styles.art} />
+                  <BuildingPicture
+                    aria-hidden
+                    source={buildingAsset}
+                    isBuilding={construction !== null}
+                    style={styles.art}
+                  />
                 </View>
               )}
               <View style={{ flex: 1, gap: theme.spacing.xs }}>
@@ -191,12 +197,12 @@ export function CitySlotDetailSheet({
                 {failure && (
                   <ActionError
                     message={t(failure.message)}
-                    detail={t(failure.detail)}
+                    detail={t(isNotQueued ? 'order.not_queued' : failure.detail)}
                     isLarge={isTablet}
                   />
                 )}
 
-                {showsQueue && (
+                {isNotQueued && (
                   <QueueSummary
                     activeConstructions={activeConstructions}
                     queueLimit={queueLimit}
@@ -227,12 +233,21 @@ export function CitySlotDetailSheet({
                   <Button
                     isLarge={isTablet}
                     variant="primary"
-                    title={order.isPending ? t('building.upgrading') : t('building.upgrade')}
-                    loading={order.isPending}
-                    accessibilityLabel={t('building.upgrade_accessible', {
-                      building: t(building.name_key),
-                    })}
-                    onPress={() => upgrade.mutate(building.code)}
+                    // One button for both, so it keeps the keyboard focus.
+                    {...(isInDoubt
+                      ? {
+                          title: t('order.check_queue'),
+                          loading: upgrade.isRereading,
+                          onPress: upgrade.reread,
+                        }
+                      : {
+                          title: order.isPending ? t('building.upgrading') : t('building.upgrade'),
+                          loading: order.isPending,
+                          accessibilityLabel: t('building.upgrade_accessible', {
+                            building: t(building.name_key),
+                          }),
+                          onPress: () => upgrade.mutate(building.code),
+                        })}
                   />
                 )}
 

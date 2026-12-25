@@ -352,6 +352,23 @@ describe('CityScene', () => {
       expect(bases).toEqual([...bases].sort((a, b) => a - b));
     });
 
+    it('moves its pictures without mounting them again when a notice takes height', () => {
+      const city = buildCity();
+      city.slots = city.slots.slice(0, 16);
+      const view = sceneIn(360, 581, city);
+      const pieces = () => view.getAllByTestId(/^city-(street|edge|grove|gate-road|plaza|wall|slot-art)$/);
+      const tops = () => view.getAllByTestId('city-street').map((street) => styleOf(street)['top']);
+      const [before, topsBefore] = [pieces(), tops()];
+      fireEvent(view.getByTestId('city-scroll'), 'layout', {
+        nativeEvent: { layout: { width: 360, height: 526, x: 0, y: 0 } },
+      });
+      const after = pieces();
+      expect(tops()).not.toEqual(topsBefore);
+      expect(after).toHaveLength(before.length);
+      // A picture mounted again is another instance.
+      expect(after.filter((piece, index) => piece !== before[index])).toHaveLength(0);
+    });
+
     it('plants trees in the cells the last row has over', () => {
       expect(sceneIn(360, 581).queryAllByTestId('city-grove')).toHaveLength(0);
       const city = buildCity();
@@ -592,6 +609,59 @@ describe('CityScene', () => {
     });
 
     expect(getAllByText(/^\d{2}:\d{2}:\d{2}$/)).toHaveLength(2);
+  });
+
+  it('puts a scaffold on the buildings the server has under construction, and only on them', () => {
+    const now = Date.now();
+    const city = buildCity();
+    city.server_time = new Date(now).toISOString();
+    const scene = (constructions: CityData['constructions']) => (
+      <CityScene
+        city={{ ...city, constructions }}
+        receivedAt={now}
+        isRefreshing={false}
+        onRefresh={jest.fn()}
+      />
+    );
+    const view = render(scene([]));
+    fireEvent(view.getByTestId('city-scroll'), 'layout', {
+      nativeEvent: { layout: { width: 360, height: 581, x: 0, y: 0 } },
+    });
+    expect(view.queryAllByTestId(/^scaffold-/)).toHaveLength(0);
+
+    // Its time is up, but the server has not said so yet.
+    view.rerender(
+      scene([
+        {
+          id: 'construction-farm',
+          building_code: 'farm',
+          from_level: 1,
+          target_level: 2,
+          started_at: new Date(now - 60_000).toISOString(),
+          finishes_at: new Date(now - 1_000).toISOString(),
+        },
+      ]),
+    );
+    expect(view.getAllByTestId(/^scaffold-/)).toHaveLength(2);
+    const farm = within(view.getAllByTestId('city-slot-picture')[1]!);
+    // Around the building, in its own square.
+    const pieces = farm.getAllByTestId(/^(scaffold-.*|city-slot-art)$/);
+    expect(pieces.map((piece) => piece.props['testID'])).toEqual([
+      'scaffold-back',
+      'city-slot-art',
+      'scaffold-front',
+    ]);
+    const [back, art, front] = pieces.map((piece) => StyleSheet.flatten(piece.props['style']));
+    for (const piece of [back, front]) {
+      expect(piece).toEqual({ ...art, position: 'absolute', top: 0, left: 0 });
+    }
+    // Said by the plot's own button, as before.
+    expect(
+      view.getByLabelText('city.slot_accessible_occupied {"building":"buildings.farm","level":1}'),
+    ).toBeTruthy();
+
+    view.rerender(scene([]));
+    expect(view.queryAllByTestId(/^scaffold-/)).toHaveLength(0);
   });
 
   it('advances the queue progress between reads', () => {

@@ -1,7 +1,7 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Technology, TechnologyTreeData } from '@castleroyale/contracts';
+import type { CityData, Technology, TechnologyTreeData } from '@castleroyale/contracts';
 
 import { apiRequest, UnexpectedResponseError } from '../src/api/client';
 import { useTechnologySelectionStore } from '../src/features/technology/state/technologySelectionStore';
@@ -36,9 +36,11 @@ jest.mock('@gorhom/bottom-sheet', () => {
     BottomSheetScrollView: View,
   };
 });
+let mockCity: Partial<CityData> | undefined;
 jest.mock('../src/features/city/api/useCityQuery', () => ({
-  useCityQuery: () => ({ data: undefined }),
+  useCityQuery: () => ({ data: mockCity }),
 }));
+jest.mock('../src/features/economy/components/ResourceBar', () => ({ ResourceBar: () => null }));
 jest.mock('../src/api/client', () => ({
   ...jest.requireActual('../src/api/client'),
   apiRequest: jest.fn(),
@@ -143,5 +145,108 @@ describe('research without an answer', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Voltar' }));
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)/city');
     await waitFor(() => expect(mockBack).not.toHaveBeenCalled());
+  });
+});
+
+describe('a research whose fate is unknown', () => {
+  const PLENTY = { food: 900, wood: 900, stone: 900, iron: 900, gold: 900 };
+  const LOST = new UnexpectedResponseError(502);
+  let answer: { resolve: (tree: TechnologyTreeData) => void; reject: (error: Error) => void };
+
+  function treeWith(underResearch: string | null): TechnologyTreeData {
+    return {
+      technologies: ['agriculture', 'mining'].map((code) => ({
+        ...TREE.technologies[0],
+        code,
+        name_key: `technologies.${code}`,
+        level: 1,
+        state: 'available',
+        next_level: { cost: { ...PLENTY, wood: 100 }, research_time_seconds: 30, effects: [] },
+      })),
+      research: underResearch && {
+        technology_code: underResearch,
+        target_level: 2,
+        started_at: new Date().toISOString(),
+        finishes_at: new Date(Date.now() + 600_000).toISOString(),
+      },
+      server_time: new Date().toISOString(),
+    } as unknown as TechnologyTreeData;
+  }
+
+  const orders = () => request.mock.calls.filter(([, init]) => init?.method === 'POST');
+  const reads = () => request.mock.calls.filter(([path]) => path === '/game/technologies');
+  const research = () => screen.queryByRole('button', { name: /^Pesquisar / });
+  const refresh = () => screen.queryByRole('button', { name: 'Conferir a fila' });
+  const queue = () => screen.queryByTestId('sheet-queue');
+
+  beforeEach(async () => {
+    request.mockReset();
+    mockCity = { resources: { current: PLENTY } as unknown as CityData['resources'] };
+    act(() => useTechnologySelectionStore.setState({ selectedTechnology: null }));
+    request.mockResolvedValueOnce(treeWith(null));
+    open();
+    fireEvent.press(await screen.findByText('Agricultura'));
+    request.mockImplementation((_path, init) =>
+      init?.method === 'POST'
+        ? Promise.reject(LOST)
+        : new Promise((resolve, reject) => (answer = { resolve, reject })),
+    );
+    await act(async () => fireEvent.press(research()!));
+    await screen.findByText('A ordem pode ter chegado. Confira a fila antes de repetir.');
+  });
+  afterEach(() => {
+    mockCity = undefined;
+    client.clear();
+  });
+
+  it('offers it again only once a new reading does not have it', async () => {
+    expect(research()).toBeNull();
+    expect(refresh()).toBeBusy();
+    expect(queue()).toBeNull();
+    expect(reads()).toHaveLength(2);
+
+    await act(async () => answer.resolve(treeWith(null)));
+    await waitFor(() => expect(research()).toBeEnabled());
+    expect(refresh()).toBeNull();
+    expect(screen.getByText('A ordem não está na fila.')).toBeTruthy();
+    expect(within(queue()!).getByText('Pesquisa')).toBeTruthy();
+    expect(within(queue()!).getByText('Vaga de fila disponível')).toBeTruthy();
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('drops the doubt when the reading has it', async () => {
+    await act(async () => answer.resolve(treeWith('agriculture')));
+    await screen.findByText('Pesquisando o nível 2');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(research()).toBeNull();
+    expect(refresh()).toBeNull();
+  });
+
+  it('says the queue is busy when the reading has another one', async () => {
+    await act(async () => answer.resolve(treeWith('mining')));
+    await waitFor(() => expect(refresh()).toBeNull());
+    expect(research()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Fila de pesquisa ocupada' })).toBeDisabled();
+    expect(screen.getByText('Em pesquisa: Mineração, nível 2')).toBeTruthy();
+    expect(queue()).toBeNull();
+  });
+
+  it('reads again when asked, once, after a reading that failed', async () => {
+    await act(async () => answer.reject(LOST));
+    await waitFor(() => expect(refresh()).toBeEnabled());
+    expect(research()).toBeNull();
+    expect(queue()).toBeNull();
+
+    const button = refresh()!;
+    await act(async () => {
+      fireEvent.press(button);
+      fireEvent.press(button);
+    });
+    expect(refresh()).toBeBusy();
+    expect(reads()).toHaveLength(3);
+
+    await act(async () => answer.resolve(treeWith(null)));
+    await waitFor(() => expect(research()).toBeEnabled());
+    expect(orders()).toHaveLength(1);
   });
 });
