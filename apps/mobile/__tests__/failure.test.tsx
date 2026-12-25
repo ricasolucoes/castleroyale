@@ -164,7 +164,13 @@ describe('how it is shown', () => {
     rerender(<StaleDataNotice error={null} isPaused={false} {...notice} />);
     expect(words()).toEqual(['Sem conexão', 'Conecte-se.', 'Atualizar']);
 
-    rerender(<StaleDataNotice error={new UnexpectedResponseError(502)} isPaused={false} {...notice} />);
+    // The missing connection comes before an older answer of the server, which is back with it.
+    const failed = <StaleDataNotice error={new UnexpectedResponseError(502)} isPaused={false} {...notice} />;
+    rerender(failed);
+    expect(words()).toEqual(['Sem conexão', 'Conecte-se.', 'Atualizar']);
+
+    reportOnLine(true);
+    rerender(React.cloneElement(failed));
     expect(words()).toEqual(['Erro no servidor', 'Dados antigos.', 'Atualizar']);
   });
 

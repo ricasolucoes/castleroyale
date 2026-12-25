@@ -1,7 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Construction } from '@castleroyale/contracts';
 
+import { breakLines } from '@/features/city/rendering/caption';
 import { isUpgradeInvited, type IdleHint } from '@/features/city/upgradeState';
 import { buildingIcon } from '@/shared/components/buildingIcons';
 import { Text } from '@/shared/components/Text';
@@ -41,6 +43,10 @@ export type ConstructionQueueStripProps = {
  * tablet the title stays beside them, over its count, or its larger text would take
  * the width the names need.
  *
+ * A pip writes the building's short name (`building_captions.*`) when a word of the full
+ * one would reach its edges. On a tablet the pips go one size up while every name in them
+ * still has one line.
+ *
  * With nothing under construction, a row of vacancies only repeats the title. One
  * sentence takes their place, in a row as tall as a pip, so the scene does not
  * move when the first order starts. When it names an upgrade, it is the button to it.
@@ -60,6 +66,9 @@ export function ConstructionQueueStrip({
   const isTablet = useIsTablet();
   const isOffline = useIsDeviceOffline();
   const smallText = isTablet ? 'body' : 'caption';
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // The whole band until it is measured, which on a phone it already is.
+  const [measuredRow, setMeasuredRow] = useState(0);
   const iconSize = theme.spacing[isTablet ? 'xl' : 'lg'];
 
   // Re-render at the same 1 Hz cadence, and with the same "plain update, no
@@ -88,10 +97,43 @@ export function ConstructionQueueStrip({
   const isInvited = isUpgradeInvited(idleHint, constructions.length);
   const needsConnection = isOffline && isInvited;
 
+  const pipBasis = theme.spacing['3xl'] + theme.spacing.xl;
+  const pipGap = theme.spacing.xs;
+  const rowWidth = measuredRow || windowWidth - theme.spacing.sm * 2;
+  const pipsAcross = Math.min(
+    queueLimit,
+    Math.max(1, Math.floor((rowWidth + pipGap) / (pipBasis + pipGap))),
+  );
+  // Inside the borders.
+  const pipRoom = (rowWidth - pipGap * (pipsAcross - 1)) / pipsAcross - 2;
+  /** On one line and clear of the edges, by the space that is measured after the text. */
+  const fits = (text: string, variant: 'caption' | 'body' | 'heading') =>
+    breakLines([text, ''], theme.typography[variant].size * fontScale, pipRoom).length === 1;
+  const nameOf = (code: string, variant: 'caption' | 'body' | 'heading') => {
+    const nameKey = nameKeyForBuildingCode(code);
+    if (nameKey === null) return null;
+    const full = t(nameKey);
+    if (full.split(' ').every((word) => fits(word, variant))) return full;
+    // `t` echoes a missing key.
+    const shortKey = `building_captions.${code}`;
+    const short = t(shortKey);
+    return short === shortKey ? full : short;
+  };
+  const isPipLarge =
+    isTablet &&
+    fits(t('city.queue_slot_free_caption'), 'heading') &&
+    constructions.every(({ building_code: code }) => {
+      const name = nameOf(code, 'body');
+      return name === null || fits(name, 'heading');
+    });
+  const pipText = isPipLarge ? 'heading' : smallText;
+  // Larger, never bolder: these are captions, beside a title.
+  const pipWeight = { fontWeight: theme.typography.body.weight };
+
   const pipStyle = {
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: theme.spacing['3xl'] + theme.spacing.xl,
+    flexBasis: pipBasis,
     minHeight: rowHeight,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -136,13 +178,14 @@ export function ConstructionQueueStrip({
           active: constructions.length,
           max: queueLimit,
         })}
+        onLayout={(event) => setMeasuredRow(event.nativeEvent.layout.width)}
         style={{
           flexDirection: 'row',
           flexWrap: 'wrap',
           flexGrow: 1,
           flexShrink: 1,
           flexBasis: theme.spacing['3xl'] * 8,
-          gap: theme.spacing.xs,
+          gap: pipGap,
         }}
       >
         {isIdle && closest !== null && (
@@ -199,7 +242,7 @@ export function ConstructionQueueStrip({
                   borderColor: theme.color.border.strong,
                 }}
               >
-                <Text variant={smallText} color={theme.color.text.secondary}>
+                <Text variant={pipText} color={theme.color.text.secondary} style={pipWeight}>
                   {t('city.queue_slot_free_caption')}
                 </Text>
               </View>
@@ -214,6 +257,7 @@ export function ConstructionQueueStrip({
           );
 
           const nameKey = nameKeyForBuildingCode(construction.building_code);
+          const name = nameOf(construction.building_code, smallText);
 
           return (
             <Pressable
@@ -255,9 +299,9 @@ export function ConstructionQueueStrip({
                   color={theme.color.text.secondary}
                 />
               </View>
-              {nameKey !== null && (
-                <Text variant={smallText} style={{ textAlign: 'center' }}>
-                  {t(nameKey)}
+              {name !== null && (
+                <Text variant={pipText} style={{ textAlign: 'center', ...pipWeight }}>
+                  {name}
                 </Text>
               )}
               <View

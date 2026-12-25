@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ResourceBundle } from '@castleroyale/contracts';
@@ -66,6 +67,24 @@ function totalOf(bundle: Partial<ResourceBundle>): number {
 /** "Wood 1,200 · Iron 80", for a cost or for what it still lacks. */
 function formatBundle(bundle: Partial<ResourceBundle>, t: TranslateFn, locale: Locale): string {
   return formatResourceCost(bundle, (resource) => t(`resources.${resource}`), locale);
+}
+
+/**
+ * "Wood 10,380 · Iron 0": what there is of each lacking resource. It is the cost less the
+ * gap, so it is the reading the gap was counted from, and the three always add up.
+ */
+function formatOwned(
+  cost: Partial<ResourceBundle>,
+  missing: Partial<ResourceBundle>,
+  t: TranslateFn,
+  locale: Locale,
+): string {
+  return RESOURCE_KEYS.filter((resource) => missing[resource] !== undefined)
+    .map((resource) => {
+      const owned = (cost[resource] ?? 0) - (missing[resource] ?? 0);
+      return `${t(`resources.${resource}`)} ${formatInteger(owned, locale)}`;
+    })
+    .join(' · ');
 }
 
 /** "Missing", in the number of what is lacking. */
@@ -165,17 +184,36 @@ export function UpgradeDetails({
   const costText = formatBundle(cost, t, locale) || t('progression.no_cost');
   const duration = formatDuration(durationSeconds * 1000);
   const missingText = formatBundle(missing, t, locale);
+  const ownedText = formatOwned(cost, missing, t, locale);
+  // The sum takes a line more, and the sheet covers the screen behind it: the space between
+  // the rows makes up for that line.
+  const isLacking = missingText !== '';
+  const costIcon = (name: ComponentProps<typeof MaterialCommunityIcons>['name'], color: string) => {
+    const icon = <MaterialCommunityIcons name={name} size={iconSize} color={color} />;
+    // On a tablet an icon's own line is taller than its glyph, and than the numerals.
+    return isLacking ? (
+      <View style={{ height: iconSize, justifyContent: 'center' }}>{icon}</View>
+    ) : (
+      icon
+    );
+  };
 
   const spoken = [
     title,
     ...effects.map((effect) => `${t('progression.effect')}: ${effect}`),
     `${t('progression.cost')}: ${costText}`,
-    ...(missingText ? [`${lacksText(missing, t)}: ${missingText}`] : []),
+    ...(isLacking
+      ? [`${t('progression.owned')}: ${ownedText}`, `${lacksText(missing, t)}: ${missingText}`]
+      : []),
     `${t('progression.duration')}: ${duration}`,
   ].join('. ');
 
   return (
-    <View accessible accessibilityLabel={spoken} style={{ gap: theme.spacing.sm }}>
+    <View
+      accessible
+      accessibilityLabel={spoken}
+      style={{ gap: theme.spacing[isLacking ? 'xs' : 'sm'] }}
+    >
       <SheetText variant="label">{title}</SheetText>
       {effects.length > 0 && (
         <DetailRow label={t('progression.effect')}>
@@ -186,38 +224,39 @@ export function UpgradeDetails({
           ))}
         </DetailRow>
       )}
-      <DetailRow label={t('progression.cost')}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.md }}>
-          {RESOURCE_KEYS.filter((resource) => (cost[resource] ?? 0) > 0).map((resource) => (
-            <View
-              key={resource}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}
-            >
-              <MaterialCommunityIcons
-                name={RESOURCE_ICONS[resource]}
-                size={iconSize}
-                color={theme.resourceColors[resource]}
-              />
-              <SheetText variant="numeric">{formatInteger(cost[resource] ?? 0, locale)}</SheetText>
-              {missing[resource] !== undefined && (
-                <MaterialCommunityIcons
-                  name={COST_SHORTFALL_ICON}
-                  size={iconSize}
-                  color={theme.color.text.secondary}
-                />
-              )}
-            </View>
-          ))}
-          {RESOURCE_KEYS.every((resource) => (cost[resource] ?? 0) === 0) && (
-            <SheetText variant="label">{costText}</SheetText>
-          )}
-        </View>
-      </DetailRow>
-      {missingText !== '' && (
-        <DetailRow label={lacksText(missing, t)}>
-          <SheetText variant="label">{missingText}</SheetText>
+      {/* One sum, with no gap: the cost, what there is of it, what is left to get. */}
+      <View>
+        <DetailRow label={t('progression.cost')}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.md }}>
+            {RESOURCE_KEYS.filter((resource) => (cost[resource] ?? 0) > 0).map((resource) => (
+              <View
+                key={resource}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}
+              >
+                {costIcon(RESOURCE_ICONS[resource], theme.resourceColors[resource])}
+                <SheetText variant="numeric">
+                  {formatInteger(cost[resource] ?? 0, locale)}
+                </SheetText>
+                {missing[resource] !== undefined &&
+                  costIcon(COST_SHORTFALL_ICON, theme.color.text.secondary)}
+              </View>
+            ))}
+            {RESOURCE_KEYS.every((resource) => (cost[resource] ?? 0) === 0) && (
+              <SheetText variant="label">{costText}</SheetText>
+            )}
+          </View>
         </DetailRow>
-      )}
+        {isLacking && (
+          <>
+            <DetailRow label={t('progression.owned')}>
+              <SheetText variant="label">{ownedText}</SheetText>
+            </DetailRow>
+            <DetailRow label={lacksText(missing, t)}>
+              <SheetText variant="label">{missingText}</SheetText>
+            </DetailRow>
+          </>
+        )}
+      </View>
       <DetailRow label={t('progression.duration')}>
         <SheetText variant="numeric">{duration}</SheetText>
       </DetailRow>

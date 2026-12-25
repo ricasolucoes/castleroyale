@@ -271,7 +271,7 @@ describe('without a connection', () => {
 
   it.each([
     [true, 'Agricultura, nível 1 de 3, pesquisa disponível', 'Toque em uma tecnologia com a seta.'],
-    [false, undefined, 'Conecte-se à internet para pesquisar.'],
+    [false, undefined, 'Conecte-se para pesquisar.'],
   ])('with the device online: %s, reads out %s', async (onLine, label, band) => {
     Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });
     const PLENTY = { food: 900, wood: 900, stone: 900, iron: 900, gold: 900 };
@@ -291,19 +291,23 @@ describe('without a connection', () => {
     expect(tree.getByRole('button').props['accessibilityLabel']).toBe(label);
     expect(screen.getByText(band)).toBeTruthy();
 
-    // The notice takes over saying it, and the sheet keeps its own reason.
+    // The notice says it, before any refresh fails, and the sheet keeps its own reason.
+    expect(screen.queryByTestId('stale-data-notice') === null).toBe(onLine);
     if (onLine) return;
+    const expectNotice = () => {
+      expect(screen.getByText('Sem conexão')).toBeTruthy();
+      expect(screen.queryByTestId('idle-research')).toBeNull();
+      expect(screen.getAllByText(band)).toHaveLength(1);
+      expect(screen.queryByText('A pesquisa pode ter mudado.')).toBeNull();
+    };
+    expectNotice();
     request.mockRejectedValueOnce(NO_ANSWER);
     await act(() => client.refetchQueries({ queryKey: KEY }));
-    expect(await screen.findByText('Sem conexão')).toBeTruthy();
-    expect(screen.queryByTestId('idle-research')).toBeNull();
-    expect(screen.getByText('Conecte-se para pesquisar.')).toBeTruthy();
-    expect(screen.queryByText('A pesquisa pode ter mudado.')).toBeNull();
+    expectNotice();
     fireEvent.press(tree.getByRole('button'));
-    expect(screen.getByText(band)).toBeTruthy();
+    expect(screen.getByText('Conecte-se à internet para pesquisar.')).toBeTruthy();
   });
 
-  const FULL_BAND = 'Conecte-se à internet para pesquisar.';
   const OLD = 'A pesquisa pode ter mudado.';
   const PLENTY = { food: 900, wood: 900, stone: 900, iron: 900, gold: 900 };
   const NOTHING = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
@@ -341,34 +345,32 @@ describe('without a connection', () => {
   }
 
   it.each([
-    ['something to research', treeAt(1), PLENTY, NO_ANSWER, 'Conecte-se para pesquisar.', false],
-    ['a research under way', treeAt(1, 'agriculture'), PLENTY, NO_ANSWER, OLD, false],
-    ['nothing paid for', treeAt(1), NOTHING, NO_ANSWER, OLD, false],
-    ['nothing left to research', treeAt(3), PLENTY, NO_ANSWER, OLD, false],
-    ['an answer from the server', treeAt(1), PLENTY, new UnexpectedResponseError(502), OLD, true],
-  ])('with %s, has one detail on the notice', async (_case, tree, current, error, detail, onBand) => {
+    ['something to research', treeAt(1), PLENTY, NO_ANSWER, 'Conecte-se para pesquisar.'],
+    ['a research under way', treeAt(1, 'agriculture'), PLENTY, NO_ANSWER, OLD],
+    ['nothing paid for', treeAt(1), NOTHING, NO_ANSWER, OLD],
+    ['nothing left to research', treeAt(3), PLENTY, NO_ANSWER, OLD],
+    ['an older failure of the server', treeAt(1), PLENTY, new UnexpectedResponseError(502), 'Conecte-se para pesquisar.'],
+  ])('with %s, has one detail on the notice', async (_case, tree, current, error, detail) => {
     const notice = await openThenFail(tree, current, error);
     expect(notice.getByText(detail)).toBeTruthy();
-    expect(notice.queryAllByText(/^(Conecte-se|A pesquisa pode)/)).toHaveLength(1);
-    // The band says it only when the notice has another cause to tell.
-    expect(screen.queryByText(FULL_BAND) !== null).toBe(onBand);
+    expect(notice.getByText('Sem conexão')).toBeTruthy();
+    expect(screen.queryAllByText(/^(Conecte-se|A pesquisa pode)/)).toHaveLength(1);
   });
 
-  it('says it once while a new attempt runs, by the cause still on the notice', async () => {
+  it('says it once while a new attempt runs, the notice keeping its cause', async () => {
     const notice = await openThenFail(treeAt(1), PLENTY, new UnexpectedResponseError(502));
-    expect(screen.getByText(FULL_BAND)).toBeTruthy();
 
     // The next refresh waits for the connection, with the old answer still in the query.
     act(() => onlineManager.setOnline(false));
     act(() => void client.refetchQueries({ queryKey: KEY }));
     expect(await notice.findByText('Conecte-se para pesquisar.')).toBeTruthy();
-    expect(screen.queryByText(FULL_BAND)).toBeNull();
+    expect(screen.queryAllByText(/^Conecte-se/)).toHaveLength(1);
 
     // An attempt that starts takes the pause away before it has an answer.
     request.mockReturnValue(new Promise(() => {}));
     act(() => onlineManager.setOnline(true));
     await waitFor(() => expect(client.getQueryState(KEY)?.fetchStatus).toBe('fetching'));
     expect(notice.getByText('Conecte-se para pesquisar.')).toBeTruthy();
-    expect(screen.queryByText(FULL_BAND)).toBeNull();
+    expect(screen.queryAllByText(/^Conecte-se/)).toHaveLength(1);
   });
 });

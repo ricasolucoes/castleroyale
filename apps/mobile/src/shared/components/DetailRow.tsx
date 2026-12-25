@@ -28,19 +28,24 @@ export function useWideLabelColumn(): { minWidth: number; gap: number } | null {
     : { minWidth: spacing['3xl'] + spacing['2xl'] + spacing.md, gap: spacing.xs };
 }
 
-/** A label and its value. Labels share one column so the values line up. */
+/**
+ * A label and its value. Labels share one column so the values line up. The longest one,
+ * "Você tem", takes a little of the gap: 63pt on a phone, 81 on a tablet.
+ */
 export function DetailRow({ label, children }: DetailRowProps) {
   const theme = useTheme();
   const isTablet = useIsTablet();
   const wide = useWideLabelColumn();
 
   return (
-    <View style={{ flexDirection: 'row', gap: wide?.gap ?? theme.spacing.md }}>
+    <View style={{ flexDirection: 'row', gap: wide?.gap ?? theme.spacing.sm }}>
       <SheetText
         variant="label"
         color={theme.color.text.secondary}
         style={{
-          minWidth: wide?.minWidth ?? theme.spacing['3xl'] + theme.spacing[isTablet ? '2xl' : 'lg'],
+          minWidth:
+            wide?.minWidth ??
+            theme.spacing['3xl'] + theme.spacing[isTablet ? '2xl' : 'lg'] + theme.spacing.xs,
         }}
       >
         {label}

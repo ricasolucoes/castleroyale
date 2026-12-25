@@ -16,15 +16,12 @@ const HINT_ICONS = {
   cannot_afford: COST_SHORTFALL_ICON,
   max_level: 'check-circle-outline',
   free: 'clock-outline',
-  offline: 'cloud-off-outline',
 } as const;
 
 export type IdleResearchRowProps = {
   hint: IdleResearchHint;
   /** The research nearest to being paid for, said when `hint` is `cannot_afford`. */
   closestResearch: Shortfall | null;
-  /** The notice above already says that research takes a connection. */
-  isOfflineExplained: boolean;
   onSelectTechnology: (code: string) => void;
 };
 
@@ -35,31 +32,30 @@ export type IdleResearchRowProps = {
 export function IdleResearchRow({
   hint,
   closestResearch,
-  isOfflineExplained,
   onSelectTechnology,
 }: IdleResearchRowProps) {
   const theme = useTheme();
   const { t, locale } = useTranslation();
   const isTablet = useIsTablet();
-  // Only the invitation to tap depends on the connection: the rest is still true without it.
-  const isOffline = useIsDeviceOffline() && hint === 'ready';
-  const shown = isOffline ? 'offline' : hint;
+  const isOffline = useIsDeviceOffline();
 
-  if (isOffline && isOfflineExplained) return null;
+  // Only the invitation to tap depends on the connection: the rest is still true without it.
+  // The notice above says that research takes one.
+  if (isOffline && hint === 'ready') return null;
 
   const icon =
-    shown === 'ready' ? (
+    hint === 'ready' ? (
       <UpgradeArrow size={theme.spacing.xl} />
     ) : (
       <MaterialCommunityIcons
         aria-hidden
-        name={HINT_ICONS[shown]}
+        name={HINT_ICONS[hint]}
         size={theme.spacing.xl}
         color={theme.color.text.secondary}
       />
     );
 
-  if (shown === 'cannot_afford' && closestResearch !== null) {
+  if (hint === 'cannot_afford' && closestResearch !== null) {
     return (
       <Pressable
         testID="idle-research"
@@ -87,11 +83,5 @@ export function IdleResearchRow({
     );
   }
 
-  return (
-    <ResearchBand
-      testID="idle-research"
-      icon={icon}
-      text={t(shown === 'offline' ? 'technology.research_offline' : `technology.idle_${shown}`)}
-    />
-  );
+  return <ResearchBand testID="idle-research" icon={icon} text={t(`technology.idle_${hint}`)} />;
 }

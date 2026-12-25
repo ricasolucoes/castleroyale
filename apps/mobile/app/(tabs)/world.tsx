@@ -18,7 +18,7 @@ import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
-import { useIsOutdated } from '@/shared/utils/useIsOutdated';
+import { useHasFailedRefresh } from '@/shared/utils/useIsOutdated';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
@@ -63,7 +63,7 @@ export default function WorldScreen() {
   // Called unconditionally, above the early returns: hook order must not
   // depend on the world query's phase.
   const viewportQuery = useWorldViewport(mapBounds, world?.world.id);
-  const isViewportOutdated = useIsOutdated(viewportQuery);
+  const hasViewportFailed = useHasFailedRefresh(viewportQuery);
   const isViewportPaused = useIsAwaitingConnection(viewportQuery);
 
   const loading = (
@@ -140,9 +140,9 @@ export default function WorldScreen() {
             coveredBottom={hasSelection ? sheetHeight : 0}
             actions={<WorldArtLink onPress={() => setShowAtlas(true)} />}
           />
-        ) : !viewportQuery.data && !isViewportOutdated ? (
+        ) : !viewportQuery.data && !hasViewportFailed ? (
           loading
-        ) : isViewportOutdated ? (
+        ) : hasViewportFailed ? (
           <FailureMessage
             error={viewportQuery.error}
             isPaused={isViewportPaused}

@@ -269,6 +269,22 @@ describe('the label column', () => {
     expect(StyleSheet.flatten(getByText(labels[2]!).props['style']).minWidth).toBeGreaterThan(label);
   });
 
+  it.each([
+    // "Você tem" is the longest one without a timer.
+    ['a phone', PHONE, 63.1, 76],
+    ['a tablet', TABLET, 80.7, 92],
+  ])('holds what there is beside the cost on %s', (_device, window, label, start) => {
+    mockWindow = window;
+    for (const sheet of [slotSheet(), technologySheet()]) {
+      const { getByText, unmount } = render(sheet);
+      const labels = ['cost', 'owned', 'missing', 'duration'].map((key) => getByText(`progression.${key}`));
+      expect(labels.map(valueStart)).toEqual([start, start, start, start]);
+      expect(StyleSheet.flatten(labels[1]!.props['style']).minWidth).toBeGreaterThan(label);
+      expect(getByText('resources.wood 0 · resources.stone 0')).toBeTruthy();
+      unmount();
+    }
+  });
+
   it('stays narrow on a phone without a queue timer', () => {
     mockWindow = PHONE;
     for (const sheet of [slotSheet(), technologySheet()]) {

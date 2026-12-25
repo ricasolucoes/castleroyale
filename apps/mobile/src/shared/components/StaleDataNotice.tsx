@@ -5,6 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Button } from '@/shared/components/Button';
 import { SheetText } from '@/shared/components/SheetContent';
 import { describeFailure, type Failure } from '@/shared/utils/failure';
+import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
@@ -29,17 +30,24 @@ export type StaleDataNoticeProps = {
 
 /**
  * The failure the notice shows. A new attempt clears the pause before it has an answer,
- * so the reason on screen is held until then. For a screen that says more, or less,
- * according to what the notice already does.
+ * so the reason on screen is held until then. A device known to have no connection is
+ * the reason whatever the last attempt met, and at once. It stops being the reason with the
+ * connection, and that failure comes back then: the reread usually starts first.
  */
-export function useNoticeFailure({
+function useNoticeFailure({
   error,
   isPaused,
   isRetrying,
 }: Pick<StaleDataNoticeProps, 'error' | 'isPaused' | 'isRetrying'>): Failure {
-  const current = describeFailure(error, isPaused);
+  const isOffline = useIsDeviceOffline();
+  const current = describeFailure(error, isPaused || isOffline);
   const [failure, setFailure] = useState(current);
-  if (!isRetrying && current.message !== failure.message) setFailure(current);
+  // What a paused query would be waiting for, though the new attempt has ended the pause.
+  const hasNoConnection = useIsAwaitingConnection({ fetchStatus: 'paused' });
+  // Connected again, only a real failure takes the place of the missing connection.
+  const isOver = failure.cause === 'offline' && !hasNoConnection && Boolean(error);
+  const isHeld = isRetrying && !isOffline && !isOver;
+  if (!isHeld && current.message !== failure.message) setFailure(current);
   return failure;
 }
 

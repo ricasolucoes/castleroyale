@@ -47,7 +47,7 @@ export function TabQueryScreen<TData>({
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.bg.base }}>
-      {/* A failed or paused refresh keeps the last data the server confirmed on screen. */}
+      {/* Without a connection, or after a failed refresh, the last data the server confirmed stays. */}
       {hasData && query.isOutdated && (
         <StaleDataNotice
           error={query.error}

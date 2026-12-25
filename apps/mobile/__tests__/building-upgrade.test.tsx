@@ -160,6 +160,46 @@ describe('building upgrade CTA', () => {
     expect(queryByText('building.upgrade')).toBeNull();
   });
 
+  it('says what there is of each lacking resource, and the sum closes', () => {
+    const cost = { food: 1960, wood: 12_340, stone: 2300, iron: 1100, gold: 0 };
+    const owned = { food: 1961, wood: 10_380, stone: 2300, iron: 0, gold: 7 };
+    const { getByText, getByLabelText } = renderSheet({
+      slot: buildSlot({ next_level_cost: cost as unknown as ResourceBundle }),
+      resources: owned as unknown as ResourceBundle,
+    });
+
+    // Only what is lacking, and a zero is said too.
+    const have = 'resources.wood 10.380 · resources.iron 0';
+    const lacks = 'resources.wood 1.960 · resources.iron 1.100';
+    expect(getByText('progression.owned')).toBeTruthy();
+    expect(getByText('progression.missing')).toBeTruthy();
+    expect(getByText(have)).toBeTruthy();
+    expect(getByText(lacks)).toBeTruthy();
+    expect(owned.wood + 1960).toBe(cost.wood);
+    // Heard in the same order.
+    const spoken = getByLabelText(/progression\.owned/).props['accessibilityLabel'];
+    expect(spoken).toContain(`progression.owned: ${have}. progression.missing: ${lacks}. `);
+  });
+
+  it('makes up for the line of what there is with the space between the rows', () => {
+    const covered = renderSheet({});
+    expect(covered.getByLabelText(/progression\.cost/)).toHaveStyle({ gap: 8 });
+    covered.unmount();
+
+    const lacking = renderSheet({ resources: { ...AFFORDABLE, wood: 0 } });
+    expect(lacking.getByLabelText(/progression\.cost/)).toHaveStyle({ gap: 4 });
+  });
+
+  it('says nothing of what there is when nothing is lacking', () => {
+    const { queryByText, queryByLabelText } = renderSheet({});
+    expect(queryByText('progression.owned')).toBeNull();
+    expect(queryByLabelText(/progression\.owned/)).toBeNull();
+  });
+
+  it.each(SUPPORTED_LOCALES)('has the label of what there is written in %s', (locale) => {
+    expect(CATALOGUES[locale].progression.owned.trim()).toBeTruthy();
+  });
+
   it('says the queue is full before it says anything else about affordability', () => {
     const { getByText, queryByText } = renderSheet({
       activeConstructions: 4,

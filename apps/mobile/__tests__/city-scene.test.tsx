@@ -1386,8 +1386,8 @@ describe('City text size', () => {
     expect(sizes(TABLET)).toEqual({
       city: 18,
       territory: 16,
-      building: 16,
-      level: 16,
+      building: 18,
+      level: 18,
       timer: 18,
       queueTitle: 18,
       queueSlots: 16,

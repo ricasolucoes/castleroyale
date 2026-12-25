@@ -490,18 +490,19 @@ describe('ResourceBar on a tablet', () => {
   }
 
   it.each([
-    ['820 wide', TABLET, 24],
-    ['810 wide', { ...TABLET, width: 810, height: 1080 }, 24],
-    ['768 wide', { ...TABLET, width: 768, height: 1024 }, 18],
-    ['744 wide', { ...TABLET, width: 744, height: 1133 }, 18],
-    ['on its side', { ...TABLET, width: 1180, height: 820 }, 24],
-  ])('keeps icon, numeral and signal on one line, %s', (_name, window, size) => {
+    ['820 wide', TABLET, 24, 16],
+    // Two points short of the larger signal: the numeral keeps its size.
+    ['810 wide', { ...TABLET, width: 810, height: 1080 }, 24, 14],
+    ['768 wide', { ...TABLET, width: 768, height: 1024 }, 18, 14],
+    ['744 wide', { ...TABLET, width: 744, height: 1133 }, 18, 14],
+    ['on its side', { ...TABLET, width: 1180, height: 820 }, 24, 16],
+  ])('keeps icon, numeral and signal on one line, %s', (_name, window, size, signalSize) => {
     const view = renderBar(window);
 
     expect(view.getByTestId('icon-barley')).toHaveStyle({ width: 24 });
     const amount = view.getByText('1.2M');
     expect(amount).toHaveStyle({ fontSize: size, fontWeight: '600', flexShrink: 0 });
-    expect(view.getByText(SIGNAL)).toHaveStyle({ fontSize: 14 });
+    expect(view.getByText(SIGNAL)).toHaveStyle({ fontSize: signalSize });
     const text = hostParent(amount);
     // Compared outside of `expect`, which would print the whole tree on a failure.
     expect(text === hostParent(view.getByText(SIGNAL))).toBe(true);
@@ -522,7 +523,7 @@ describe('ResourceBar on a tablet', () => {
     expect(view.getByTestId('icon-tray-alert')).toBeTruthy();
   });
 
-  it.each([600, 744, 768, 820])('leaves room for the longest amount beside the signal, %d wide', (width) => {
+  it.each([600, 744, 768, 810, 820, 1180])('leaves room for the longest amount beside the signal, %d wide', (width) => {
     const view = renderBar({ ...TABLET, width }, 999_900);
     const amount = view.getByText('999.9K');
     const signal = view.getByText(SIGNAL);
@@ -531,11 +532,11 @@ describe('ResourceBar on a tablet', () => {
 
     // The bar's padding and gaps, then the counter's share of the rest.
     const counter = (width - 2 * 8 - 4 * 4) / 5;
-    // Measured in the system font: 3.6 and 2.32 times the font size at the widest.
+    // Measured in the system font: 3.65 ("999.9M") and 2.32 times the font size at the widest.
     const isInline = hostParent(amount) === hostParent(signal);
     const needed = isInline
-      ? 24 + 4 + size(amount) * 3.6 + 4 + size(signal) * 2.32
-      : Math.max(size(amount) * 3.6, 24 + 4 + 12 + 2 + size(signal) * 2.32);
+      ? 24 + 4 + size(amount) * 3.65 + 4 + size(signal) * 2.32
+      : Math.max(size(amount) * 3.65, 24 + 4 + 12 + 2 + size(signal) * 2.32);
     expect(needed).toBeLessThan(counter);
   });
 
@@ -597,6 +598,91 @@ describe('ResourceBar on a tablet', () => {
     expect(signal).toHaveStyle({ flexShrink: 1 });
     // What is left when enlarged text takes the whole line: this and the bar's gap.
     expect(room + 4).toBeGreaterThanOrEqual(8);
+  });
+
+  it('gives all five numerals 8pt of air at 320, without a lower bar', () => {
+    const amounts = { food: 1960, wood: 12_990, stone: 999_950, iron: 1_999_999, gold: 1100 };
+    const stylesAt = (width: number, fontScale = 1) => {
+      mockWindow = { ...PHONE, width, fontScale };
+      const rate = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
+      const capacity = { food: 9e6, wood: 9e6, stone: 9e6, iron: 9e6, gold: 9e6 };
+      mockQueryResult({ data: buildCityData({ current: amounts, capacity, rate }), isError: true });
+      const view = render(<ResourceBar />);
+      return ['1.9K', '12.9K', '999.9K', '1.9M', '1.1K'].map(
+        (text) =>
+          StyleSheet.flatten(view.getByText(text).props['style']) as Record<string, number>,
+      );
+    };
+
+    const counter = (320 - 2 * 8 - 4 * 4) / 5;
+    for (const style of stylesAt(320)) {
+      expect(style).toMatchObject({ fontSize: 14, fontWeight: '600', lineHeight: 20 });
+      // Whole, and with this margin and the bar's gap before the next one.
+      expect(style['fontSize']! * 3.65).toBeLessThanOrEqual(counter - style['marginRight']!);
+      expect(style['marginRight']! + 4).toBeGreaterThanOrEqual(8);
+    }
+    // Enlarged text is never drawn from the smaller size.
+    for (const style of stylesAt(320, 1.3)) expect(style['fontSize']).toBe(16);
+    for (const width of [360, 412]) {
+      for (const style of stylesAt(width)) {
+        expect(style['fontSize']).toBe(16);
+        expect(style['marginRight']).toBeUndefined();
+      }
+    }
+  });
+
+  describe('at 320, by the amounts on show', () => {
+    const NONE = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
+    const SHORT = { food: 762, wood: 645, stone: 1000, iron: 1960, gold: 12_990 };
+    const barAt = (
+      current: typeof NONE,
+      { rate = NONE, capacity = 9e6 }: { rate?: typeof NONE; capacity?: number } = {},
+    ) => {
+      mockWindow = { ...PHONE, width: 320, height: 693 };
+      const full = { food: 9e6, wood: 9e6, stone: capacity, iron: 9e6, gold: 9e6 };
+      mockQueryResult({
+        data: buildCityData({ current, capacity: full, rate }),
+        dataUpdatedAt: Date.now(),
+        isError: true,
+      });
+      const view = render(<ResourceBar />);
+      const styles = Object.values(current).map(
+        (amount) =>
+          StyleSheet.flatten(
+            view.getAllByText(formatResourceAmount(amount))[0]!.props['style'],
+          ) as Record<string, number>,
+      );
+      view.unmount();
+      return styles;
+    };
+    const sizes = (...args: Parameters<typeof barAt>) => [
+      ...new Set(barAt(...args).map((style) => style['fontSize'])),
+    ];
+
+    it('keeps the five numerals at their size while all of them have 8pt of air', () => {
+      const counter = (320 - 2 * 8 - 4 * 4) / 5;
+      expect(sizes(SHORT)).toEqual([16]);
+      // "99.9M", the widest of these: a digit less than the longest, at 0.6 of the size or more.
+      expect(16 * (3.65 - 0.6) + 4).toBeLessThanOrEqual(counter);
+      expect(sizes({ ...SHORT, stone: 99_990_000 }, { capacity: 2e8 })).toEqual([16]);
+    });
+
+    it('takes all five one size down for a single long one, at the same height', () => {
+      const long = { ...SHORT, stone: 999_950 };
+      expect(sizes(long)).toEqual([14]);
+      const heights = [...barAt(SHORT), ...barAt(long)].map((style) => style['lineHeight']);
+      expect(new Set(heights).size).toBe(1);
+    });
+
+    it('does not resize as a rising amount passes a round one', () => {
+      const rate = { ...NONE, stone: 100 };
+      for (const stone of [199_950, 200_000, 200_100]) {
+        expect(sizes({ ...SHORT, stone }, { rate })).toEqual([14]);
+      }
+      // One that stays there is measured as it is written.
+      expect(sizes({ ...SHORT, stone: 200_000 })).toEqual([16]);
+      expect(sizes({ ...SHORT, stone: 200_000 }, { rate, capacity: 200_000 })).toEqual([16]);
+    });
   });
 
   it.each([

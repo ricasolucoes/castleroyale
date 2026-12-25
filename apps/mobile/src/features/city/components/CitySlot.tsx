@@ -39,6 +39,7 @@ function plateWidth(theme: AppTheme, size: number): number {
 
 type Building = NonNullable<CitySlotData['building']>;
 type CaptionOptions = { isBuilding: boolean; isShort: boolean };
+type NameVariant = 'caption' | 'body' | 'heading';
 
 /** The arrow is no taller on a phone than the digits of a timer: it only has to be read. */
 function arrowSide(theme: AppTheme, isTablet: boolean): number {
@@ -50,27 +51,35 @@ function arrowSide(theme: AppTheme, isTablet: boolean): number {
  * it. A short name (`building_captions.*`) is only for a scene with no room for
  * two lines, for a name that would leave three with its countdown, or for one that
  * would leave its level apart.
+ *
+ * On a tablet the name is as large as its countdown, unless the larger letters cost the
+ * plate a line, the full name or the level: a taller plate covers the building, or takes
+ * its height from every row. Then it goes back to the size below.
  */
 export function usePlotCaption(size: number) {
   const theme = useTheme();
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const isTablet = useIsTablet();
-  const name = theme.typography[isTablet ? 'body' : 'caption'];
   const timer = theme.typography[isTablet ? 'heading' : 'numeric'];
   const scaled = ({ size: fontSize, lineHeight }: { size: number; lineHeight: number }) => ({
     size: fontSize * fontScale,
     lineHeight: lineHeight * fontScale,
   });
-  const metrics = {
+  const metricsOf = (variant: NameVariant) => ({
     width: plateWidth(theme, size) - theme.spacing.xs * 2,
     gap: theme.spacing.sm,
     padding: plotEdge(theme) * 2,
-    text: scaled(name),
+    text: scaled(theme.typography[variant]),
     timer: scaled(timer),
-  };
+  });
 
-  const captionFor = (building: Building, { isBuilding, isShort }: CaptionOptions): Caption => {
+  const captionIn = (
+    variant: NameVariant,
+    building: Building,
+    { isBuilding, isShort }: CaptionOptions,
+  ): Caption => {
+    const metrics = metricsOf(variant);
     const measure = (label: string) =>
       measureCaption(label, building.level, isBuilding ? '00:00:00' : null, metrics);
     const full = measure(t(building.name_key));
@@ -82,17 +91,36 @@ export function usePlotCaption(size: number) {
     return shortName === shortKey ? full : measure(shortName);
   };
 
-  return (building: Building, options: CaptionOptions): { caption: Caption; plate: Plate } => {
-    const caption = captionFor(building, options);
+  const captionFor = (
+    building: Building,
+    options: CaptionOptions,
+  ): { caption: Caption; nameVariant: NameVariant } => {
+    const nameVariant = isTablet ? 'body' : 'caption';
+    const caption = captionIn(nameVariant, building, options);
+    if (!isTablet) return { caption, nameVariant };
+    const larger = captionIn('heading', building, options);
+    const isFree =
+      larger.height <= caption.height &&
+      larger.isLevelApart === caption.isLevelApart &&
+      larger.text.replace('\n', ' ') === caption.text.replace('\n', ' ');
+    return isFree ? { caption: larger, nameVariant: 'heading' } : { caption, nameVariant };
+  };
+
+  return (
+    building: Building,
+    options: CaptionOptions,
+  ): { caption: Caption; nameVariant: NameVariant; plate: Plate } => {
+    const { caption, nameVariant } = captionFor(building, options);
     const widest = plateWidth(theme, size);
     return {
       caption,
+      nameVariant,
       plate: {
         width: caption.isLevelApart
           ? widest
           : Math.min(widest, caption.contentWidth + theme.spacing.xs * 2),
         height: caption.height,
-        tab: caption.isLevelApart ? metrics.text.lineHeight : 0,
+        tab: caption.isLevelApart ? theme.typography[nameVariant].lineHeight * fontScale : 0,
       },
     };
   };
@@ -355,7 +383,7 @@ export function CitySlot({
   const arrowShift = (plot.plateX - plot.x) * (plot.arrowSide === 'left' ? -1 : 1);
   // An icon's own line is taller than its glyph, and would grow the plate.
   const arrowPlate = { height: arrowSize, backgroundColor: theme.color.hud.panel };
-  const nameVariant = isTablet ? 'body' : 'caption';
+  const nameVariant = measured?.nameVariant ?? 'caption';
   const nameSize = theme.typography[nameVariant].size * (caption?.scale ?? 1);
   const level = building !== null && (
     <Text
@@ -471,7 +499,12 @@ export function CitySlot({
                   adjustsFontSizeToFit
                   minimumFontScale={Math.min(1, MIN_NAME_SIZE / (nameSize * fontScale))}
                   color={ink}
-                  style={{ textAlign: 'center', fontSize: nameSize }}
+                  // Larger on a tablet, never bolder: the weight is what tells the level apart.
+                  style={{
+                    textAlign: 'center',
+                    fontSize: nameSize,
+                    fontWeight: theme.typography.body.weight,
+                  }}
                 >
                   {caption.isLevelApart ? (
                     caption.text

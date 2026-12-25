@@ -38,7 +38,8 @@ export default function CityScreen() {
     );
   }
 
-  // A failed or paused refresh keeps the last city the server confirmed on screen.
+  // Without a connection, or after a failed refresh, the last city the server confirmed
+  // stays on screen.
   return (
     <CityScene
       city={cityQuery.data}

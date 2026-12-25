@@ -686,22 +686,16 @@ describe('what can be researched now', () => {
 
     it('invites no tap without a connection, and does again once it is back', () => {
       const view = show([open(), dear()]);
-      const band = within(view.getByTestId('idle-research'));
-      const shape = () => StyleSheet.flatten(view.getByTestId('idle-research').props['style']);
-      const online = shape();
-      expect(band.getByText('technology.idle_ready')).toBeTruthy();
+      const band = () => within(view.getByTestId('idle-research'));
+      expect(band().getByText('technology.idle_ready')).toBeTruthy();
 
+      // The notice, up since the connection went, is the one to say it.
       setOnLine(false);
-      expect(band.getByText('technology.research_offline')).toBeTruthy();
-      expect(band.getByTestId('icon-cloud-off-outline')).toBeTruthy();
-      expect(band.queryByText('technology.idle_ready')).toBeNull();
-      expect(band.queryByTestId(/^icon-arrow/)).toBeNull();
-      expect(shape()).toEqual(online);
+      expect(view.queryByTestId('idle-research')).toBeNull();
 
       setOnLine(true);
-      expect(band.getByText('technology.idle_ready')).toBeTruthy();
-      expect(band.getByTestId('icon-arrow-up-bold')).toBeTruthy();
-      expect(band.queryByText('technology.research_offline')).toBeNull();
+      expect(band().getByText('technology.idle_ready')).toBeTruthy();
+      expect(band().getByTestId('icon-arrow-up-bold')).toBeTruthy();
     });
 
     it.each([
@@ -711,7 +705,6 @@ describe('what can be researched now', () => {
       const band = within(show(technologies()).getByTestId('idle-research'));
       setOnLine(false);
       expect(band.getByText(sentence(hint))).toBeTruthy();
-      expect(band.queryByText('technology.research_offline')).toBeNull();
     });
   });
 

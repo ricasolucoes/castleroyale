@@ -370,6 +370,7 @@
     "cost": "Cost",
     "no_cost": "No cost",
     "duration": "Time",
+    "owned": "You have",
     "missing": "Missing",
     "missing_one": "Missing",
     "closest": "Closest: {name}.",

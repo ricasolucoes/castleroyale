@@ -10,7 +10,11 @@ import {
   type ResourceSnapshot,
 } from '@/features/economy/interpolation/interpolateResources';
 import { RESOURCE_ICONS, RESOURCE_KEYS } from '@/shared/components/resourceIcons';
-import { ResourceCounter, useResourceCounterHeight } from '@/shared/components/ResourceCounter';
+import {
+  ResourceCounter,
+  resourceAmountLength,
+  useResourceCounterHeight,
+} from '@/shared/components/ResourceCounter';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { useIsOutdated } from '@/shared/utils/useIsOutdated';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
@@ -113,14 +117,24 @@ export function ResourceBar() {
     ) : null;
   }
 
-  const { capacity } = cityQuery.data.resources;
+  const { capacity, rate } = cityQuery.data.resources;
+  const isStorageFull = (resource: (typeof RESOURCE_KEYS)[number]) =>
+    (capacity[resource] ?? 0) > 0 && (displayed[resource] ?? 0) >= (capacity[resource] ?? 0);
+  const longestLength = Math.max(
+    ...RESOURCE_KEYS.map((resource) =>
+      resourceAmountLength(
+        displayed[resource] ?? 0,
+        (rate[resource] ?? 0) !== 0 && !isStorageFull(resource),
+      ),
+    ),
+  );
 
   return (
     <View accessibilityLabel={t('resources.bar_accessibility')} style={containerStyle}>
       {RESOURCE_KEYS.map((resource) => {
         const amount = displayed[resource] ?? 0;
         const resourceCapacity = capacity[resource] ?? 0;
-        const isFull = resourceCapacity > 0 && amount >= resourceCapacity;
+        const isFull = isStorageFull(resource);
         const resourceName = t(`resources.${resource}`);
 
         return (
@@ -131,6 +145,7 @@ export function ResourceBar() {
             capacity={resourceCapacity}
             isFull={isFull}
             fullLabel={t('resources.storage_full_short')}
+            longestLength={longestLength}
             icon={
               <MaterialCommunityIcons
                 name={RESOURCE_ICONS[resource]}

@@ -21,7 +21,7 @@ import { useTechnologySelectionStore } from '@/features/technology/state/technol
 import { useCardAboveSheet } from '@/features/technology/useCardAboveSheet';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
-import { StaleDataNotice, useNoticeFailure } from '@/shared/components/StaleDataNotice';
+import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
 import { closestShortfall } from '@/shared/components/UpgradeDetails';
 import { scrollTo } from '@/shared/utils/scrollTo';
@@ -65,11 +65,6 @@ export default function TechnologyTreeScreen() {
   const [cardsShown, setCardsShown] = useState(0);
 
   const technologyQuery = useTechnologyQuery();
-  const noticeFailure = useNoticeFailure({
-    error: technologyQuery.error,
-    isPaused: technologyQuery.isPaused,
-    isRetrying: technologyQuery.isFetching,
-  });
   const cityQuery = useCityQuery();
   const selectedTechnology = useTechnologySelectionStore((state) => state.selectedTechnology);
   const selectTechnology = useTechnologySelectionStore((state) => state.selectTechnology);
@@ -295,8 +290,6 @@ export default function TechnologyTreeScreen() {
           <IdleResearchRow
             hint={idleHint}
             closestResearch={closestResearch}
-            // The notice can have another cause to tell.
-            isOfflineExplained={technologyQuery.isOutdated && noticeFailure.cause === 'offline'}
             onSelectTechnology={openFromBand}
           />
         )

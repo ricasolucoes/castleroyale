@@ -370,6 +370,7 @@
     "cost": "Coste",
     "no_cost": "Sin coste",
     "duration": "Tiempo",
+    "owned": "Tienes",
     "missing": "Faltan",
     "missing_one": "Falta",
     "closest": "Más cerca: {name}.",

@@ -23,6 +23,8 @@ export interface ResourceCounterProps extends ViewProps {
    * looked up here so this component depends on no translation key of its own.
    */
   fullLabel?: string;
+  /** Characters of the longest amount in the bar, so that its counters match. This one's by default. */
+  longestLength?: number;
 }
 
 const deviceLocale = (): Locale => resolveLocale(getLocales()[0]?.languageTag);
@@ -49,6 +51,15 @@ export function formatResourceAmount(amount: number, locale: Locale = deviceLoca
 }
 
 /**
+ * Characters that an amount takes. While it is changing, the tenths that a round value leaves
+ * out still count: "199.9K", "200K" and "200.1K" would otherwise resize the bar twice in passing.
+ */
+export function resourceAmountLength(amount: number, isChanging: boolean): number {
+  const text = formatResourceAmount(amount);
+  return text.length + (isChanging && /^\d+[KM]$/.test(text) ? 2 : 0);
+}
+
+/**
  * "Wood 1,200 · Stone 60", exact: a shortened cost would look smaller or larger than it
  * is. Zero-cost resources are omitted; an all-zero cost
  * returns '' and the caller renders `progression.no_cost` instead. Restores,
@@ -66,12 +77,19 @@ export function formatResourceCost(
     .join(' · ');
 }
 
+/** Widths over the font size in the system font: "999.9M" in semibold, and "MAX". */
+const LONGEST_AMOUNT = 3.65;
+const LONGEST_AMOUNT_LENGTH = '999.9M'.length;
+const LONGEST_SIGNAL = 2.35;
+
 type CounterLayout = {
   /** Icon, numeral and signal share one line, on a tablet. */
   isInline: boolean;
-  numeral: 'numeric' | 'heading' | 'title';
+  numeral: 'label' | 'numeric' | 'heading' | 'title';
+  /** Keeps the numeral clear of the next counter, where the longest one fills its own. */
+  numeralMargin: number;
   /** The signal's own size. */
-  signal: 'caption' | 'label';
+  signal: 'caption' | 'label' | 'body';
   /** Whether the storage-full glyph goes before the signal. */
   hasSignalGlyph: boolean;
   /** Height of the line that holds the icon. */
@@ -84,21 +102,32 @@ type CounterLayout = {
  * On a tablet, one line with the largest numeral that leaves room for the signal
  * beside the longest amount when the five counters share the width of the window.
  * A narrower window, or text enlarged past that, gets the two lines of a phone.
- * The amounts themselves are not measured, so that all five counters match.
+ * On the narrowest phones "999.9K" fills its counter, so while the bar shows an amount that
+ * long all five numerals go one size down, unless the player asked for larger text.
+ * Nothing else depends on the amounts, so that all five counters match.
  */
-function useCounterLayout(): CounterLayout {
+function useCounterLayout(longestLength = LONGEST_AMOUNT_LENGTH): CounterLayout {
   const { spacing, typography } = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const isTablet = useIsTablet();
-  const lineOf = (variant: 'caption' | 'label' | CounterLayout['numeral']) =>
+  const lineOf = (variant: 'caption' | CounterLayout['numeral']) =>
     typography[variant].lineHeight * fontScale;
 
   if (!isTablet) {
+    const bar = width - spacing.sm * 2 - spacing.xs * (RESOURCE_KEYS.length - 1);
+    // The bar's own gap is half of the air wanted before the next numeral.
+    const room = bar / RESOURCE_KEYS.length - spacing.xs;
+    const longest = typography.numeric.size * LONGEST_AMOUNT;
+    const isNarrow = room < longest;
+    const shown = longest * (longestLength / LONGEST_AMOUNT_LENGTH);
+    const isSmall = isNarrow && fontScale <= 1 && room < shown * fontScale;
     const iconLine = lineOf('caption');
+    // The same line height at both sizes.
     const reading = iconLine + lineOf('numeric');
     return {
       isInline: false,
-      numeral: 'numeric',
+      numeral: isSmall ? 'label' : 'numeric',
+      numeralMargin: isNarrow ? spacing.xs : 0,
       signal: 'caption',
       hasSignalGlyph: false,
       iconLine,
@@ -118,7 +147,22 @@ function useCounterLayout(): CounterLayout {
   const isInline = hasRoomFor(numeral, fontScale);
   const iconLine = Math.max(spacing.xl, lineOf(isInline ? numeral : 'label'));
   const reading = isInline ? iconLine : iconLine + lineOf(numeral);
-  return { isInline, numeral, signal: 'label', hasSignalGlyph: !isInline, iconLine, reading };
+  // The signal follows only beside the largest numeral, and only into room nothing else
+  // uses: the counter's exact share, less its icon and the two gaps.
+  const bar = width - spacing.sm * 2 - spacing.xs * (RESOURCE_KEYS.length - 1);
+  const exactRoom = bar / RESOURCE_KEYS.length - spacing.xl - spacing.xs * 2;
+  const longest = typography.title.size * LONGEST_AMOUNT + typography.body.size * LONGEST_SIGNAL;
+  const signal =
+    isInline && numeral === 'title' && exactRoom >= longest * fontScale ? 'body' : 'label';
+  return {
+    isInline,
+    numeral,
+    numeralMargin: 0,
+    signal,
+    hasSignalGlyph: !isInline,
+    iconLine,
+    reading,
+  };
 }
 
 /** Height of a metered counter, for the skeleton that stands in for it. */
@@ -144,11 +188,13 @@ export function ResourceCounter({
   capacity,
   isFull,
   fullLabel,
+  longestLength = resourceAmountLength(amount, false),
   style,
   ...rest
 }: ResourceCounterProps) {
   const theme = useTheme();
-  const { isInline, numeral, signal, hasSignalGlyph, iconLine } = useCounterLayout();
+  const { isInline, numeral, numeralMargin, signal, hasSignalGlyph, iconLine } =
+    useCounterLayout(longestLength);
   const hasMeter = typeof capacity === 'number';
   const percent =
     hasMeter && capacity > 0 ? Math.min(100, Math.max(0, (amount / capacity) * 100)) : 0;
@@ -163,6 +209,7 @@ export function ResourceCounter({
           fontWeight: theme.typography.numeric.weight,
           fontVariant: [theme.typography.numeric.variant],
         },
+        numeralMargin > 0 && { marginRight: numeralMargin },
         isInline && { flexShrink: 0, maxWidth: '100%' },
       ]}
     >
