@@ -32,6 +32,8 @@
     "return_to_account": "Volver a la cuenta guardada",
     "replace_title": "¿Crear una nueva cuenta de invitado?",
     "replace_copy": "Reemplaza la cuenta guardada en este dispositivo. Si la guardada no tiene un acceso vinculado, pierdes su ciudad para siempre.",
+    "replace_copy_guest": "Reemplaza la cuenta de invitado guardada en este dispositivo. Como esa cuenta no tiene un correo vinculado, pierdes su ciudad para siempre.",
+    "replace_copy_email": "Reemplaza la cuenta guardada en este dispositivo. Para volver a su ciudad, entra con el correo y la contraseña de esa cuenta.",
     "replace_anyway": "Crear igualmente",
     "session_unreadable": "No se pudo leer la cuenta guardada en este dispositivo.",
     "onboarding_title": "Elige tu mundo",
@@ -185,7 +187,10 @@
     "delete_confirm_title": "¿Eliminar la cuenta?",
     "delete_confirm_copy": "Se borrarán tu ciudad, tus tropas y tus investigaciones. No se puede deshacer.",
     "delete_confirm": "Eliminar definitivamente",
-    "deleting_account": "Eliminando la cuenta..."
+    "delete_retry": "Reintentar la eliminación",
+    "delete_offline": "Conéctate a internet para eliminar la cuenta.",
+    "deleting_account": "Eliminando la cuenta...",
+    "deleting_account_next": "Después volverás al inicio de sesión."
   },
   "military": {
     "title": "Militar",

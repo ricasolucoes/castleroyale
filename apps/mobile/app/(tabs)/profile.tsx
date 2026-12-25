@@ -262,8 +262,7 @@ export default function ProfileScreen() {
     <>
       {logout.error && <ActionError isLarge={isTablet} message={t(errorKey(logout.error))} />}
       <Button
-        // With nothing loaded, never larger than the button that tries again.
-        isLarge={isTablet && hasProfile}
+        isLarge={isTablet}
         ref={logoutButton}
         title={isLeavingHere ? t('profile.logging_out') : t('profile.logout')}
         onPress={askToLogout}
@@ -364,6 +363,7 @@ export default function ProfileScreen() {
       {deletion !== null && (
         <DeleteAccountConfirm
           key={deletion}
+          isOffline={isOffline}
           isDeleting={erasure.isPending}
           {...(erasure.error && { error: t(errorKey(erasure.error)) })}
           onDelete={deleteAccount}

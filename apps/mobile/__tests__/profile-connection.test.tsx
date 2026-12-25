@@ -376,14 +376,14 @@ describe('the width of the profile', () => {
     expect(sizeOf('Cancelar')).toBe(action);
   });
 
-  it('keeps the way out no larger than trying again, without a profile on a tablet', async () => {
+  it('sizes the way out like trying again, without a profile on a tablet', async () => {
     showOn(820, 1180);
     bootstrap = () => Promise.reject(NO_ANSWER);
     open();
     await screen.findByText('Não foi possível conectar');
 
     expect(sizeOf('Tentar novamente')).toBe(18);
-    expect(sizeOf('Sair da conta')).toBeLessThanOrEqual(18);
+    expect(sizeOf('Sair da conta')).toBe(18);
   });
 
   it.each([
@@ -500,28 +500,30 @@ describe('logging out', () => {
     expect(logouts()).toHaveLength(1);
   });
 
-  it('says it is leaving, with progress, in place, and nothing else to press', async () => {
+  it('shows only that it is leaving, in a sheet as tall as before', async () => {
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
     open();
     await screen.findByText('Aureliano');
     request.mockImplementation(() => new Promise(() => undefined));
     fireEvent.press(button('Sair da conta'));
-    const message = () => sheet().getByTestId('confirm-message');
-    fireEvent(message(), 'layout', { nativeEvent: { layout: { height: 72 } } });
-    fireEvent.press(confirmLeave());
+    const body = () => screen.getByTestId('logout-confirm');
+    fireEvent(body(), 'layout', { nativeEvent: { layout: { height: 340 } } });
+    const leave = confirmLeave();
+    focus.mockClear();
+    act(() => {
+      fireEvent.press(leave);
+      fireEvent.press(leave);
+    });
 
-    expect(await sheet().findByRole('header', { name: 'Saindo da conta...' })).toBeTruthy();
-    expect(message()).toHaveStyle({ minHeight: 72 });
+    const progress = await sheet().findByRole('header', { name: /^Saindo da conta\.\.\./ });
+    expect(within(progress).getByText('Você volta à tela de entrada em seguida.')).toBeTruthy();
+    expect(sheet().queryAllByRole('button')).toHaveLength(0);
     expect(sheet().queryByText(/não dá para voltar à sua cidade/)).toBeNull();
-    // Still there, so the button that was pressed stays under the finger.
-    expect(sheet().getAllByRole('button')).toHaveLength(3);
-    expect(sheet().getByRole('button', { name: LINK })).toBeDisabled();
-    expect(sheet().queryByText(LINK_OFFLINE)).toBeNull();
-    expect(sheet().getByRole('button', { name: 'Cancelar' })).toBeDisabled();
-    expect(confirmLeave()).toBeBusy();
-
-    fireEvent.press(confirmLeave());
+    expect(body()).toHaveStyle({ minHeight: 340, justifyContent: 'center' });
+    expect(focus).toHaveBeenCalledTimes(1);
     expect(logouts()).toHaveLength(1);
     expect(mockSheet.mock.lastCall![0]).toMatchObject({ enablePanDownToClose: false });
+    focus.mockRestore();
   });
 
   it('shows a protected account leaving on the button itself, once', async () => {
@@ -620,8 +622,6 @@ describe('the confirmation sheet', () => {
 
     beforeEach(() => {
       Platform.OS = 'web';
-      // The busy button writes its own attribute.
-      Object.assign(View.prototype, { setAttribute: jest.fn(), removeAttribute: jest.fn() });
       Object.defineProperty(globalThis, 'document', {
         configurable: true,
         value: {

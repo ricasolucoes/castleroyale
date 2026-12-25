@@ -113,9 +113,9 @@ export function OnboardingScreen() {
     return <SceneMessage tone="working" title={t('auth.worlds_loading')} />;
   }
 
-  const retry = (isLarge = false) => (
+  const retry = (
     <Button
-      isLarge={isLarge}
+      isLarge={isTablet}
       title={worldsQuery.isFetching ? t('auth.worlds_loading') : t('common.retry')}
       loading={worldsQuery.isFetching}
       onPress={() => void worldsQuery.refetch()}
@@ -136,7 +136,7 @@ export function OnboardingScreen() {
         tone="empty"
         title={t('auth.worlds_empty')}
         detail={t('auth.worlds_retry_later')}
-        action={retry()}
+        action={retry}
       />
     );
   }
@@ -285,7 +285,7 @@ export function OnboardingScreen() {
         <SheetText variant="label" color={theme.color.text.secondary}>
           {t('auth.worlds_retry_later')}
         </SheetText>
-        {retry(isTablet)}
+        {retry}
       </>
     ) : (
       <>

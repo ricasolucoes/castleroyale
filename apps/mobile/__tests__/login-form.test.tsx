@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccessibilityInfo, ImageBackground, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { AccessibilityInfo, Dimensions, ImageBackground, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { router } from 'expo-router';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { palette } from '@castleroyale/tooling/design-tokens';
@@ -12,6 +12,7 @@ const mockSaveTokens = jest.fn();
 const mockClearTokens = jest.fn();
 const mockKnownAccount = jest.fn<boolean | undefined, []>(() => false);
 const mockHasAccount = jest.fn(async () => false);
+const mockAccountKind = jest.fn<Promise<string | null>, []>(async () => null);
 
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
 jest.mock('expo-router', () => ({ router: { replace: jest.fn(), push: jest.fn() } }));
@@ -39,6 +40,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
 jest.mock('../src/features/auth/SecureStorage', () => ({
   knownStoredAccount: () => mockKnownAccount(),
   hasStoredAccount: () => mockHasAccount(),
+  getAccountKind: () => mockAccountKind(),
   saveTokens: (...tokens: string[]) => mockSaveTokens(...tokens),
   clearTokens: () => mockClearTokens(),
   saveAccountKind: jest.fn(),
@@ -398,6 +400,7 @@ describe('with an account stored on the device', () => {
     expect(mockApiRequest).not.toHaveBeenCalled();
 
     press(GUEST);
+    await screen.findByTestId('new-guest-confirm');
     press('Criar mesmo assim');
     expect(screen.queryByTestId('new-guest-confirm')).toBeNull();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/onboarding'));
@@ -405,7 +408,7 @@ describe('with an account stored on the device', () => {
     expect(mockSaveTokens).toHaveBeenCalledWith('a', 'r');
   });
 
-  it('offers going back to it first and filled, and creating another last and set apart', async () => {
+  it('has cancelling as the only safe way out, filled, and creating another last and set apart', async () => {
     render(<LoginScreen />);
     press(GUEST);
     const sheet = within(await screen.findByTestId('new-guest-confirm'));
@@ -418,12 +421,41 @@ describe('with an account stored on the device', () => {
       );
     });
 
-    expect(buttons).toHaveLength(3);
-    expect(buttons[0]).toHaveTextContent(RETURN);
-    expect(buttons[1]).toHaveTextContent('Cancelar');
-    expect(buttons[2]).toHaveTextContent('Criar mesmo assim');
-    expect(isFilled).toEqual([true, false, false]);
-    expect(StyleSheet.flatten(buttons[2]!.props['style']).marginTop).toBeGreaterThan(0);
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveTextContent('Cancelar');
+    expect(buttons[1]).toHaveTextContent('Criar mesmo assim');
+    expect(isFilled).toEqual([true, false]);
+    expect(StyleSheet.flatten(buttons[1]!.props['style']).marginTop).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['guest', async () => 'guest', /conta de convidado guardada.*perde a cidade dela para sempre/],
+    ['email', async () => 'email', /Para voltar à cidade dela, entre com o e-mail e a senha/],
+    ['social', async () => 'social', /Se a guardada não tiver um login vinculado/],
+    ['unknown', async () => null, /Se a guardada não tiver um login vinculado/],
+    ['unreadable', () => Promise.reject(new Error('x')), /Se a guardada não tiver um login vinculado/],
+  ])('says what replacing a %s account costs', async (_kind, read, copy) => {
+    mockAccountKind.mockImplementationOnce(read);
+    render(<LoginScreen />);
+    press(GUEST);
+    const sheet = within(await screen.findByTestId('new-guest-confirm'));
+    expect(sheet.getByText(copy)).toBeTruthy();
+    expect(mockApiRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a phone', 360, 800, 14],
+    ['a tablet', 820, 1180, 18],
+  ])('sizes the buttons and the labels of the card for %s', (_name, width, height, size) => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    const shown = { width, height, scale: 1, fontScale: 1 };
+    Dimensions.set({ window: shown, screen: shown });
+    render(<LoginScreen />);
+    for (const text of [RETURN, GUEST, 'Entrar com e-mail', 'E-mail', 'Senha', 'Já tem conta?']) {
+      expect(screen.getByText(text)).toHaveStyle({ fontSize: size });
+    }
+    screen.unmount();
+    Dimensions.set(initial);
   });
 
   it('says beside the form that an email replaces it, and signs in directly', async () => {
@@ -447,7 +479,7 @@ describe('with an account stored on the device', () => {
     answer(true);
     expect(await screen.findByTestId('new-guest-confirm')).toBeTruthy();
     expect(mockApiRequest).not.toHaveBeenCalled();
-    expect(screen.getAllByText(RETURN).length).toBeGreaterThan(0);
+    expect(screen.getByText(RETURN, { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('asks even when the account came after the screen', async () => {
@@ -537,7 +569,10 @@ describe('the one filled button', () => {
       mockApiRequest.mockRejectedValue(serverError());
       type('E-mail', 'gov@exemplo.com');
       press(GUEST);
-      if (isStored) press('Criar mesmo assim');
+      if (isStored) {
+        await screen.findByTestId('new-guest-confirm');
+        press('Criar mesmo assim');
+      }
       await screen.findByText(SERVER_ERROR);
       expect(filled()).toEqual([GUEST]);
 

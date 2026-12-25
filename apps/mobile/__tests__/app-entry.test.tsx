@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { palette } from '@castleroyale/tooling/design-tokens';
 
@@ -243,5 +243,27 @@ describe('the stored account', () => {
     const bronze = [palette.light, palette.dark].map((theme) => theme.accent.bronze);
     expect(bronze).toContain(fill(state === 'locked' ? UNLOCK : RETRY));
     if (state === 'locked') expect(bronze).not.toContain(fill('Voltar para o login'));
+  });
+
+  it.each([
+    ['locked', 360, 800, 14],
+    ['locked', 820, 1180, 18],
+    ['unreadable', 360, 800, 14],
+    ['unreadable', 820, 1180, 18],
+  ])('sizes the buttons when %s at %ix%i', async (state, width, height, fontSize) => {
+    const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+    const shown = { width, height, scale: 1, fontScale: 1 };
+    Dimensions.set({ window: shown, screen: shown });
+    storeSession();
+    if (state === 'locked') mockUnlock.mockResolvedValue({ success: false });
+    else mockReadItem.mockRejectedValueOnce(new Error('keystore'));
+    openApp();
+    await settle();
+
+    for (const name of state === 'locked' ? [UNLOCK, 'Voltar para o login'] : [RETRY]) {
+      expect(screen.getByText(name)).toHaveStyle({ fontSize });
+    }
+    screen.unmount();
+    Dimensions.set(initial);
   });
 });

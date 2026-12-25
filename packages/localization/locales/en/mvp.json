@@ -32,6 +32,8 @@
     "return_to_account": "Return to saved account",
     "replace_title": "Create a new guest account?",
     "replace_copy": "It replaces the account saved on this device. If the saved one has no linked sign-in, you lose its city for good.",
+    "replace_copy_guest": "It replaces the guest account saved on this device. That account has no linked email, so you lose its city for good.",
+    "replace_copy_email": "It replaces the account saved on this device. To return to its city, sign in with that account's email and password.",
     "replace_anyway": "Create anyway",
     "session_unreadable": "Could not read the account saved on this device.",
     "onboarding_title": "Choose your world",
@@ -185,7 +187,10 @@
     "delete_confirm_title": "Delete your account?",
     "delete_confirm_copy": "Your city, troops and research will be erased. This cannot be undone.",
     "delete_confirm": "Delete permanently",
-    "deleting_account": "Deleting account..."
+    "delete_retry": "Try deleting again",
+    "delete_offline": "Connect to the internet to delete your account.",
+    "deleting_account": "Deleting account...",
+    "deleting_account_next": "Then you go back to the sign-in screen."
   },
   "military": {
     "title": "Military",

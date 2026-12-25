@@ -9,6 +9,7 @@ import { useTranslation } from '@/i18n/useTranslation';
 import { Button } from '@/shared/components/Button';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 
 /** A quick start goes straight to its screen, without flashing a message on the way. */
@@ -53,6 +54,7 @@ async function resolveOpening(): Promise<Opening> {
 export default function Index() {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const [opening, setOpening] = useState<Opening>({ status: 'quiet' });
 
   const open = useCallback(() => {
@@ -87,8 +89,9 @@ export default function Index() {
           detail={t('auth.session_locked')}
           action={
             <View style={{ gap: theme.spacing.md }}>
-              <Button title={t('auth.unlock')} onPress={retry} />
+              <Button isLarge={isTablet} title={t('auth.unlock')} onPress={retry} />
               <Button
+                isLarge={isTablet}
                 variant="secondary"
                 title={t('auth.back_to_sign_in')}
                 onPress={() => router.replace('/auth/login')}
@@ -102,7 +105,7 @@ export default function Index() {
         <SceneMessage
           tone="problem"
           title={t('auth.session_unreadable')}
-          action={<Button title={t('common.retry')} onPress={retry} />}
+          action={<Button isLarge={isTablet} title={t('common.retry')} onPress={retry} />}
         />
       );
     case 'failed':

@@ -346,4 +346,14 @@ describe('onboarding, phone and tablet', () => {
     expect(scrolled().getByText('Nenhum mundo aberto no momento.')).toBeTruthy();
     expect(scrolled().getByText('Tentar novamente')).toHaveStyle({ fontSize: 18 });
   });
+
+  it.each([
+    ['a phone', PHONE, 14],
+    ['a tablet', TABLET, 18],
+  ])('sizes the retry of %s when there is no world at all', async (_name, size, fontSize) => {
+    mockWindow = size;
+    mockApiRequest.mockResolvedValue({ worlds: [] });
+    open();
+    expect(await screen.findByText('Tentar novamente')).toHaveStyle({ fontSize });
+  });
 });

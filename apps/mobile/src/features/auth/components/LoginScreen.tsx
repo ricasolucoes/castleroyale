@@ -18,6 +18,7 @@ import type { AuthTokens, WorldList } from '@castleroyale/contracts';
 
 import { apiRequest } from '@/api/client';
 import {
+  getAccountKind,
   hasStoredAccount,
   knownStoredAccount,
   saveAccountKind,
@@ -29,6 +30,7 @@ import { Button } from '@/shared/components/Button';
 import { Card } from '@/shared/components/Card';
 import { ConfirmSheet } from '@/shared/components/ConfirmSheet';
 import { PasswordField } from '@/shared/components/PasswordField';
+import { SheetText } from '@/shared/components/SheetContent';
 import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { Text } from '@/shared/components/Text';
 import { TextField } from '@/shared/components/TextField';
@@ -53,6 +55,15 @@ type FieldErrors = {
 /** A failed request, shown next to the button that sent it. */
 type RequestError = { method: SignInMethod; failure: Failure };
 
+/**
+ * What another guest costs, by the kind of the account it replaces. Any other kind gets
+ * the careful words: it may have no login, and the city would be lost.
+ */
+const REPLACE_COPY: Partial<Record<AccountKind, string>> = {
+  guest: 'auth.replace_copy_guest',
+  email: 'auth.replace_copy_email',
+};
+
 /** Only what makes the request pointless; whether the password is right is the server's call. */
 function validate(email: string, password: string): FieldErrors {
   const errors: FieldErrors = {};
@@ -68,6 +79,7 @@ function validate(email: string, password: string): FieldErrors {
 function FailedRequest({ failure }: { failure: Failure }) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   return (
     <SpokenAlert
       message={t(failure.message)}
@@ -76,10 +88,10 @@ function FailedRequest({ failure }: { failure: Failure }) {
       <MaterialCommunityIcons
         aria-hidden
         name={failure.icon}
-        size={theme.spacing.xl}
+        size={theme.spacing[isTablet ? '2xl' : 'xl']}
         color={failure.cause === 'offline' ? theme.color.text.secondary : theme.color.danger}
       />
-      <Text style={{ flex: 1 }}>{t(failure.message)}</Text>
+      <SheetText style={{ flex: 1 }}>{t(failure.message)}</SheetText>
     </SpokenAlert>
   );
 }
@@ -121,6 +133,7 @@ export function LoginScreen() {
   // player may have opened the next one.
   const confirmationCount = useRef(0);
   const [confirmation, setConfirmation] = useState<number | null>(null);
+  const [replaceCopy, setReplaceCopy] = useState('auth.replace_copy');
   const isPending = pending !== null;
   const isFormInUse =
     email.trim() !== '' || password !== '' || Boolean(fieldErrors.email ?? fieldErrors.password);
@@ -237,12 +250,14 @@ export function LoginScreen() {
 
     setPending('guest');
     const isStored = knownStoredAccount() ?? (await hasStoredAccount());
+    const kind = isStored ? await getAccountKind().catch(() => null) : null;
     // `createGuest` takes it again before anything else can run.
     isBusy.current = false;
     if (isStored) {
       Keyboard.dismiss();
       setPending(null);
       setHasAccount(true);
+      setReplaceCopy((kind && REPLACE_COPY[kind]) ?? 'auth.replace_copy');
       sheetFocus.openedBy(() => guestButton.current);
       setConfirmation(++confirmationCount.current);
       return;
@@ -344,6 +359,7 @@ export function LoginScreen() {
           <Card style={styles.card}>
             {hasAccount && (
               <Button
+                isLarge={isTablet}
                 variant={emphasis('return')}
                 title={t('auth.return_to_account')}
                 onPress={returnToAccount}
@@ -352,6 +368,7 @@ export function LoginScreen() {
             )}
             {failureOf('guest')}
             <Button
+              isLarge={isTablet}
               ref={guestButton}
               variant={emphasis('guest')}
               title={pending === 'guest' ? t('auth.loading') : t('auth.play_guest')}
@@ -360,11 +377,12 @@ export function LoginScreen() {
               disabled={isPending}
             />
             <View style={styles.signIn}>
-              <Text variant="label" color={theme.color.text.secondary}>
+              <SheetText variant="label" color={theme.color.text.secondary}>
                 {t('auth.have_account')}
-              </Text>
-              {hasAccount && <Text>{t('auth.session_locked')}</Text>}
+              </SheetText>
+              {hasAccount && <SheetText>{t('auth.session_locked')}</SheetText>}
               <TextField
+                isLarge={isTablet}
                 label={t('auth.email_label')}
                 error={fieldErrors.email && t(fieldErrors.email)}
                 attempt={attempt}
@@ -386,6 +404,7 @@ export function LoginScreen() {
                 value={email}
               />
               <PasswordField
+                isLarge={isTablet}
                 ref={passwordInput}
                 label={t('auth.password_label')}
                 error={fieldErrors.password && t(fieldErrors.password)}
@@ -404,6 +423,7 @@ export function LoginScreen() {
               />
               {failureOf('email')}
               <Button
+                isLarge={isTablet}
                 title={pending === 'email' ? t('auth.signing_in') : t('auth.email_sign_in')}
                 loading={pending === 'email'}
                 onPress={() => void signInWithEmail()}
@@ -414,6 +434,7 @@ export function LoginScreen() {
                 <Fragment key={provider.name}>
                   {failureOf(provider.name)}
                   <Button
+                    isLarge={isTablet}
                     title={
                       pending === provider.name ? t('auth.signing_in') : t(`auth.${provider.name}`)
                     }
@@ -433,18 +454,12 @@ export function LoginScreen() {
           key={confirmation}
           testID="new-guest-confirm"
           title={t('auth.replace_title')}
-          message={t('auth.replace_copy')}
+          message={t(replaceCopy)}
           confirmTitle={t('auth.replace_anyway')}
           bottomInset={insets.bottom}
           onConfirm={() => void createGuest()}
           onCancel={cancelNewGuest}
-        >
-          <Button
-            isLarge={isTablet}
-            title={t('auth.return_to_account')}
-            onPress={returnToAccount}
-          />
-        </ConfirmSheet>
+        />
       )}
     </KeyboardAvoidingView>
   );

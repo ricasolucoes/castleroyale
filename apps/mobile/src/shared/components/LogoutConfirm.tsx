@@ -29,15 +29,19 @@ export function LogoutConfirm({
   return (
     <ConfirmSheet
       testID="logout-confirm"
-      title={t(isLoggingOut ? 'profile.logging_out' : 'profile.logout_confirm_title')}
-      message={t(isLoggingOut ? 'profile.logging_out_next' : `profile.logout_confirm_${accountKind}`)}
+      title={t('profile.logout_confirm_title')}
+      message={t(`profile.logout_confirm_${accountKind}`)}
       confirmTitle={t('profile.logout_anyway')}
-      isBusy={isLoggingOut}
+      progress={
+        isLoggingOut
+          ? { title: t('profile.logging_out'), detail: t('profile.logging_out_next') }
+          : undefined
+      }
       isCancelMain={isOffline}
       onConfirm={onLogout}
       onCancel={onCancel}
     >
-      <LinkAccountButton isOffline={isOffline} isHeld={isLoggingOut} onPress={onLink} />
+      <LinkAccountButton isOffline={isOffline} onPress={onLink} />
     </ConfirmSheet>
   );
 }
