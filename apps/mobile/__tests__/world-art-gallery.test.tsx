@@ -4,7 +4,6 @@ import { configure, fireEvent, render, within } from '@testing-library/react-nat
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { palette } from '@castleroyale/tooling/design-tokens';
 import { WorldArtGallery } from '../src/features/world/components/WorldArtGallery';
 
 // The stand-in BottomSheet carries `accessibilityViewIsModal`: see city-scene.test.tsx.
@@ -89,7 +88,6 @@ const ART = [
   ['world.art_region_detail', 'region-detail.jpg'],
   ['world.art_terrain_atlas', 'terrain-atlas-cutout.png'],
 ] as const;
-const CUTOUTS = ['world.art_marker_atlas', 'world.art_terrain_atlas'];
 
 describe('the atlas', () => {
   beforeEach(() => {
@@ -137,25 +135,22 @@ describe('the atlas', () => {
     }
   });
 
-  it.each([
-    ['light', palette.light.border.strong],
-    ['dark', palette.dark.surface.raised],
-  ] as const)('puts a colour of the %s theme behind the cutouts only', (scheme, color) => {
+  it.each(['light', 'dark'] as const)('shows no box behind a cutout on the %s theme', (scheme) => {
     mockScheme = scheme;
     const { getByLabelText } = render(<WorldArtGallery open onClose={jest.fn()} />);
 
     for (const [label] of ART) {
-      const { backgroundColor } = StyleSheet.flatten(getByLabelText(label).props['style']);
-      expect(backgroundColor).toBe(CUTOUTS.includes(label) ? color : undefined);
+      const style = StyleSheet.flatten(getByLabelText(label).props['style']);
+      expect(style).not.toHaveProperty('backgroundColor');
     }
   });
 
-  it('keeps every file at 3x of 400pt, and the four within 3 MB', () => {
+  it('keeps every file at 3x of 400pt, and the four within 2 MB', () => {
     const sizes = ART.map(([, file]) => {
       expect(mockArt(file).width).toBe(1200);
       return statSync(join(__dirname, '../assets/map', file)).size;
     });
-    expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(3_000_000);
+    expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(2_000_000);
   });
 
   it('gives the two of a tablet row one height, by sharing the width by their ratios', () => {

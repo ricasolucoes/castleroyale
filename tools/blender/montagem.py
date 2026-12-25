@@ -130,12 +130,47 @@ MATA, COLINA, MONTANHA = ((t, 1 - 4.3 / 15) for t in (1.5, 1.7, 1.8))
 MAPA = {"patch_forest": (1.75, .5), "patch_hills": (1.75, .5), "patch_mountains": (1.75, .5), "shore": (1.25, .5), "water": (1.25, .5), "road": (.5, .5),
         "forest_a": MATA, "forest_b": MATA, "forest_c": MATA, "hills_a": COLINA, "hills_b": COLINA, "mountains_a": MONTANHA, "mountains_b": MONTANHA,
         "trees": (.75, 1 - 2.4 / 7.5), "rocks": (.75, 1 - 2.4 / 7.5),
+        "bridge_we": (1.5, 1 - 4 / 10), "bridge_we_first": (1.5, 1 - 4 / 10), "bridge_we_middle": (1.5, 1 - 4 / 10), "bridge_we_last": (1.5, 1 - 4 / 10),
+        "bridge_ns": (1., 1 - 7 / 15), "bridge_ns_first": (1., 1 - 7 / 15), "bridge_ns_middle": (1., 1 - 7 / 15), "bridge_ns_last": (1., 1 - 7 / 15),
         "castle_player": (1.75, 1 - 5.6 / 17.5), "castle_ally": (1.75, 1 - 5.6 / 17.5), "castle_other": (1.75, 1 - 5.6 / 17.5)}
+
+
+def cortar_ponte(P, sentido, casa=256, folga=3):
+    """Corta a ponte de três casas em ponta, meio e ponta, cada uma na tela da ponte de uma casa.
+
+    As partes se sobrepõem em `folga` pixels de cada lado da divisa. O que é sólido se repete igual ali; a sombra
+    passa de uma parte à outra em rampa, para não escurecer em dobro."""
+    im = Image.open(P / f"map_bridge_{sentido}_long.png").convert("RGBA")
+    w, h = Image.open(P / f"map_bridge_{sentido}.png").size
+    a = np.asarray(im).astype(np.float32)
+    ns = sentido == "ns"
+    if ns:                                   # sempre ao longo da horizontal
+        a, w, h = a.transpose(1, 0, 2), h, w
+    comp = a.shape[1]
+    lado = (a.shape[0] - h) // 2
+    a = a[lado:lado + h]
+    margem = (comp - 3 * casa) // 2           # as duas telas têm a mesma margem em volta da casa
+    partes = {}
+    for i, nome in enumerate(("first", "middle", "last")):
+        x0 = margem + i * casa
+        x = np.arange(comp) + .5
+        peso = np.ones(comp, np.float32)
+        if i > 0:
+            peso = np.minimum(peso, np.clip((x - (x0 - folga)) / (2 * folga), 0, 1))
+        if i < 2:
+            peso = np.minimum(peso, np.clip((x0 + casa + folga - x) / (2 * folga), 0, 1))
+        b = a.copy()
+        solido = b[..., 3] >= 250
+        b[..., 3] = np.where(solido, b[..., 3] * (peso > 0), b[..., 3] * peso)
+        b = b[:, x0 - margem:x0 - margem + w]
+        partes[f"bridge_{sentido}_{nome}"] = Image.fromarray(np.round(b.transpose(1, 0, 2) if ns else b).astype(np.uint8), "RGBA")
+    return partes
 
 
 def mapa(P, destino, margem=16, larg=2048):
     """Folha única de sprites, com margem para os níveis de redução não misturarem vizinhos, e chão sem emenda."""
-    ims = sorted(((n, Image.open(P / f"map_{n}.png").convert("RGBA")) for n in MAPA), key=lambda i: -i[1].height)
+    pontes = {**cortar_ponte(P, "we"), **cortar_ponte(P, "ns")}
+    ims = sorted(((n, pontes.get(n) or Image.open(P / f"map_{n}.png").convert("RGBA")) for n in MAPA), key=lambda i: -i[1].height)
     pos, x, y, linha = {}, margem, margem, 0
     for n, im in ims:
         if x + im.width + margem > larg:
@@ -163,10 +198,13 @@ def mapa(P, destino, margem=16, larg=2048):
         a[:e] = g[:e] * t + g[n:] * (1 - t)
         g = a.transpose(1, 0, 2)
     Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)).save(destino / "map_ground.jpg", quality=84, optimize=True)
-    desc = [f"- `{n}`: {(P / f'map_{n}.prompt.md').read_text().splitlines()[2]}" for n in MAPA]
+    fonte_de = lambda n: re.sub("_(first|middle|last)$", "_long", n)
+    desc = [f"- `{n}`: {(P / f'map_{fonte_de(n)}.prompt.md').read_text().splitlines()[2]}" for n in MAPA]
     origem = [l for l in (P / "map_forest_a.prompt.md").read_text().splitlines() if l.startswith(("- **Origem", "- **Script", "- **Commit", "- **Blender", "- **Par"))]
     pe = [*origem, f"- **Data:** {datetime.date.today().isoformat()}"]
-    (destino / "map_sprites.prompt.md").write_text("\n".join(["# map_sprites.png", "", "Peças do Mundo numa folha só; posições em `map_sprites.json`. Alvos `mapa` de `castelo.py`.", "", *desc, "", *pe, "- **Pós-processamento:** `tools/blender/montagem.py mapa`, paleta de 256 cores RGBA"]) + "\n")
+    ponte = [l.split("** ", 1)[1] for l in (P / "map_bridge_we.prompt.md").read_text().splitlines() if l.startswith(("- **Script", "- **Commit", "- **Blender", "- **Par"))]
+    pontes_pe = ["- **Pontes, renderizadas à parte:** " + "; ".join(ponte)]
+    (destino / "map_sprites.prompt.md").write_text("\n".join(["# map_sprites.png", "", "Peças do Mundo numa folha só; posições em `map_sprites.json`. Alvos `mapa` de `castelo.py`.", "", *desc, "", *pe, *pontes_pe, "- **Pós-processamento:** `tools/blender/montagem.py mapa`, paleta de 256 cores RGBA"]) + "\n")
     (destino / "map_ground.prompt.md").write_text("\n".join(["# map_ground.jpg", "", "Campo do Mundo visto de cima; 4 casas de lado, repete sem emenda. Alvo `map_ground` de `castelo.py`.", "", *pe, "- **Pós-processamento:** `tools/blender/montagem.py mapa` funde a quinta casa à primeira"]) + "\n")
     for n in ("map_sprites.png", "map_ground.jpg"):
         print(n, Image.open(destino / n).size, round((destino / n).stat().st_size / 1024), "KB")

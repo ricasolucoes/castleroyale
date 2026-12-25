@@ -207,6 +207,92 @@ def castelo(predio, troca, bandeiras, descricao):
     return modelo
 
 
+def ponte(sentido, casas=1):
+    """Ponte de pedra com piso de tábuas. A estrada corre em s, no comprimento, e entra no nível do chão nas duas pontas.
+
+    O chão do mapa é visto de cima e a câmera achata a profundidade: de norte a sul o comprimento é dividido por
+    SEN_ELEV, e de oeste a leste a largura. Assim a ponte cobre as mesmas casas e a mesma estrada nos dois sentidos."""
+    ns = sentido == "ns"
+    ao_longo, atraves = (1 / SEN_ELEV, 1) if ns else (1, 1 / SEN_ELEV)
+    fim = (casas * 5 + .95) * ao_longo                # .95 além da casa, em cima da estrada do vizinho
+    subida, topo = 5.4 * ao_longo, 2.0 if ns else 2.5
+    piso, mureta = 1.62 * atraves, .5 * (1.15 if ns else 1.4)
+    fora = piso + mureta
+
+    def z(s):
+        return .06 + topo * math.sin(math.pi / 2 * min(1, max(0, fim - abs(s)) / subida))
+
+    def modelo():
+        m = Malha(4500 + casas + 10 * ns)
+        _materiais()
+        _pintar("mapa_rampa", (ESTRADA, esc(ESTRADA, 1.3), esc(ESTRADA, .65)), (1.2, 2.2), .5)
+        R = m.r
+
+        def trecho(mat, s0, s1, t0, t1, baixo, alto, tom=None):
+            """Bloco entre s0 e s1 que acompanha a curva: baixo e alto são funções de s."""
+            V = [(s, t, f(s)) for s in (s0, s1) for t, f in ((t0, baixo), (t1, baixo), (t1, alto), (t0, alto))]
+            m.faces(mat, V, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (3, 7, 6, 2), (0, 4, 7, 3), (1, 2, 6, 5)], tom=tom)
+
+        meio_vao = 3.45 * ao_longo                     # um arco por casa; o pilar cai na divisa
+        centros = [(2 * i + 1 - casas) * 5 * ao_longo for i in range(casas)]
+
+        def vao(s):
+            c = min(centros, key=lambda c: abs(c - s))
+            u = abs(s - c) / meio_vao
+            return max(-.02, (topo - .42) * math.sqrt(max(0, 1 - u * u)) - .02) if u < 1 else -.02
+        with m.em(rot=90 if ns else 0):
+            n = round(fim * 2 / .3)
+            for i in range(n):
+                a, b = -fim + 2 * fim * i / n, -fim + 2 * fim * (i + 1) / n
+                if vao((a + b) / 2) > 0:               # abóbada e paredes, abertas no arco
+                    trecho("pedra", a, b, -fora, fora, lambda s: min(vao(s), z(s) - .3), lambda s: z(s) - .08, .5)
+                else:
+                    trecho("pedra", a, b, -fora, fora, lambda s: -.05, lambda s: max(-.02, z(s) - .08), .5)
+            for c in centros:                          # aduelas do arco nas duas faces
+                q = [c + meio_vao * math.cos(math.pi * k / 13) for k in range(14)]
+                for a, b in zip(q, q[1:]):
+                    for lado in (-1, 1):
+                        m.viga("bloco", (a, lado * (fora + .03), max(0, vao(a))), (b, lado * (fora + .03), max(0, vao(b))), .34)
+            p = .625 * ao_longo                        # 16 tábuas e 10 capas por casa: os cortes de montagem.py se encaixam
+            tabuas = int((fim - 1.5 * ao_longo) / p)
+            d = fim - tabuas * p                       # terra da estrada na entrada, tábuas depois dela
+            for lado in (-1, 1):
+                for k in range(8):
+                    a, b = sorted((lado * (fim - d * k / 8), lado * (fim - d * (k + 1) / 8)))
+                    trecho("mapa_rampa", a, b, -piso, piso, lambda s: z(s) - .1, lambda s: z(s) + .02, .5)
+            for i in range(-tabuas, tabuas):
+                a, h, j = i * p, R.uniform(0, .05), R.uniform(0, .12)
+                trecho("tabua", a + .05 * ao_longo, a + p - .05 * ao_longo, -piso - j, piso + j, lambda s: z(s) - .1, lambda s: z(s) + .08 + h)
+            capas = [i * ao_longo for i in range(-5 * casas, 5 * casas + 1)]
+            capas = [.7 * ao_longo - fim, *capas, fim - .7 * ao_longo]
+            for lado in (-1, 1):                       # muretas, com capa mais clara e larga
+                t0, t1 = sorted((lado * piso, lado * fora))
+                for a, b in zip(capas, capas[1:]):
+                    trecho("pedra", a, b, t0, t1, lambda s: z(s) - .2, lambda s: z(s) + .5, .5)
+                    trecho("bloco", a + .03, b - .03, t0 - .08, t1 + .08, lambda s: z(s) + .5, lambda s: z(s) + .72)
+                t = lado * (piso + mureta / 2)
+                pilares = [(-fim + .5 * ao_longo, .95), (fim - .5 * ao_longo, .95)]
+                pilares += [(c + 5 * ao_longo, .5) for c in centros[:-1]]
+                for s, h in pilares:
+                    lx, ly = (1.0, 1.0) if ns else (1.0, 1.25)
+                    pe = z(s)
+                    m.caixa("bloco", (s, t, -.05), (lx, ly, pe + h + .05), .05)
+                    m.caixa("bloco", (s, t, pe + h), (lx + .24, ly + .24, .2), .05)
+                    m.caixa("pedra_escura", (s, t, pe + h + .2), (lx * .6, ly * .6, .22), .08)
+                for c in centros[:-1]:                 # talha-mar do pilar no meio do rio
+                    m.cil("pedra_escura", (c + 5 * ao_longo, lado * fora, -.05), .95, .7, topo * .62, 10)
+            for sx in (-1, 1):                         # pedras e capim na margem, fora da estrada
+                for lado in (-1, 1):
+                    for _ in range(3):
+                        s, t, q = sx * (fim - R.uniform(.4, 1.9) * ao_longo), lado * (fora + R.uniform(.25, .8) * atraves), R.uniform(.25, .55)
+                        m.caixa("bloco_escuro", (s, t, -.04), (q, q * .8, q * .7), q * .25, torto=3)
+                    with m.em(sx * (fim - .5 * ao_longo), lado * (fora + .55 * atraves), 0, 0, 1.8):
+                        capim(m, .15, 4)
+        return m
+    modelo.__doc__ = f"Ponte de pedra e tábuas, estrada {'norte-sul' if ns else 'oeste-leste'}, {'uma casa' if casas == 1 else f'{casas} casas, cortada em pontas e meio por montagem.py'}."
+    return modelo
+
+
 VERMELHO = {"ardosia": "mapa_telha", "bloco_ardosia": "mapa_telha", "azul": "mapa_pano", "azul_tinta": "mapa_pano"}
 VERDE = {"ardosia": "mapa_telha_verde", "bloco_ardosia": "mapa_telha_verde", "azul": "mapa_pano_verde", "azul_tinta": "mapa_pano_verde"}
 
@@ -248,6 +334,10 @@ PECAS = {
     "map_mountains_b": dict(modelo=montanhas(4402, ((1.0, .6, 6.8, 4.2), (-2.0, .1, 5.4, 3.0), (.2, -2.2, 2.8, 2.2))), **ALTO),
     "map_trees": dict(modelo=arvores_soltas, px=(192, 192), larg=7.5, base=2.4),
     "map_rocks": dict(modelo=pedras_do_campo, px=(192, 192), larg=7.5, base=2.4),
+    "map_bridge_we": dict(modelo=ponte("we"), px=(384, 256), larg=15., base=4.),
+    "map_bridge_ns": dict(modelo=ponte("ns"), px=(256, 384), larg=10., base=7.),
+    "map_bridge_we_long": dict(modelo=ponte("we", 3), px=(896, 256), larg=35., base=4.),
+    "map_bridge_ns_long": dict(modelo=ponte("ns", 3), px=(768, 896), larg=30., base=17.),
     "map_castle_player": dict(modelo=castelo("palace-level-3", {}, (), "Castelo do jogador: o Palácio de telhado azul e ouro."), base=5.6, rot=-45, escala=1.62, **LARGO),
     "map_castle_ally": dict(modelo=castelo("palace-level-2", VERDE, ((-2.1, -2.1, 1.7, "mapa_pano_verde"), (2.1, 2.1, 1.8, "mapa_pano_verde")), "Castelo de aliado: telhado verde e duas bandeiras."), base=5.6, rot=-45, escala=1.62, **LARGO),
     "map_castle_other": dict(modelo=castelo("palace-level-2", VERMELHO, (), "Castelo de outro governador: telhado vermelho."), base=5.6, rot=-45, escala=1.62, **LARGO),

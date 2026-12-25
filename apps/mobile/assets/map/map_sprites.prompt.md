@@ -17,6 +17,14 @@ Peças do Mundo numa folha só; posições em `map_sprites.json`. Alvos `mapa` d
 - `mountains_b`: Montanhas de rocha com neve no cume e pinheiros no pé.
 - `trees`: Duas árvores e uma moita no campo.
 - `rocks`: Pedras e moitas floridas no campo.
+- `bridge_we`: Ponte de pedra e tábuas, estrada oeste-leste, uma casa.
+- `bridge_we_first`: Ponte de pedra e tábuas, estrada oeste-leste, 3 casas, cortada em pontas e meio por montagem.py.
+- `bridge_we_middle`: Ponte de pedra e tábuas, estrada oeste-leste, 3 casas, cortada em pontas e meio por montagem.py.
+- `bridge_we_last`: Ponte de pedra e tábuas, estrada oeste-leste, 3 casas, cortada em pontas e meio por montagem.py.
+- `bridge_ns`: Ponte de pedra e tábuas, estrada norte-sul, uma casa.
+- `bridge_ns_first`: Ponte de pedra e tábuas, estrada norte-sul, 3 casas, cortada em pontas e meio por montagem.py.
+- `bridge_ns_middle`: Ponte de pedra e tábuas, estrada norte-sul, 3 casas, cortada em pontas e meio por montagem.py.
+- `bridge_ns_last`: Ponte de pedra e tábuas, estrada norte-sul, 3 casas, cortada em pontas e meio por montagem.py.
 - `castle_player`: Castelo do jogador: o Palácio de telhado azul e ouro.
 - `castle_ally`: Castelo de aliado: telhado verde e duas bandeiras.
 - `castle_other`: Castelo de outro governador: telhado vermelho.
@@ -27,4 +35,5 @@ Peças do Mundo numa folha só; posições em `map_sprites.json`. Alvos `mapa` d
 - **Blender:** 5.2.1 LTS, Cycles na CPU, 4 threads, denoise OpenImageDenoise
 - **Parâmetros:** `map_forest_a --super 1 --amostras 28 --cpu --saida PASTA`
 - **Data:** 2026-12-25
+- **Pontes, renderizadas à parte:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `5e10760e9be34f76`), `CastleRoyale/tools/blender/mapa.py` (SHA-256 começa em `85270099c6431a13`); `8281674` mais alterações ainda não commitadas nesses scripts; vale o SHA-256; 5.2.1 LTS, Cycles na GPU, denoise OpenImageDenoise; `map_bridge_we --super 2 --amostras 24 --saida PASTA`
 - **Pós-processamento:** `tools/blender/montagem.py mapa`, paleta de 256 cores RGBA

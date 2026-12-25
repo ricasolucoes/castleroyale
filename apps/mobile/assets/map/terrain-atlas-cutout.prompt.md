@@ -1,9 +1,13 @@
 # terrain-atlas-cutout.png
 
-Ilustração do atlas do Mundo, derivada da original sem gerar imagem nova.
+Os seis terrenos do Mundo: planície, mata e colinas; montanhas, rio e estrada.
 
-- **Origem:** `assets/generated/map/terrain-atlas.png` (SHA-256 começa em `d2f3dac1c7b28447`), gerada por IA em 2026-08-28 e descrita em `assets/generated/README.md`, que não registra o modelo nem o prompt
-- **Script:** `tools/generate-atlas-assets.py` (SHA-256 começa em `57e3781b3057e429`)
+- **Origem:** modelo e materiais procedurais, sem imagem gerada por IA, sem malha nem textura de terceiros
+- **Script:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `5e10760e9be34f76`), `CastleRoyale/tools/blender/mapa.py` (SHA-256 começa em `85270099c6431a13`), `CastleRoyale/tools/blender/atlas.py` (SHA-256 começa em `f7bdccf594933436`)
+- **Commit:** `8281674` mais alterações ainda não commitadas nesses scripts; vale o SHA-256
+- **Blender:** 5.2.1 LTS, Cycles na GPU, denoise OpenImageDenoise
 - **Data:** 2026-12-25
-- **Tratamento:** fundo quase preto e sombra trocados por transparência, cor do fundo retirada das bordas, redução e cores em passos de 5
-- **Saída:** 1200x800
+- **Parâmetros:** `atlas.py -- terrain-atlas-cutout --super 2 --amostras 32 --saida PASTA`; semente 21, 57 unidades de largura
+- **Tempo do render:** 32.9 s
+- **Pós-processamento:** `python3 tools/blender/atlas.py fechar PASTA apps/mobile/assets/map`
+- **Saída:** 1200x760 RGBA, reduzido a 256 cores por `montagem.paleta`

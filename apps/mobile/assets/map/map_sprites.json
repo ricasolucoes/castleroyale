@@ -24,24 +24,24 @@
     "foot": 0.5
   },
   "shore": {
-    "x": 1360,
-    "y": 944,
+    "x": 560,
+    "y": 1344,
     "width": 320,
     "height": 320,
     "tiles": 1.25,
     "foot": 0.5
   },
   "water": {
-    "x": 1696,
-    "y": 944,
+    "x": 896,
+    "y": 1344,
     "width": 320,
     "height": 320,
     "tiles": 1.25,
     "foot": 0.5
   },
   "road": {
-    "x": 432,
-    "y": 1344,
+    "x": 1232,
+    "y": 1744,
     "width": 128,
     "height": 128,
     "tiles": 0.5,
@@ -104,20 +104,84 @@
     "foot": 0.7133
   },
   "trees": {
-    "x": 16,
-    "y": 1344,
+    "x": 816,
+    "y": 1744,
     "width": 192,
     "height": 192,
     "tiles": 0.75,
     "foot": 0.68
   },
   "rocks": {
-    "x": 224,
-    "y": 1344,
+    "x": 1024,
+    "y": 1744,
     "width": 192,
     "height": 192,
     "tiles": 0.75,
     "foot": 0.68
+  },
+  "bridge_we": {
+    "x": 1232,
+    "y": 1344,
+    "width": 384,
+    "height": 256,
+    "tiles": 1.5,
+    "foot": 0.6
+  },
+  "bridge_we_first": {
+    "x": 1632,
+    "y": 1344,
+    "width": 384,
+    "height": 256,
+    "tiles": 1.5,
+    "foot": 0.6
+  },
+  "bridge_we_middle": {
+    "x": 16,
+    "y": 1744,
+    "width": 384,
+    "height": 256,
+    "tiles": 1.5,
+    "foot": 0.6
+  },
+  "bridge_we_last": {
+    "x": 416,
+    "y": 1744,
+    "width": 384,
+    "height": 256,
+    "tiles": 1.5,
+    "foot": 0.6
+  },
+  "bridge_ns": {
+    "x": 1360,
+    "y": 944,
+    "width": 256,
+    "height": 384,
+    "tiles": 1.0,
+    "foot": 0.5333
+  },
+  "bridge_ns_first": {
+    "x": 1632,
+    "y": 944,
+    "width": 256,
+    "height": 384,
+    "tiles": 1.0,
+    "foot": 0.5333
+  },
+  "bridge_ns_middle": {
+    "x": 16,
+    "y": 1344,
+    "width": 256,
+    "height": 384,
+    "tiles": 1.0,
+    "foot": 0.5333
+  },
+  "bridge_ns_last": {
+    "x": 288,
+    "y": 1344,
+    "width": 256,
+    "height": 384,
+    "tiles": 1.0,
+    "foot": 0.5333
   },
   "castle_player": {
     "x": 1408,

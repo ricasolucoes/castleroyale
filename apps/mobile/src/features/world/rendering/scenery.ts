@@ -25,6 +25,9 @@ export type Sprite = {
   foot: number;
 };
 
+/** `we` carries a road that runs west to east, `ns` one that runs north to south. */
+type BridgeName = `bridge_${'we' | 'ns'}${'' | '_first' | '_middle' | '_last'}`;
+
 export type SpriteName =
   | 'patch_forest'
   | 'patch_hills'
@@ -41,6 +44,7 @@ export type SpriteName =
   | 'mountains_b'
   | 'trees'
   | 'rocks'
+  | BridgeName
   | 'castle_player'
   | 'castle_ally'
   | 'castle_other';
@@ -85,6 +89,9 @@ const ROAD_STEPS = 8;
 /** How far the road strays from the middle of a tile, and of the edge between two. */
 const ROAD_STRAY = 0.16;
 
+/** From the middle of the tile to where a bridge touches the ground. */
+const BRIDGE_END = 0.6;
+
 /** How far below the middle of its tile a castle stands, so that it fills the tile. */
 export const CASTLE_DROP = 0.12;
 
@@ -112,6 +119,10 @@ const CORNERS = [
   [-1, 1],
 ] as const;
 
+type Direction = readonly [dx: number, dy: number];
+const EAST: Direction = [1, 0];
+const SOUTH: Direction = [0, 1];
+
 export function buildScenery(input: {
   tiles: readonly WorldTile[];
   cities: readonly MapMarker[];
@@ -137,13 +148,34 @@ export function buildScenery(input: {
   const road: Placement[] = [];
   const standing: Placement[] = [];
 
-  // A road that cuts a river lies across it: the water goes on under the road.
   const isRiver = (x: number, y: number) => terrainAt.get(key(x, y)) === 'river';
-  const isFord = (x: number, y: number) =>
-    terrainAt.get(key(x, y)) === 'road' &&
-    ((isRiver(x - 1, y) && isRiver(x + 1, y)) || (isRiver(x, y - 1) && isRiver(x, y + 1)));
-  const isWet = (x: number, y: number) => isRiver(x, y) || isFord(x, y);
   const isRoad = (x: number, y: number) => terrainAt.get(key(x, y)) === 'road';
+
+  /** Whether the river passes under this tile of a road that runs along (`dx`, `dy`). */
+  const isCut = (x: number, y: number, [dx, dy]: Direction) =>
+    isRoad(x, y) && isRiver(x - dy, y - dx) && isRiver(x + dy, y + dx);
+  /** A river that reaches the road at one tile and leaves it at the next, on the other side. */
+  const isStep = (x: number, y: number, [dx, dy]: Direction) => {
+    const [nextX, nextY] = [x + dx, y + dy];
+    if (!isRoad(x, y) || !isRoad(nextX, nextY)) return false;
+    if (isCut(x, y, [dx, dy]) || isCut(nextX, nextY, [dx, dy])) return false;
+    return (
+      (isRiver(x - dy, y - dx) && isRiver(nextX + dy, nextY + dx)) ||
+      (isRiver(x + dy, y + dx) && isRiver(nextX - dy, nextY - dx))
+    );
+  };
+  const isCrossing = (x: number, y: number, along: Direction) =>
+    isCut(x, y, along) ||
+    isStep(x, y, along) ||
+    isStep(x - along[0], y - along[1], along);
+  /** The way the road crosses the river at this tile, or null where it does not. */
+  const bridgeAt = (x: number, y: number): Direction | null => {
+    if (!isRoad(x, y)) return null;
+    if (isCrossing(x, y, SOUTH)) return SOUTH;
+    return isCrossing(x, y, EAST) ? EAST : null;
+  };
+  // The water goes on under the bridge.
+  const isWet = (x: number, y: number) => isRiver(x, y) || bridgeAt(x, y) !== null;
 
   for (const { x, y, terrain } of tiles) {
     const patch = PATCHES[terrain];
@@ -154,6 +186,8 @@ export function buildScenery(input: {
       for (const [dx, dy] of [SIDES[1], SIDES[2]]) {
         if (isWet(x + dx, y + dy)) water.push([x + dx / 2, y + dy / 2]);
       }
+      // Where four tiles of water meet, no bank shows between them.
+      if (isWet(x + 1, y) && isWet(x, y + 1) && isWet(x + 1, y + 1)) water.push([x + 0.5, y + 0.5]);
       // A river that steps to the next row by a corner is still one river.
       for (const [dx, dy] of CORNERS) {
         if (!isWet(x + dx, y + dy) || isWet(x + dx, y) || isWet(x, y + dy)) continue;
@@ -161,14 +195,28 @@ export function buildScenery(input: {
       }
     }
 
-    if (terrain === 'road') {
+    const bridge = bridgeAt(x, y);
+    if (bridge) {
+      const [dx, dy] = bridge;
+      const goesOn = (side: 1 | -1) => bridgeAt(x + dx * side, y + dy * side) === bridge;
+      const before = goesOn(-1);
+      const after = goesOn(1);
+      const part = before ? (after ? '_middle' : '_last') : after ? '_first' : '';
+      standing.push(place(`bridge_${dx === 1 ? 'we' : 'ns'}${part}`, x, y));
+      // The earth starts where the bridge ends, never over the water.
+      for (const side of [-1, 1] as const) {
+        if (isWet(x + dx * side, y + dy * side)) continue;
+        road.push(place('road', x + dx * side * BRIDGE_END, y + dy * side * BRIDGE_END));
+      }
+    } else if (terrain === 'road') {
       const middleX = x + stray(x, y, 4);
       const middleY = y + stray(x, y, 5);
       road.push(place('road', middleX, middleY));
       for (const [dx, dy] of SIDES) {
         if (!isRoad(x + dx, y + dy)) continue;
         // Both tiles of an edge name it the same way, so their arms meet there.
-        const across = stray(2 * x + dx, 2 * y + dy, 6);
+        // A bridge is in the middle of its tile, and so is the road that reaches it.
+        const across = bridgeAt(x + dx, y + dy) ? 0 : stray(2 * x + dx, 2 * y + dy, 6);
         const edgeX = x + dx / 2 + (dx === 0 ? across : 0);
         const edgeY = y + dy / 2 + (dy === 0 ? across : 0);
         for (let step = 1; step <= ROAD_STEPS; step += 1) {

@@ -12,9 +12,9 @@ import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
 /**
- * Two to a row on a tablet, one under the other on a phone. The two widest shapes come first:
- * on a phone that leaves the third cut by the bottom edge, which shows that the list goes on.
- * A `cutout` has no background of its own.
+ * Two to a row on a tablet, one under the other on a phone. The square one comes third: on a
+ * phone the bottom edge cuts it, which shows that the list goes on. The two PNG fade out at
+ * the edges, straight onto the sheet.
  */
 const WORLD_ART = [
   [
@@ -22,13 +22,11 @@ const WORLD_ART = [
       labelKey: 'world.art_world_overview',
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       source: require('../../../../assets/map/world-overview.jpg'),
-      cutout: false,
     },
     {
       labelKey: 'world.art_marker_atlas',
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       source: require('../../../../assets/map/marker-atlas-cutout.png'),
-      cutout: true,
     },
   ],
   [
@@ -36,13 +34,11 @@ const WORLD_ART = [
       labelKey: 'world.art_region_detail',
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       source: require('../../../../assets/map/region-detail.jpg'),
-      cutout: false,
     },
     {
       labelKey: 'world.art_terrain_atlas',
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       source: require('../../../../assets/map/terrain-atlas-cutout.png'),
-      cutout: true,
     },
   ],
 ] as const;
@@ -78,10 +74,6 @@ export function WorldArtGallery({ open, onClose }: WorldArtGalleryProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
-  // The white flag and the snow need a sand behind them on the light theme. On the dark one
-  // the sheet's own colour serves, so no box shows.
-  const cutoutColor =
-    theme.name === 'light' ? theme.color.border.strong : theme.color.surface.raised;
 
   if (!open) return null;
 
@@ -108,7 +100,7 @@ export function WorldArtGallery({ open, onClose }: WorldArtGalleryProps) {
             key={row[0].labelKey}
             style={{ flexDirection: isTablet ? 'row' : 'column', gap: theme.spacing.lg }}
           >
-            {row.map(({ labelKey, source, cutout }) => {
+            {row.map(({ labelKey, source }) => {
               const ratio = ratioOf(source);
               return (
                 <View
@@ -121,12 +113,7 @@ export function WorldArtGallery({ open, onClose }: WorldArtGalleryProps) {
                     source={source}
                     // A bundled image carries its file's own size as a default style, and
                     // that height beats `aspectRatio` on web and native alike.
-                    style={{
-                      width: '100%',
-                      height: 'auto',
-                      aspectRatio: ratio,
-                      ...(cutout && { backgroundColor: cutoutColor }),
-                    }}
+                    style={{ width: '100%', height: 'auto', aspectRatio: ratio }}
                   />
                   <SheetText variant="caption">{t(labelKey)}</SheetText>
                 </View>

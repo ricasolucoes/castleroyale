@@ -27,6 +27,25 @@ python3 tools/blender/montagem.py mapa MAPA apps/mobile/assets/map   # map_sprit
 - O app põe cada peça na sua casa em `rendering/scenery.ts`. A posição depende só do terreno e das coordenadas.
 - As manchas passam da casa e se desfazem, sem sombra (`plana=True`): a sombra escurecia a beira e mostrava cada carimbo.
 - O tamanho no mapa e o ponto do chão ficam em `MAPA`, em `montagem.py`.
+- As pontes (`map_bridge_we`, estrada de oeste a leste, e `map_bridge_ns`, de norte a sul) ficam onde a estrada corta o rio. As `_long` têm três casas, e `montagem.py mapa` corta cada uma em `first`, `middle` e `last` para travessias de duas casas ou mais. São 16 tábuas e 10 capas de mureta por casa: mudar esse passo desencontra os cortes.
+- A câmera achata a profundidade, então o comprimento da `ns` e a largura da `we` são divididos por `SEN_ELEV`. A `map_bridge_ns_long` usa uma tela larga (768 px) só para o plano que recebe a sombra cobrir a ponte inteira.
+- Para refazer só as pontes, renderize os quatro alvos na pasta que já tem as outras peças e rode `montagem.py mapa`.
+
+## Atlas do reino
+
+`atlas.py` faz as quatro ilustrações da folha do Atlas, cada uma numa cena só, com os castelos, as árvores, as pontes e as cores do Mundo.
+
+```bash
+nice -n 10 $B -b --python-exit-code 1 -P tools/blender/atlas.py -- tudo --super 2 --amostras 32 --saida ATLAS
+python3 tools/blender/atlas.py fechar ATLAS apps/mobile/assets/map   # reduz, comprime e grava os .prompt.md
+```
+
+- O desenho de cada lugar está em `MUNDO`, `REGIAO`, `CASTELOS` e `TERRENOS`: pontos da serra, dos rios e das estradas, elipses de mata e de colina, posição dos castelos.
+- Onde a estrada corta um rio, a ponte `map_bridge_we` entra sozinha, girada e na medida do rio.
+- Os recortes (`borda`) se desfazem na grama e não precisam de cor atrás em nenhum tema.
+- As duas bandeiras do castelo de aliado têm aqui um debrum claro (`debrum`), que o mapa ainda não tem: sem ele, aliado e outro ficam iguais em 64 px em cinza.
+- O mar só existe no mapa-múndi, como limite do reino; o contrato não tem esse terreno.
+- Mudou a proporção de uma imagem: basta `px`. O app calcula a altura da fileira pelo arquivo.
 
 ## Base dos prédios
 

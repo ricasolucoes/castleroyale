@@ -1,9 +1,13 @@
 # marker-atlas-cutout.png
 
-Ilustração do atlas do Mundo, derivada da original sem gerar imagem nova.
+Os três castelos do mapa num mesmo campo: o seu, de telhado azul; o de aliado, verde com três bandeiras; o de outro governador, vermelho.
 
-- **Origem:** `assets/generated/map/marker-atlas.png` (SHA-256 começa em `556ea4005149f131`), gerada por IA em 2026-08-28 e descrita em `assets/generated/README.md`, que não registra o modelo nem o prompt
-- **Script:** `tools/generate-atlas-assets.py` (SHA-256 começa em `57e3781b3057e429`)
+- **Origem:** modelo e materiais procedurais, sem imagem gerada por IA, sem malha nem textura de terceiros
+- **Script:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `5e10760e9be34f76`), `CastleRoyale/tools/blender/mapa.py` (SHA-256 começa em `85270099c6431a13`), `CastleRoyale/tools/blender/atlas.py` (SHA-256 começa em `f7bdccf594933436`)
+- **Commit:** `8281674` mais alterações ainda não commitadas nesses scripts; vale o SHA-256
+- **Blender:** 5.2.1 LTS, Cycles na GPU, denoise OpenImageDenoise
 - **Data:** 2026-12-25
-- **Tratamento:** fundo quase preto e sombra trocados por transparência, cor do fundo retirada das bordas, bases redondas com contorno em elipse, dobras da bandeira branca clareadas, redução e cores em passos de 5
-- **Saída:** 1200x658
+- **Parâmetros:** `atlas.py -- marker-atlas-cutout --super 2 --amostras 32 --saida PASTA`; semente 8, 54 unidades de largura
+- **Tempo do render:** 21.9 s
+- **Pós-processamento:** `python3 tools/blender/atlas.py fechar PASTA apps/mobile/assets/map`
+- **Saída:** 1200x560 RGBA, reduzido a 256 cores por `montagem.paleta`

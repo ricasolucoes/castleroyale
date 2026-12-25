@@ -25,6 +25,8 @@
       formulário de fundação mostra as regras e o que falta preencher
 - [x] **Mapa do mundo** — terreno, matas, serras, rio, estrada e castelos em 3D no lugar dos
       símbolos sobre quadrados, com o nome do governador e a sigla da aliança em cada cidade
+- [x] **Pontes** — ponte de pedra onde a estrada corta o rio, no lugar da terra sobre a água
+- [x] **Atlas do reino** — ilustrações em 3D com os castelos e os terrenos do mapa
 - [x] **Cidade** — prédios assentados na grama, sem a moldura de pedra em volta de cada lote,
       trilhas de terra no lugar da malha de calçamento e moradores andando pelas ruas
 - [x] **Cidades no mapa** — a folha diz se a cidade é sua ou de outro jogador, e a sua tem

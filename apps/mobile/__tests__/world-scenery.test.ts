@@ -121,6 +121,100 @@ describe('the scenery of the map', () => {
     expect(Math.abs(onEdge[0]!.x - 1.5)).toBeLessThan(0.2);
   });
 
+  it('fills a wide river, with no bank where four of its tiles meet', () => {
+    const { ground } = build(land('.....', '.~~..', '.~~..', '.....', '.....'));
+    expect(only(ground, 'water').map(({ x, y }) => [x, y])).toContainEqual([2, 2]);
+  });
+
+  describe('where the road crosses the river', () => {
+    const bridges = (...rows: string[]) =>
+      only(build(land(...rows)).standing, 'bridge').map(({ sprite, x, y }) => [sprite, x, y]);
+    const turned = (rows: string[]) => rows.map((_, x) => rows.map((row) => row[x]).join(''));
+
+    it('puts one bridge in the middle of the tile, along the road', () => {
+      const rows = ['..=..', '..=..', '~~=~~', '..=..', '..=..'];
+      expect(bridges(...rows)).toEqual([['bridge_ns', 2.5, 2.5]]);
+      expect(bridges(...turned(rows))).toEqual([['bridge_we', 2.5, 2.5]]);
+    });
+
+    it('makes one long bridge of tiles that follow each other', () => {
+      const two = ['..=..', '~~=~~', '~~=~~', '..=..', '..=..'];
+      expect(bridges(...two)).toEqual([
+        ['bridge_ns_first', 2.5, 1.5],
+        ['bridge_ns_last', 2.5, 2.5],
+      ]);
+      const three = ['..=..', '~~=~~', '~~=~~', '~~=~~', '..=..'];
+      expect(bridges(...turned(three))).toEqual([
+        ['bridge_we_first', 1.5, 2.5],
+        ['bridge_we_middle', 2.5, 2.5],
+        ['bridge_we_last', 3.5, 2.5],
+      ]);
+    });
+
+    it('joins a river that reaches the road at one tile and leaves it at the next', () => {
+      const rows = ['..=..', '~~=..', '..=~~', '..=..', '..=..'];
+      expect(bridges(...rows)).toEqual([
+        ['bridge_ns_first', 2.5, 1.5],
+        ['bridge_ns_last', 2.5, 2.5],
+      ]);
+      expect(bridges(...turned(rows)).map(([sprite]) => sprite)).toEqual([
+        'bridge_we_first',
+        'bridge_we_last',
+      ]);
+      const water = only(build(land(...rows)).ground, 'water').map(({ x, y }) => [x, y]);
+      for (const point of [[2, 1.5], [2.5, 2], [3, 2.5]]) expect(water).toContainEqual(point);
+    });
+
+    it('takes a river that goes on by the corners as a crossing of one tile', () => {
+      expect(bridges('~.=..', '~~=..', '.~=~~', '..=.~', '..=.~')).toEqual([['bridge_ns', 2.5, 2.5]]);
+    });
+
+    it('has no bridge where the river only touches the road, or runs along it', () => {
+      expect(bridges('..=..', '..=..', '~~=..', '..=..', '..=..')).toEqual([]);
+      expect(bridges('.~=..', '.~=..', '.~=..', '.~=..', '.~=..')).toEqual([]);
+      expect(bridges('..~..', '.=~..', '.=~..', '.=~..', '..~..')).toEqual([]);
+      expect(bridges('~~~~~', '~~~~~', '.....', '=====', '.....')).toEqual([]);
+    });
+
+    it('needs both banks on the loaded map', () => {
+      expect(bridges('=~...', '=~...', '=~...', '=~...', '=~...')).toEqual([]);
+      expect(bridges('~=~..', '.=...', '.=...', '.=...', '.=...')).toEqual([['bridge_ns', 1.5, 0.5]]);
+    });
+
+    it('meets the road at both ends and lays no earth on the water', () => {
+      const rows = ['..=..', '..=..', '~~=~~', '..=..', '..=..'];
+      const road = only(build(land(...rows)).ground, 'road');
+      for (const end of [2, 3]) {
+        const there = road.filter(({ y }) => Math.abs(y - end) < 0.001);
+        expect(there).toHaveLength(1);
+        expect(there[0]!.x).toBeCloseTo(2.5);
+      }
+      expect(road.filter(({ y }) => y > 2.001 && y < 2.999)).toHaveLength(0);
+      const across = only(build(land(...turned(rows))).ground, 'road');
+      expect(across.filter(({ x }) => x > 2.001 && x < 2.999)).toHaveLength(0);
+    });
+
+    it('stands behind the castle in front of it and before the one behind', () => {
+      const tiles = land('..=..', '..=..', '~~=~~', '..=..', '..=..');
+      const { standing } = build(tiles, [
+        { x: 12, y: 21, is_player_city: true },
+        { x: 11, y: 23, is_player_city: false },
+      ]);
+      expect(
+        standing.map(({ sprite }) => sprite).filter((sprite) => /castle|bridge/.test(sprite)),
+      ).toEqual(['castle_player', 'bridge_ns', 'castle_other']);
+    });
+
+    it('looks the same when more map is loaded around it', () => {
+      const tiles = land('..=..', '~~=~~', '~~=~~', '..=..', '..=..');
+      const wider = { minX: 8, maxX: 14, minY: 19, maxY: 24 };
+      const large = only(buildScenery({ tiles, cities: [], bounds: wider }).standing, 'bridge');
+      expect(large.map(({ sprite, x, y }) => [sprite, x - 2, y - 1])).toEqual(
+        bridges('..=..', '~~=~~', '~~=~~', '..=..', '..=..'),
+      );
+    });
+  });
+
   it('leaves most of the plains bare', () => {
     const { ground, standing } = build(PLAINS);
     expect(ground).toHaveLength(0);
@@ -140,6 +234,15 @@ describe('the pictures of the map', () => {
         expect([name, other, apart]).toEqual([name, other, true]);
       }
     }
+  });
+
+  it('make a bridge reach past its tile at both ends', () => {
+    const tall = spriteRect({ sprite: 'bridge_ns', x: 2.5, y: 2.5 }, sprites.bridge_ns);
+    expect(tall.y).toBeLessThan(2);
+    expect(tall.y + tall.height).toBeGreaterThan(3);
+    const long = spriteRect({ sprite: 'bridge_we', x: 2.5, y: 2.5 }, sprites.bridge_we);
+    expect(long.x).toBeLessThan(2);
+    expect(long.x + long.width).toBeGreaterThan(3);
   });
 
   it('put a castle over its own tile, larger than it', () => {
