@@ -5,7 +5,7 @@ import type { Locale } from '@castleroyale/localization';
 
 import { COST_SHORTFALL_ICON } from '@/shared/components/buildingIcons';
 import { DetailRow } from '@/shared/components/DetailRow';
-import { formatResourceAmount, formatResourceCost } from '@/shared/components/ResourceCounter';
+import { formatResourceCost } from '@/shared/components/ResourceCounter';
 import { RESOURCE_ICONS, RESOURCE_KEYS } from '@/shared/components/resourceIcons';
 import { SheetText } from '@/shared/components/SheetContent';
 import { formatDuration } from '@/shared/components/Timer';
@@ -63,11 +63,9 @@ function totalOf(bundle: Partial<ResourceBundle>): number {
   return RESOURCE_KEYS.reduce((total, resource) => total + (bundle[resource] ?? 0), 0);
 }
 
-/** "Wood 1,200 · Iron 80". Exact, unlike a cost: "1.5K" would hide how many are left to earn. */
-function formatMissing(missing: Partial<ResourceBundle>, t: TranslateFn, locale: Locale): string {
-  return RESOURCE_KEYS.filter((resource) => missing[resource] !== undefined)
-    .map((resource) => `${t(`resources.${resource}`)} ${formatInteger(missing[resource] ?? 0, locale)}`)
-    .join(' · ');
+/** "Wood 1,200 · Iron 80", for a cost or for what it still lacks. */
+function formatBundle(bundle: Partial<ResourceBundle>, t: TranslateFn, locale: Locale): string {
+  return formatResourceCost(bundle, (resource) => t(`resources.${resource}`), locale);
 }
 
 /** "Missing", in the number of what is lacking. */
@@ -77,7 +75,7 @@ function lacksText(missing: Partial<ResourceBundle>, t: TranslateFn): string {
 
 /** `ShortfallNote` in words, for the button around it. */
 export function shortfallLabel({ nameKey, missing }: Shortfall, t: TranslateFn, locale: Locale): string {
-  return `${t('progression.closest', { name: t(nameKey) })} ${lacksText(missing, t)}: ${formatMissing(missing, t, locale)}`;
+  return `${t('progression.closest', { name: t(nameKey) })} ${lacksText(missing, t)}: ${formatBundle(missing, t, locale)}`;
 }
 
 /**
@@ -162,12 +160,11 @@ export function UpgradeDetails({
   const theme = useTheme();
   const { t, locale } = useTranslation();
   const iconSize = theme.spacing[useIsTablet() ? 'xl' : 'lg'];
-  const resourceName = (resource: string) => t(`resources.${resource}`);
 
   const title = t(titleKey, { level: nextLevel });
-  const costText = formatResourceCost(cost, resourceName) || t('progression.no_cost');
+  const costText = formatBundle(cost, t, locale) || t('progression.no_cost');
   const duration = formatDuration(durationSeconds * 1000);
-  const missingText = formatMissing(missing, t, locale);
+  const missingText = formatBundle(missing, t, locale);
 
   const spoken = [
     title,
@@ -201,7 +198,7 @@ export function UpgradeDetails({
                 size={iconSize}
                 color={theme.resourceColors[resource]}
               />
-              <SheetText variant="numeric">{formatResourceAmount(cost[resource] ?? 0)}</SheetText>
+              <SheetText variant="numeric">{formatInteger(cost[resource] ?? 0, locale)}</SheetText>
               {missing[resource] !== undefined && (
                 <MaterialCommunityIcons
                   name={COST_SHORTFALL_ICON}

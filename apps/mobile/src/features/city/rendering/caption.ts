@@ -17,16 +17,15 @@ function textEms(text: string): number {
 }
 
 /**
- * A level and a name, broken between words to fit in `width` points at this font size.
- * The level never stays alone on a line: with a single long word they pass the width.
+ * Words broken into lines that fit in `width` points at this font size. A word that
+ * does not fit alone passes the width.
  */
-export function breakLines(text: string, fontSize: number, width: number): string[] {
+export function breakLines(words: readonly string[], fontSize: number, width: number): string[] {
   const lines: string[] = [];
   let line = '';
-  for (const word of text.split(' ')) {
+  for (const word of words) {
     const longer = line === '' ? word : `${line} ${word}`;
-    const canBreak = lines.length > 0 || line.includes(' ');
-    if (canBreak && textEms(longer) * fontSize > width) {
+    if (line !== '' && textEms(longer) * fontSize > width) {
       lines.push(line);
       line = word;
     } else line = longer;
@@ -49,7 +48,7 @@ const SIZE_STEP = 0.1;
 export type CaptionMetrics = {
   /** Room for the text across the plate, its padding already out. */
   width: number;
-  /** Air between the level and name and a countdown beside them. */
+  /** Air between the name and level and a countdown beside them. */
   gap: number;
   /** Above and below the text, both sides together. */
   padding: number;
@@ -79,9 +78,9 @@ export type Caption = Fit & {
   contentWidth: number;
 };
 
-/** The text at the largest size, from its own down to `minSize`, that fits in the lines given. */
+/** The words at the largest size, from their own down to `minSize`, that fit in the lines given. */
 function fitText(
-  text: string,
+  words: readonly string[],
   size: number,
   width: number,
   { maxLines, minSize }: { maxLines: number; minSize: number },
@@ -90,7 +89,7 @@ function fitText(
   const steps = Math.ceil((size - floor) / SIZE_STEP);
   for (let step = 0; step <= steps; step += 1) {
     const tried = Math.max(floor, size - step * SIZE_STEP);
-    const lines = maxLines === 1 ? [text] : breakLines(text, tried, width);
+    const lines = maxLines === 1 ? [words.join(' ')] : breakLines(words, tried, width);
     const widest = Math.max(...lines.map(textEms)) * tried;
     // The slack is only for the last size: before it, a smaller letter is the answer.
     const room = tried === floor ? width + MEASURE_SLACK : width;
@@ -102,39 +101,41 @@ function fitText(
 }
 
 /**
- * The plate with the level and the name, and the countdown of a building under way.
+ * The plate with the name and then the level, and the countdown of a building under way.
  * A name too long for its line gives, in this order: a little of its size, a break
  * between words, and the level, which goes above it.
  */
 export function measureCaption(
-  text: string,
+  name: string,
+  level: number,
   timer: string | null,
-  { width, gap, padding, text: name, timer: digits }: CaptionMetrics,
+  { width, gap, padding, text, timer: digits }: CaptionMetrics,
 ): Caption {
-  const words = text.split(' ');
-  const isOneWord = words.length <= 2;
+  const words = name.split(' ');
+  // One piece with the last word: a level alone on the second line reads as an amount.
+  const withLevel = [...words.slice(0, -1), `${words.at(-1)} ${level}`];
+  const isOneWord = words.length === 1;
   const together =
-    fitText(text, name.size, width, {
+    fitText(withLevel, text.size, width, {
       maxLines: 1,
-      minSize: isOneWord ? MIN_NAME_SIZE : Math.max(MIN_NAME_SIZE, name.size * ONE_LINE_SIZE),
+      minSize: isOneWord ? MIN_NAME_SIZE : Math.max(MIN_NAME_SIZE, text.size * ONE_LINE_SIZE),
     }) ??
     (isOneWord
       ? null
-      : fitText(text, name.size, width, { maxLines: 2, minSize: MIN_NAME_SIZE }));
-  const alone = words.slice(1).join(' ');
+      : fitText(withLevel, text.size, width, { maxLines: 2, minSize: MIN_NAME_SIZE }));
   const fit = together ??
-    fitText(alone, name.size, width, { maxLines: isOneWord ? 1 : 2, minSize: MIN_NAME_SIZE }) ?? {
-      text: alone,
-      scale: Math.min(1, MIN_NAME_SIZE / name.size),
+    fitText(words, text.size, width, { maxLines: isOneWord ? 1 : 2, minSize: MIN_NAME_SIZE }) ?? {
+      text: name,
+      scale: Math.min(1, MIN_NAME_SIZE / text.size),
       width,
     };
 
-  const textHeight = fit.text.split('\n').length * name.lineHeight;
+  const textHeight = fit.text.split('\n').length * text.lineHeight;
   const timerWidth = timer === null ? 0 : textEms(timer) * digits.size;
   const inlineWidth = fit.width + gap + timerWidth;
   const isInline = timer !== null && !fit.text.includes('\n') && inlineWidth <= width;
   let height = textHeight;
-  if (isInline) height = Math.max(name.lineHeight, digits.lineHeight);
+  if (isInline) height = Math.max(text.lineHeight, digits.lineHeight);
   else if (timer !== null) height += digits.lineHeight;
   return {
     ...fit,

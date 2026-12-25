@@ -11,6 +11,12 @@ import { CitySlot, CitySlotArt } from '../src/features/city/components/CitySlot'
 import { CityScene } from '../src/features/city/components/CityScene';
 import { LOT, type CityPlot } from '../src/features/city/rendering/grid';
 import { useCitySelectionStore } from '../src/features/city/state/citySelectionStore';
+import {
+  idleHintFor,
+  isUpgradeInvited,
+  needsUpgradeNotice,
+  type UpgradeState,
+} from '../src/features/city/upgradeState';
 
 // The mocked BottomSheet always renders with `accessibilityViewIsModal`
 // regardless of `index` (it does not simulate open/close visibility), which
@@ -902,6 +908,50 @@ describe('what can be upgraded now', () => {
   });
 });
 
+describe('who says that upgrading takes a connection', () => {
+  const states = (...list: UpgradeState[]) => list;
+
+  it.each([
+    ['nothing in the queue and something to order', states('ready', 'max_level'), 0, false],
+    ['work in the queue and something to order', states('under_construction', 'ready'), 1, true],
+    ['work in the queue and nothing paid for', states('under_construction', 'cannot_afford'), 1, false],
+    ['a full queue', states('under_construction', 'queue_full'), 4, false],
+    ['nothing in the queue and nothing paid for', states('cannot_afford', 'max_level'), 0, false],
+    ['everything at its last level', states('max_level'), 0, false],
+    ['the last upgrade under way', states('under_construction', 'max_level'), 1, false],
+    ['no building', states(), 0, false],
+  ])('with %s', (_case, list, active, expected) => {
+    expect(needsUpgradeNotice(list, active)).toBe(expected);
+    // Never both.
+    expect(expected && isUpgradeInvited(idleHintFor(list), active)).toBe(false);
+  });
+
+  it('tells the notice from the city on screen', () => {
+    const notice = jest.fn(() => null);
+    const city = buildCity();
+    const scene = () => (
+      <CityScene
+        city={{ ...city }}
+        receivedAt={Date.now()}
+        notice={notice}
+        isRefreshing={false}
+        onRefresh={jest.fn()}
+      />
+    );
+    const view = render(scene());
+    expect(notice).toHaveBeenLastCalledWith(false);
+    city.constructions = [
+      {
+        building_code: 'farm',
+        started_at: city.server_time,
+        finishes_at: new Date(Date.now() + 60_000).toISOString(),
+      },
+    ] as unknown as CityData['constructions'];
+    view.rerender(scene());
+    expect(notice).toHaveBeenLastCalledWith(true);
+  });
+});
+
 describe('CitySlot selection', () => {
   afterEach(() => {
     mockScheme = 'dark';
@@ -1322,7 +1372,7 @@ describe('City text size', () => {
     return {
       city: fontSize(view.getByText('city.starter_name')),
       territory: fontSize(view.getByText(/^city\.location/)),
-      building: fontSize(scene.getByText('1 Fazenda')),
+      building: fontSize(scene.getByText('Fazenda 1')),
       level: fontSize(scene.getAllByText('1')[0]!),
       timer: fontSize(scene.getByText(/^00:0[01]:\d\d$/)),
       queueTitle: fontSize(queue.getByText('city.queue_title')),
@@ -1410,9 +1460,11 @@ describe('CitySlot caption', () => {
       minimumFontScale: number;
     };
     const written = [full, short].find(
-      (name) => name && (view.queryByText(`1 ${name}`) ?? view.queryByText(name)) !== null,
+      (name) => name && (view.queryByText(new RegExp(`^${name.replaceAll(' ', '\\s')} 1$`)) ?? view.queryByText(name)) !== null,
     );
     const isLevelApart = view.queryByTestId('city-slot-level-tab') !== null;
+    // Never alone on a line of the name.
+    expect(view.queryByText(/\n1$/)).toBeNull();
     const { fontSize } = StyleSheet.flatten(text.props['style']) as { fontSize: number };
     // Once, wherever it is written.
     expect(view.getAllByTestId('city-slot-level')).toHaveLength(1);
@@ -1421,7 +1473,7 @@ describe('CitySlot caption', () => {
   }
 
   // Plots are a quarter of the screen: 320, 360, 412, 600 and 820pt wide.
-  it.each(SUPPORTED_LOCALES)('writes every full name, whole, in two lines at most in %s', (locale) => {
+  it.each(SUPPORTED_LOCALES)('writes every name whole, with its level, in two lines at most in %s', (locale) => {
     for (const building of buildings) {
       for (const [size, window] of [
         [80, PHONE],
@@ -1431,16 +1483,18 @@ describe('CitySlot caption', () => {
         [205, TABLET],
       ] as const) {
         mockWindow = window;
-        const { full, written, numberOfLines, fontSize, isLevelApart } = captionOf(
+        const { full, short, written, numberOfLines, fontSize, isLevelApart } = captionOf(
           building,
           locale,
           size,
         );
-        expect(written).toBe(full);
+        // The two longest words leave no room for the level on the narrowest phone.
+        const isShortened =
+          locale === 'en' && size === 80 && ['marketplace', 'watchtower'].includes(building.code);
+        expect(written).toBe(isShortened ? short : full);
         expect(numberOfLines).toBe(2);
         expect(fontSize).toBeGreaterThanOrEqual(11 - 1e-6);
-        // Only on the narrowest phone, and never a name that can break.
-        if (isLevelApart) expect([size, full.includes(' ')]).toEqual([80, false]);
+        expect(isLevelApart).toBe(false);
       }
     }
   });
@@ -1451,6 +1505,17 @@ describe('CitySlot caption', () => {
       // The catalogue has a short name for each one that needs it, but "Lumber mill".
       expect(written).toBe(short ?? full);
     }
+  });
+
+  it('puts the level above the name only when the short one has no room for it either', () => {
+    const marketplace = buildings.find(({ code }) => code === 'marketplace')!;
+    expect(captionOf(marketplace, 'en', 80, { isBuilding: true })).toMatchObject({
+      written: 'Market',
+      isLevelApart: false,
+    });
+    expect(captionOf(marketplace, 'en', 90)).toMatchObject({ written: 'Marketplace' });
+    // Narrower than any phone.
+    expect(captionOf(marketplace, 'en', 56)).toMatchObject({ written: 'Market', isLevelApart: true });
   });
 
   it('shrinks no letter under 11pt on the screen, enlarged or not', () => {

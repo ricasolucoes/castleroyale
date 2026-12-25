@@ -2,7 +2,7 @@ import { Pressable, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Construction } from '@castleroyale/contracts';
 
-import type { IdleHint } from '@/features/city/upgradeState';
+import { isUpgradeInvited, type IdleHint } from '@/features/city/upgradeState';
 import { buildingIcon } from '@/shared/components/buildingIcons';
 import { Text } from '@/shared/components/Text';
 import { ShortfallNote, shortfallLabel, type Shortfall } from '@/shared/components/UpgradeDetails';
@@ -85,7 +85,8 @@ export function ConstructionQueueStrip({
   const hintIconSize = theme.spacing[isTablet ? '2xl' : 'xl'];
   const closest = idleHint === 'cannot_afford' ? closestUpgrade : null;
   // Only the invitation to tap depends on the connection: the rest is still true without it.
-  const needsConnection = isOffline && idleHint === 'ready';
+  const isInvited = isUpgradeInvited(idleHint, constructions.length);
+  const needsConnection = isOffline && isInvited;
 
   const pipStyle = {
     flexGrow: 1,
@@ -166,7 +167,7 @@ export function ConstructionQueueStrip({
         )}
         {isIdle && closest === null && (
           <View testID="city-queue-hint" style={hintStyle}>
-            {idleHint === 'ready' && !isOffline && <UpgradeArrow size={hintIconSize} />}
+            {isInvited && !isOffline && <UpgradeArrow size={hintIconSize} />}
             {needsConnection && (
               <MaterialCommunityIcons
                 aria-hidden

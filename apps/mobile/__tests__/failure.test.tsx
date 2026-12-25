@@ -30,6 +30,13 @@ const apiError = (status: number, code: ErrorCode) =>
   new ApiError(status, { error: { code, message: 'x', retryable: true } });
 const icon = () => screen.getByTestId('icon', { includeHiddenElements: true }).props;
 
+const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+const reportOnLine = (onLine: boolean | undefined) =>
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine } });
+afterEach(() => {
+  if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator);
+});
+
 describe('what the client throws', () => {
   const realFetch = global.fetch;
   const answer = (body: string, status: number) => {
@@ -70,13 +77,6 @@ describe('what the client throws', () => {
 });
 
 describe('the cause of a failure', () => {
-  const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  const reportOnLine = (onLine: boolean | undefined) =>
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine } });
-  afterEach(() => {
-    if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator);
-  });
-
   it('is the device only when the query is paused or the browser says so', () => {
     const error = new NetworkError('x');
 
@@ -152,6 +152,29 @@ describe('how it is shown', () => {
       'O jogo está temporariamente indisponível. Tente mais tarde.',
     );
     expect(words()).toContain('Dados antigos.');
+  });
+
+  it('says what takes a connection only while the device is known to have none', () => {
+    const notice = { ...common, offlineMessage: 'Conecte-se.' };
+    // React Native reports nothing: a paused refresh alone keeps what may be old.
+    const { rerender } = render(<StaleDataNotice error={null} isPaused {...notice} />);
+    expect(words()).toEqual(['Sem conexão', 'Dados antigos.', 'Atualizar']);
+
+    reportOnLine(false);
+    rerender(<StaleDataNotice error={null} isPaused={false} {...notice} />);
+    expect(words()).toEqual(['Sem conexão', 'Conecte-se.', 'Atualizar']);
+
+    rerender(<StaleDataNotice error={new UnexpectedResponseError(502)} isPaused={false} {...notice} />);
+    expect(words()).toEqual(['Erro no servidor', 'Dados antigos.', 'Atualizar']);
+  });
+
+  // The detail is a size smaller: "A pesquisa pode ter mudado." has 27 and fits.
+  it.each(SUPPORTED_LOCALES)('keeps what takes a connection on one line in %s', (locale) => {
+    const { building, technology } = CATALOGUES[locale];
+    for (const sentence of [building.upgrade_offline_short, technology.research_offline_short]) {
+      expect(sentence.length).toBeGreaterThan(0);
+      expect(sentence.length).toBeLessThanOrEqual(27);
+    }
   });
 
   // At 360 pt the text has some 180 pt: about 25 characters of the first line's size.

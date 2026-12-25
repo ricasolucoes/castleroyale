@@ -146,11 +146,41 @@ describe('formatResourceAmount', () => {
     ['es', 865_300, '865,3K'],
     ['pt-BR', 128_000, '128K'],
     ['es', 999.9, '999'],
+    ['pt-BR', 999, '999'],
+    ['pt-BR', 1000, '1K'],
+    ['pt-BR', 1100, '1,1K'],
+    ['pt-BR', 1960, '1,9K'],
+    ['en', 1960, '1.9K'],
+    ['pt-BR', 2300, '2,3K'],
+    ['pt-BR', 12_990, '12,9K'],
+    ['pt-BR', 999_950, '999,9K'],
+    ['pt-BR', 999_999, '999,9K'],
+    ['pt-BR', 1_000_000, '1M'],
+    ['pt-BR', 1_999_999, '1,9M'],
   ] as const)('%s writes %d as %s', (locale, amount, expected) => {
     expect(formatResourceAmount(amount, locale)).toBe(expected);
   });
 
-  it('follows the device language in the bar and in a cost line', () => {
+  it('never writes more than there is, and never drops a whole tenth', () => {
+    for (const [unit, suffix] of [
+      [1000, 'K'],
+      [1_000_000, 'M'],
+    ] as const) {
+      for (let tenths = 10; tenths < 10_000; tenths += 1) {
+        const written = `${Math.floor(tenths / 10)}.${tenths % 10}`.replace('.0', '') + suffix;
+        expect(formatResourceAmount((tenths * unit) / 10, 'en')).toBe(written);
+        expect(formatResourceAmount(((tenths + 1) * unit) / 10 - 1, 'en')).toBe(written);
+      }
+    }
+  });
+
+  it('writes a cost in full, in the language given', () => {
+    const cost = { food: 1960, wood: 12_340, stone: 0 };
+    expect(formatResourceCost(cost, (resource) => resource, 'pt-BR')).toBe('food 1.960 · wood 12.340');
+    expect(formatResourceCost(cost, (resource) => resource, 'en')).toBe('food 1,960 · wood 12,340');
+  });
+
+  it('follows the device language in the bar', () => {
     mockLanguageTag = 'es-MX';
     mockQueryResult({
       data: buildCityData({
@@ -162,7 +192,6 @@ describe('formatResourceAmount', () => {
     });
 
     expect(render(<ResourceBar />).getByText('1,5K')).toBeTruthy();
-    expect(formatResourceCost({ wood: 2500 }, () => 'Madera')).toBe('Madera 2,5K');
   });
 });
 

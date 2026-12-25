@@ -43,12 +43,13 @@ export default function CityScreen() {
     <CityScene
       city={cityQuery.data}
       receivedAt={cityQuery.dataUpdatedAt}
-      notice={
+      notice={(saysUpgradeOffline) =>
         isOutdated && (
           <StaleDataNotice
             error={cityQuery.error}
             isPaused={isPaused}
             staleMessage={t('city.stale')}
+            offlineMessage={saysUpgradeOffline ? t('building.upgrade_offline_short') : undefined}
             // A request held back by the background is still an attempt under way.
             isRetrying={cityQuery.fetchStatus !== 'idle' && !isPaused}
             onRetry={refresh}

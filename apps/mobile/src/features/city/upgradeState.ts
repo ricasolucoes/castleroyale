@@ -42,3 +42,22 @@ export function idleHintFor(states: readonly UpgradeState[]): IdleHint {
   if (states.includes('ready')) return 'ready';
   return states.includes('cannot_afford') ? 'cannot_afford' : 'max_level';
 }
+
+/**
+ * The band of the queue invites the player to upgrade, or says that it takes a connection.
+ * With work in the queue it shows the work.
+ */
+export function isUpgradeInvited(hint: IdleHint, activeConstructions: number): boolean {
+  return activeConstructions === 0 && hint === 'ready';
+}
+
+/**
+ * The notice of a lost connection has to say that upgrading takes one: only the connection
+ * is in the way of an upgrade, and the band of the queue shows the work instead of saying it.
+ */
+export function needsUpgradeNotice(
+  states: readonly UpgradeState[],
+  activeConstructions: number,
+): boolean {
+  return activeConstructions > 0 && states.includes('ready');
+}

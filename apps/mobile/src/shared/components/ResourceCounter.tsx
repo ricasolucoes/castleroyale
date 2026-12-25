@@ -5,6 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { resolveLocale, type Locale } from '@castleroyale/localization';
 import { Text } from './Text';
 import { RESOURCE_KEYS, STORAGE_FULL_ICON } from './resourceIcons';
+import { formatInteger } from '@/shared/utils/formatInteger';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import type { ResourceKey } from '@castleroyale/tooling/design-tokens';
@@ -30,21 +31,26 @@ const deviceLocale = (): Locale => resolveLocale(getLocales()[0]?.languageTag);
  * "1.2M" in English, "1,2M" in Portuguese and Spanish, where the point already
  * separates thousands. The suffix is the same in all three, so the text is no
  * wider in any of them. The language is the device's unless one is given.
+ *
+ * Rounded down, never up: 1,960 as "2K" would promise 40 that are not there. For what is owned
+ * only; a cost is written in full by `formatResourceCost`.
  */
 export function formatResourceAmount(amount: number, locale: Locale = deviceLocale()): string {
-  const shorten = (value: number) =>
-    value
+  // Cut to whole tenths of the unit first, so that `toFixed` has nothing left to round up.
+  const shorten = (unit: number) =>
+    (Math.floor(amount / (unit / 10)) / 10)
       .toFixed(1)
       .replace(/\.0$/, '')
       .replace('.', locale === 'en' ? '.' : ',');
 
-  if (amount >= 1000000) return `${shorten(amount / 1000000)}M`;
-  if (amount >= 1000) return `${shorten(amount / 1000)}K`;
+  if (amount >= 1000000) return `${shorten(1000000)}M`;
+  if (amount >= 1000) return `${shorten(1000)}K`;
   return Math.floor(amount).toString();
 }
 
 /**
- * "Wood 120 · Stone 60". Zero-cost resources are omitted; an all-zero cost
+ * "Wood 1,200 · Stone 60", exact: a shortened cost would look smaller or larger than it
+ * is. Zero-cost resources are omitted; an all-zero cost
  * returns '' and the caller renders `progression.no_cost` instead. Restores,
  * verbatim in behaviour, the `formatCost` helper deleted with the pre-Phase-07
  * card list — exported this time, since the upgrade sheet needs it now and a
@@ -53,9 +59,10 @@ export function formatResourceAmount(amount: number, locale: Locale = deviceLoca
 export function formatResourceCost(
   cost: Partial<Record<ResourceKey, number>>,
   resourceLabel: (resource: ResourceKey) => string,
+  locale: Locale,
 ): string {
   return RESOURCE_KEYS.filter((resource) => (cost[resource] ?? 0) > 0)
-    .map((resource) => `${resourceLabel(resource)} ${formatResourceAmount(cost[resource] ?? 0)}`)
+    .map((resource) => `${resourceLabel(resource)} ${formatInteger(cost[resource] ?? 0, locale)}`)
     .join(' · ');
 }
 

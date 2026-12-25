@@ -330,6 +330,18 @@ describe('building upgrade CTA', () => {
     expect(getAllByTestId('icon-alert-circle-outline')).toHaveLength(2);
   });
 
+  it('writes a cost in full, on the sheet and for a screen reader', () => {
+    const cost = { food: 1960, wood: 12_340, stone: 0, iron: 0, gold: 0 };
+    const view = renderSheet({
+      slot: buildSlot({ next_level_cost: cost }),
+      resources: { ...AFFORDABLE, food: 1960, wood: 12_340 } as unknown as ResourceBundle,
+    });
+    const [food, wood] = view.getAllByText(/^(1.960|12.340)$/).map((node) => node.props['children']);
+    expect([food, wood]).toEqual(['1.960', '12.340']);
+    expect(view.getByLabelText(/resources\.food 1\.960 · resources\.wood 12\.340/)).toBeTruthy();
+    expect(view.queryByText(/K$/)).toBeNull();
+  });
+
   it('says which level is under construction', () => {
     const { getByText } = renderSheet({
       construction: {

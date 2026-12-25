@@ -23,7 +23,7 @@ export type IdleResearchRowProps = {
   hint: IdleResearchHint;
   /** The research nearest to being paid for, said when `hint` is `cannot_afford`. */
   closestResearch: Shortfall | null;
-  /** The notice above already says that there is no connection. */
+  /** The notice above already says that research takes a connection. */
   isOfflineExplained: boolean;
   onSelectTechnology: (code: string) => void;
 };

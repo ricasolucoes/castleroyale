@@ -257,8 +257,10 @@ describe('a research whose fate is unknown', () => {
   });
 });
 
-describe('the arrow of a card without a connection', () => {
+describe('without a connection', () => {
   const realOnLine = Object.getOwnPropertyDescriptor(globalThis.navigator, 'onLine');
+  const goOffline = () =>
+    Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: false });
   afterEach(() => {
     screen.unmount();
     mockCity = undefined;
@@ -282,8 +284,8 @@ describe('the arrow of a card without a connection', () => {
     open();
 
     const tree = within(await screen.findByTestId('technology-tree'));
-    // Without the arrow its place stays, or the level beside it would move.
-    expect(tree.getByTestId('technology-card-arrow')).toBeTruthy();
+    // Without the arrow the level takes its place, as on a card that never had one.
+    expect(tree.queryByTestId('technology-card-arrow') !== null).toBe(onLine);
     const arrows = tree.queryAllByTestId(/^icon-arrow-up/, { includeHiddenElements: true });
     expect(arrows).toHaveLength(onLine ? 1 : 0);
     expect(tree.getByRole('button').props['accessibilityLabel']).toBe(label);
@@ -295,7 +297,78 @@ describe('the arrow of a card without a connection', () => {
     await act(() => client.refetchQueries({ queryKey: KEY }));
     expect(await screen.findByText('Sem conexão')).toBeTruthy();
     expect(screen.queryByTestId('idle-research')).toBeNull();
+    expect(screen.getByText('Conecte-se para pesquisar.')).toBeTruthy();
+    expect(screen.queryByText('A pesquisa pode ter mudado.')).toBeNull();
     fireEvent.press(tree.getByRole('button'));
     expect(screen.getByText(band)).toBeTruthy();
+  });
+
+  const FULL_BAND = 'Conecte-se à internet para pesquisar.';
+  const OLD = 'A pesquisa pode ter mudado.';
+  const PLENTY = { food: 900, wood: 900, stone: 900, iron: 900, gold: 900 };
+  const NOTHING = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
+
+  function treeAt(level: number, underResearch: string | null = null): TechnologyTreeData {
+    return {
+      ...TREE,
+      technologies: ['agriculture', 'mining'].map((code) => ({
+        ...TREE.technologies[0],
+        code,
+        name_key: `technologies.${code}`,
+        level,
+        state: level === 3 ? 'completed' : code === underResearch ? 'in_progress' : 'available',
+        next_level:
+          level === 3 ? null : { cost: { wood: 100 }, research_time_seconds: 30, effects: [] },
+      })),
+      research: underResearch && {
+        technology_code: underResearch,
+        target_level: 2,
+        started_at: new Date().toISOString(),
+        finishes_at: new Date(Date.now() + 600_000).toISOString(),
+      },
+    } as unknown as TechnologyTreeData;
+  }
+
+  async function openThenFail(tree: TechnologyTreeData, current: object, error: Error) {
+    mockCity = { resources: { current } as unknown as CityData['resources'] };
+    request.mockReset().mockResolvedValueOnce(tree);
+    open();
+    await screen.findByTestId('technology-tree');
+    goOffline();
+    request.mockRejectedValueOnce(error);
+    await act(() => client.refetchQueries({ queryKey: KEY }));
+    return within(await screen.findByTestId('stale-data-notice'));
+  }
+
+  it.each([
+    ['something to research', treeAt(1), PLENTY, NO_ANSWER, 'Conecte-se para pesquisar.', false],
+    ['a research under way', treeAt(1, 'agriculture'), PLENTY, NO_ANSWER, OLD, false],
+    ['nothing paid for', treeAt(1), NOTHING, NO_ANSWER, OLD, false],
+    ['nothing left to research', treeAt(3), PLENTY, NO_ANSWER, OLD, false],
+    ['an answer from the server', treeAt(1), PLENTY, new UnexpectedResponseError(502), OLD, true],
+  ])('with %s, has one detail on the notice', async (_case, tree, current, error, detail, onBand) => {
+    const notice = await openThenFail(tree, current, error);
+    expect(notice.getByText(detail)).toBeTruthy();
+    expect(notice.queryAllByText(/^(Conecte-se|A pesquisa pode)/)).toHaveLength(1);
+    // The band says it only when the notice has another cause to tell.
+    expect(screen.queryByText(FULL_BAND) !== null).toBe(onBand);
+  });
+
+  it('says it once while a new attempt runs, by the cause still on the notice', async () => {
+    const notice = await openThenFail(treeAt(1), PLENTY, new UnexpectedResponseError(502));
+    expect(screen.getByText(FULL_BAND)).toBeTruthy();
+
+    // The next refresh waits for the connection, with the old answer still in the query.
+    act(() => onlineManager.setOnline(false));
+    act(() => void client.refetchQueries({ queryKey: KEY }));
+    expect(await notice.findByText('Conecte-se para pesquisar.')).toBeTruthy();
+    expect(screen.queryByText(FULL_BAND)).toBeNull();
+
+    // An attempt that starts takes the pause away before it has an answer.
+    request.mockReturnValue(new Promise(() => {}));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(client.getQueryState(KEY)?.fetchStatus).toBe('fetching'));
+    expect(notice.getByText('Conecte-se para pesquisar.')).toBeTruthy();
+    expect(screen.queryByText(FULL_BAND)).toBeNull();
   });
 });

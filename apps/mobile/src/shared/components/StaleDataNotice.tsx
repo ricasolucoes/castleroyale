@@ -4,7 +4,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Button } from '@/shared/components/Button';
 import { SheetText } from '@/shared/components/SheetContent';
-import { describeFailure } from '@/shared/utils/failure';
+import { describeFailure, type Failure } from '@/shared/utils/failure';
+import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -15,11 +16,32 @@ export type StaleDataNoticeProps = {
   isPaused: boolean;
   /** Says that this screen's data may be old. */
   staleMessage: string;
+  /**
+   * What the player can do here only with a connection. Said in place of `staleMessage`
+   * while the device is known to have none.
+   */
+  offlineMessage?: string | undefined;
   isRetrying: boolean;
   onRetry: () => void;
   /** The side margin of the content below: `sm` on the city and the map, `lg` on the lists. */
   margin?: 'sm' | 'lg';
 };
+
+/**
+ * The failure the notice shows. A new attempt clears the pause before it has an answer,
+ * so the reason on screen is held until then. For a screen that says more, or less,
+ * according to what the notice already does.
+ */
+export function useNoticeFailure({
+  error,
+  isPaused,
+  isRetrying,
+}: Pick<StaleDataNoticeProps, 'error' | 'isPaused' | 'isRetrying'>): Failure {
+  const current = describeFailure(error, isPaused);
+  const [failure, setFailure] = useState(current);
+  if (!isRetrying && current.message !== failure.message) setFailure(current);
+  return failure;
+}
 
 /**
  * Says that what is on screen comes from an earlier read. A band in the screen's
@@ -31,6 +53,7 @@ export function StaleDataNotice({
   error,
   isPaused,
   staleMessage,
+  offlineMessage,
   isRetrying,
   onRetry,
   margin = 'sm',
@@ -38,12 +61,9 @@ export function StaleDataNotice({
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
-
-  // A new attempt clears the pause before it has an answer, so the reason on
-  // screen is held until then.
-  const current = describeFailure(error, isPaused);
-  const [failure, setFailure] = useState(current);
-  if (!isRetrying && current.message !== failure.message) setFailure(current);
+  const isOffline = useIsDeviceOffline();
+  const failure = useNoticeFailure({ error, isPaused, isRetrying });
+  const detail = (isOffline && failure.cause === 'offline' && offlineMessage) || staleMessage;
 
   return (
     <View
@@ -66,9 +86,9 @@ export function StaleDataNotice({
         color={theme.color.text.secondary}
       />
       <View accessibilityRole="alert" style={{ flex: 1, marginRight: theme.spacing.sm }}>
-        <SheetText variant="label">{failure.notice ? t(failure.notice) : staleMessage}</SheetText>
+        <SheetText variant="label">{failure.notice ? t(failure.notice) : detail}</SheetText>
         <SheetText variant="caption" color={theme.color.text.secondary}>
-          {failure.notice ? staleMessage : t(failure.message)}
+          {failure.notice ? detail : t(failure.message)}
         </SheetText>
       </View>
       <Button

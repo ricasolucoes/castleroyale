@@ -323,21 +323,27 @@ describe('measureCaption', () => {
   };
 
   it('breaks between words, and never leaves the level alone', () => {
-    expect(breakLines('1 Fazenda', 12, 82)).toEqual(['1 Fazenda']);
-    expect(breakLines('1 Oficina de cerco', 12, 82)).toEqual(['1 Oficina de', 'cerco']);
-    expect(breakLines('1 Oficina de cerco', 24, 82)).toEqual(['1 Oficina', 'de', 'cerco']);
-    expect(breakLines('2 Marketplace', 12, 76)).toEqual(['2 Marketplace']);
+    expect(breakLines(['Fazenda 1'], 12, 82)).toEqual(['Fazenda 1']);
+    expect(breakLines(['Oficina', 'de', 'cerco 1'], 12, 82)).toEqual(['Oficina de', 'cerco 1']);
+    expect(breakLines(['Oficina', 'de', 'cerco 1'], 24, 82)).toEqual(['Oficina', 'de', 'cerco 1']);
+    expect(breakLines(['Marketplace 2'], 12, 76)).toEqual(['Marketplace 2']);
+    for (const [name, text] of [
+      ['Torre de vigia', 'Torre de\nvigia 12'],
+      ['Lumber mill', 'Lumber\nmill 12'],
+    ] as const) {
+      expect(measureCaption(name, 12, null, { ...metrics, width: 68 }).text).toBe(text);
+    }
   });
 
   it('gives a name one line or two, and the countdown one of its own', () => {
-    expect(measureCaption('1 Fazenda', null, metrics)).toMatchObject({ height: 20, text: '1 Fazenda' });
-    expect(measureCaption('1 Oficina de cerco', null, metrics)).toMatchObject({
+    expect(measureCaption('Fazenda', 1, null, metrics)).toMatchObject({ height: 20, text: 'Fazenda 1' });
+    expect(measureCaption('Oficina de cerco', 1, null, metrics)).toMatchObject({
       height: 36,
-      text: '1 Oficina de\ncerco',
+      text: 'Oficina de\ncerco 1',
     });
-    expect(measureCaption('1 Fazenda', '00:00:00', metrics)).toMatchObject({
+    expect(measureCaption('Fazenda', 1, '00:00:00', metrics)).toMatchObject({
       height: 40,
-      text: '1 Fazenda',
+      text: 'Fazenda 1',
       isInline: false,
     });
   });
@@ -345,26 +351,26 @@ describe('measureCaption', () => {
   it('writes a long word smaller, down to 11pt, and then puts the level above it', () => {
     // A 320pt phone: a plot of 80, less the ground between plates and their padding.
     const narrow = { ...metrics, width: 68 };
-    for (const name of ['2 Warehouse', '3 Aserradero']) {
-      const caption = measureCaption(name, null, narrow);
-      expect(caption).toMatchObject({ height: 20, text: name, isLevelApart: false });
+    for (const name of ['Warehouse', 'Aserradero']) {
+      const caption = measureCaption(name, 2, null, narrow);
+      expect(caption).toMatchObject({ height: 20, text: `${name} 2`, isLevelApart: false });
       expect(caption.scale * 12).toBeCloseTo(11);
       expect(caption.width).toBeLessThanOrEqual(70);
     }
-    for (const name of ['1 Watchtower', '2 Marketplace']) {
-      const caption = measureCaption(name, null, narrow);
-      expect(caption).toMatchObject({ height: 20, text: name.slice(2), isLevelApart: true });
+    for (const name of ['Watchtower', 'Marketplace']) {
+      const caption = measureCaption(name, 2, null, narrow);
+      expect(caption).toMatchObject({ height: 20, text: name, isLevelApart: true });
       expect(caption.scale * 12).toBeGreaterThanOrEqual(11);
       expect(caption.width).toBeLessThanOrEqual(68);
     }
-    expect(measureCaption('1 Fazenda', null, narrow).scale).toBe(1);
+    expect(measureCaption('Fazenda', 1, null, narrow).scale).toBe(1);
   });
 
   it.each([1, 1.3, 1.6, 2])('fits every kind of name with letters enlarged %d times', (factor) => {
     for (const width of [68, 78, 91]) {
-      for (const name of ['2 Marketplace', '1 Oficina de cerco', '1 Fazenda', '3 Taller de asedio']) {
+      for (const name of ['Marketplace', 'Oficina de cerco', 'Fazenda', 'Taller de asedio']) {
         const text = { size: 12 * factor, lineHeight: 16 * factor };
-        const caption = measureCaption(name, null, { ...metrics, width, text });
+        const caption = measureCaption(name, 3, null, { ...metrics, width, text });
         expect(caption.scale * text.size).toBeGreaterThanOrEqual(11 - 1e-6);
         expect(caption.width).toBeLessThanOrEqual(width + 2);
         expect(caption.text.split('\n').length).toBeLessThanOrEqual(2);
@@ -373,19 +379,19 @@ describe('measureCaption', () => {
   });
 
   it('puts the countdown beside the name on a wide plot', () => {
-    expect(measureCaption('1 Fazenda', '00:00:00', { ...metrics, width: 200 })).toMatchObject({
+    expect(measureCaption('Fazenda', 1, '00:00:00', { ...metrics, width: 200 })).toMatchObject({
       height: 24,
-      text: '1 Fazenda',
+      text: 'Fazenda 1',
       isInline: true,
     });
   });
 
   it('knows how much of the plate its text and its countdown take', () => {
-    const name = measureCaption('1 Fazenda', null, metrics);
+    const name = measureCaption('Fazenda', 1, null, metrics);
     expect(name.contentWidth).toBe(name.width);
-    const timer = measureCaption('1 Fazenda', '00:00:00', metrics);
+    const timer = measureCaption('Fazenda', 1, '00:00:00', metrics);
     expect(timer.contentWidth).toBeGreaterThan(timer.width);
-    const inline = measureCaption('1 Fazenda', '00:00:00', { ...metrics, width: 200 });
+    const inline = measureCaption('Fazenda', 1, '00:00:00', { ...metrics, width: 200 });
     expect(inline.contentWidth).toBeCloseTo(inline.width + 8 + timer.contentWidth);
   });
 });

@@ -253,7 +253,9 @@
   },
   "building_captions": {
     "archery_range": "Archery",
-    "siege_workshop": "Siege"
+    "siege_workshop": "Siege",
+    "marketplace": "Market",
+    "watchtower": "Tower"
   },
   "building": {
     "upgrade": "Upgrade",
@@ -265,6 +267,7 @@
     "upgrading": "Starting...",
     "upgrade_accessible": "Upgrade {building}",
     "upgrade_offline": "Connect to the internet to upgrade.",
+    "upgrade_offline_short": "Connect to upgrade.",
     "upgrading_to": "Upgrading to level {level}",
     "category_core": "Core",
     "category_economy": "Economy",
@@ -320,6 +323,7 @@
     "requires": "Requires: {names}",
     "research_accessible": "Research {technology}",
     "research_offline": "Connect to the internet to research.",
+    "research_offline_short": "Connect to research.",
     "tree_title": "Research",
     "tree_empty": "No technologies available yet.",
     "tree_empty_hint": "Check back after the next update.",

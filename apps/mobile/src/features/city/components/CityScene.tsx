@@ -11,7 +11,7 @@ import type { CityData } from '@castleroyale/contracts';
 
 import { cityOrder, computeCityLayout, LOTS_ACROSS, type Rect } from '@/features/city/rendering/grid';
 import { useCitySelectionStore } from '@/features/city/state/citySelectionStore';
-import { idleHintFor, upgradeState } from '@/features/city/upgradeState';
+import { idleHintFor, needsUpgradeNotice, upgradeState } from '@/features/city/upgradeState';
 import { CitySlot, CitySlotArt, usePlotCaption } from './CitySlot';
 import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
@@ -57,8 +57,11 @@ export type CitySceneProps = {
   city: CityData;
   /** Device time at which `city` arrived. A cached city keeps its original one. */
   receivedAt: number;
-  /** Shown between the city's identity and the scene. */
-  notice?: ReactNode;
+  /**
+   * Shown between the city's identity and the scene. It is told whether it is the one to
+   * say that upgrading takes a connection.
+   */
+  notice?: (saysUpgradeOffline: boolean) => ReactNode;
   isRefreshing: boolean;
   onRefresh: () => void;
 };
@@ -208,7 +211,7 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
         </Text>
       </View>
 
-      {notice}
+      {notice?.(needsUpgradeNotice([...upgradeStates.values()], city.constructions.length))}
 
       {/* Measured here and not on the ground, which is as tall as the plots
           make it. Both sides come in one event, so no plot is drawn before. */}

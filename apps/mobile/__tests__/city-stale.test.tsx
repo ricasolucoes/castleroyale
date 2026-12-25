@@ -22,15 +22,16 @@ jest.mock('../src/features/city/realtime/useCityRealtime', () => ({
 
 jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
 
+let mockSaysUpgradeOffline = false;
 // The scene has its own suite; here it only has to stay on screen with its notice.
 jest.mock('../src/features/city/components/CityScene', () => ({
-  CityScene: ({ city, notice }: { city: CityData; notice?: React.ReactNode }) => {
+  CityScene: ({ city, notice }: { city: CityData; notice?: (says: boolean) => React.ReactNode }) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { Text } = require('react-native');
     return (
       <>
         <Text>{city.city.name_key}</Text>
-        {notice}
+        {notice?.(mockSaysUpgradeOffline)}
       </>
     );
   },
@@ -110,6 +111,28 @@ describe('city screen without a connection', () => {
     expect(queryByText('failure.unreachable_title')).toBeNull();
     unmount();
     client.clear();
+  });
+
+  it.each([true, false])('says that upgrading takes a connection when the scene asks: %s', async (asks) => {
+    const realOnLine = Object.getOwnPropertyDescriptor(globalThis.navigator, 'onLine');
+    mockSaysUpgradeOffline = asks;
+    request.mockResolvedValueOnce(CITY);
+    const { client, findByText, queryByText, unmount } = renderCity();
+    await findByText('city.starter_name');
+
+    Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: false });
+    request.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await act(() => client.refetchQueries({ queryKey: ['game', 'city'] }));
+
+    expect(await findByText('common.offline')).toBeTruthy();
+    expect(queryByText('building.upgrade_offline_short') !== null).toBe(asks);
+    expect(queryByText('city.stale') !== null).toBe(!asks);
+
+    unmount();
+    client.clear();
+    mockSaysUpgradeOffline = false;
+    if (realOnLine) Object.defineProperty(globalThis.navigator, 'onLine', realOnLine);
+    else Reflect.deleteProperty(globalThis.navigator, 'onLine');
   });
 
   it.each(SUPPORTED_LOCALES)('has the notice written in %s', (locale) => {

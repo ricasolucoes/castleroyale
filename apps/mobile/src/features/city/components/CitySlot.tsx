@@ -48,7 +48,8 @@ function arrowSide(theme: AppTheme, isTablet: boolean): number {
 /**
  * The one measure of a plate: the scene places the rows by it and the plot draws
  * it. A short name (`building_captions.*`) is only for a scene with no room for
- * two lines, or for a name that would leave three with its countdown.
+ * two lines, for a name that would leave three with its countdown, or for one that
+ * would leave its level apart.
  */
 export function usePlotCaption(size: number) {
   const theme = useTheme();
@@ -71,9 +72,10 @@ export function usePlotCaption(size: number) {
 
   const captionFor = (building: Building, { isBuilding, isShort }: CaptionOptions): Caption => {
     const measure = (label: string) =>
-      measureCaption(`${building.level} ${label}`, isBuilding ? '00:00:00' : null, metrics);
+      measureCaption(label, building.level, isBuilding ? '00:00:00' : null, metrics);
     const full = measure(t(building.name_key));
-    if (!full.text.includes('\n') || !(isShort || isBuilding)) return full;
+    const isTooTall = full.text.includes('\n') && (isShort || isBuilding);
+    if (!full.isLevelApart && !isTooTall) return full;
     // `t` echoes a missing key.
     const shortKey = `building_captions.${building.code}`;
     const shortName = t(shortKey);
@@ -475,8 +477,8 @@ export function CitySlot({
                     caption.text
                   ) : (
                     <>
+                      {caption.text.slice(0, -String(building.level).length)}
                       {level}
-                      {caption.text.slice(String(building.level).length)}
                     </>
                   )}
                 </Text>

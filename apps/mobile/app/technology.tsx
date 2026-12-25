@@ -21,10 +21,9 @@ import { useTechnologySelectionStore } from '@/features/technology/state/technol
 import { useCardAboveSheet } from '@/features/technology/useCardAboveSheet';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
-import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
+import { StaleDataNotice, useNoticeFailure } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
 import { closestShortfall } from '@/shared/components/UpgradeDetails';
-import { describeFailure } from '@/shared/utils/failure';
 import { scrollTo } from '@/shared/utils/scrollTo';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
@@ -66,6 +65,11 @@ export default function TechnologyTreeScreen() {
   const [cardsShown, setCardsShown] = useState(0);
 
   const technologyQuery = useTechnologyQuery();
+  const noticeFailure = useNoticeFailure({
+    error: technologyQuery.error,
+    isPaused: technologyQuery.isPaused,
+    isRetrying: technologyQuery.isFetching,
+  });
   const cityQuery = useCityQuery();
   const selectedTechnology = useTechnologySelectionStore((state) => state.selectedTechnology);
   const selectTechnology = useTechnologySelectionStore((state) => state.selectTechnology);
@@ -174,6 +178,7 @@ export default function TechnologyTreeScreen() {
       researchState(tech, { technologyByCode, activeResearch: data.research, resources }),
     ]),
   );
+  const idleHint = idleResearchHintFor([...researchStates.values()]);
   const researchableCodes = new Set(
     [...researchStates].filter(([, state]) => state === 'ready').map(([code]) => code),
   );
@@ -269,6 +274,10 @@ export default function TechnologyTreeScreen() {
           isPaused={technologyQuery.isPaused}
           margin="lg"
           staleMessage={t('technology.stale')}
+          offlineMessage={
+            // Said only when nothing but the connection is in the way.
+            idleHint === 'ready' ? t('technology.research_offline_short') : undefined
+          }
           isRetrying={technologyQuery.isFetching}
           onRetry={() => void technologyQuery.retry()}
         />
@@ -284,13 +293,10 @@ export default function TechnologyTreeScreen() {
       ) : (
         data.technologies.length > 0 && (
           <IdleResearchRow
-            hint={idleResearchHintFor([...researchStates.values()])}
+            hint={idleHint}
             closestResearch={closestResearch}
-            // By the same reading as the notice, which can have another cause to tell.
-            isOfflineExplained={
-              technologyQuery.isOutdated &&
-              describeFailure(technologyQuery.error, technologyQuery.isPaused).cause === 'offline'
-            }
+            // The notice can have another cause to tell.
+            isOfflineExplained={technologyQuery.isOutdated && noticeFailure.cause === 'offline'}
             onSelectTechnology={openFromBand}
           />
         )

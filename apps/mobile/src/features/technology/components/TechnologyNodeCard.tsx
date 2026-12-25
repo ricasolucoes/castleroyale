@@ -32,7 +32,7 @@ export type TechnologyNodeCardProps = {
   clockSkewMs: number;
   /**
    * The research can be ordered now, by the same rule as the sheet's button. Without
-   * a connection the card does not offer it, and keeps the arrow's place empty.
+   * a connection the card does not offer it, and is like one with no arrow.
    */
   canResearch?: boolean;
   /** Its sheet is open. */
@@ -84,6 +84,7 @@ export function TechnologyNodeCard({
   const theme = useTheme();
   const { t } = useTranslation();
   const isOffline = useIsDeviceOffline();
+  const offersResearch = canResearch && !isOffline;
 
   const isInProgress = technology.state === 'in_progress';
   const isLocked = technology.state === 'locked';
@@ -122,7 +123,7 @@ export function TechnologyNodeCard({
       aria-selected={isSelected}
       // Only where the arrow adds something to what the card already reads out.
       accessibilityLabel={
-        canResearch && !isOffline
+        offersResearch
           ? t('technology.card_accessible_researchable', {
               technology: t(technology.name_key),
               level: technology.level,
@@ -156,9 +157,8 @@ export function TechnologyNodeCard({
             />
           </View>
           <Badge variant="neutral" label={level} isLarge={isLarge} style={{ alignSelf: 'center' }} />
-          {canResearch && (
-            // An icon's own line is taller than its glyph, and could grow the row. The box
-            // stays without a connection, or the level would move.
+          {offersResearch && (
+            // An icon's own line is taller than its glyph, and could grow the row.
             <View
               testID="technology-card-arrow"
               style={{
@@ -168,7 +168,7 @@ export function TechnologyNodeCard({
                 justifyContent: 'center',
               }}
             >
-              {!isOffline && <UpgradeArrow size={cornerSize} />}
+              <UpgradeArrow size={cornerSize} />
             </View>
           )}
           {isLocked && (
