@@ -1,7 +1,7 @@
 import React from 'react';
 import { Platform, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { act, fireEvent, render, type RenderAPI } from '@testing-library/react-native';
+import { act, fireEvent, render, within, type RenderAPI } from '@testing-library/react-native';
 import { MapCanvas, type MapCanvasProps } from '../src/features/world/components/MapCanvas';
 import { mapInks } from '../src/features/world/rendering/ink';
 import { ThemeScope } from '../src/theme';
@@ -279,6 +279,31 @@ describe('MapCanvas Component', () => {
     );
     expect(view.queryByTestId('skia-canvas')).toBeNull();
     expect(measure(view).getByTestId('skia-canvas')).toBeTruthy();
+  });
+
+  it('becomes one image to a screen reader when the cities are listed outside, its buttons apart', () => {
+    const map = (imageLabel: string | null) => (
+      <MapCanvas
+        tiles={TILES}
+        bounds={HOME}
+        playerX={24}
+        playerY={18}
+        cities={CITIES}
+        actions={<View accessible accessibilityRole="button" accessibilityLabel="atlas" />}
+        imageLabel={imageLabel}
+      />
+    );
+    const view = measure(render(map(null)));
+    expect(view.queryByRole('image')).toBeNull();
+
+    view.rerender(map('the map'));
+    const image = view.getByRole('image', { name: 'the map' });
+    expect(view.queryByLabelText('world.map_accessibility')).toBeNull();
+    expect(within(image).queryAllByRole('button')).toHaveLength(0);
+    expect(within(image).getByTestId('skia-canvas')).toBeTruthy();
+    for (const name of ['world.zoom_in', 'world.zoom_out', 'atlas']) {
+      expect(view.getByRole('button', { name })).toBeTruthy();
+    }
   });
 
   it('selects the tile under a native touch on the first measured frame', () => {

@@ -86,6 +86,11 @@ export type MapCanvasProps = {
   /** Extra controls, in the corner opposite the one that returns to the city. */
   actions?: ReactNode;
   onTilePress?: (x: number, y: number) => void;
+  /**
+   * What a screen reader says of the drawing, as one image, where the cities are also listed
+   * outside it. The controls over the map stay apart.
+   */
+  imageLabel?: string | null;
 };
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -289,7 +294,7 @@ export function MapCanvas(props: MapCanvasProps) {
   return (
     <View
       style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.color.bg.sunken }}
-      accessibilityLabel={t('world.map_accessibility')}
+      accessibilityLabel={props.imageLabel ? undefined : t('world.map_accessibility')}
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout;
         setFrame((current) =>
@@ -316,6 +321,7 @@ function MapScene({
   coveredBottom = 0,
   actions,
   onTilePress,
+  imageLabel = null,
 }: MapCanvasProps & { frame: MapFrame }) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -682,7 +688,15 @@ function MapScene({
   return (
     <>
       <GestureDetector gesture={gesture}>
-        <View collapsable={false} style={StyleSheet.absoluteFill}>
+        <View
+          collapsable={false}
+          style={StyleSheet.absoluteFill}
+          {...(imageLabel && {
+            accessible: true,
+            accessibilityRole: 'image',
+            accessibilityLabel: imageLabel,
+          })}
+        >
           <Canvas
             style={StyleSheet.absoluteFill}
             onTouchStart={startTouch}

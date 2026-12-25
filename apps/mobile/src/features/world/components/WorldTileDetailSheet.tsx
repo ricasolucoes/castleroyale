@@ -1,16 +1,18 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import type { WorldMapCity, WorldTile } from '@castleroyale/contracts';
 
 import { CastleFigure } from './CastleFigure';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
-import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
+import { SheetColumns, SheetText } from '@/shared/components/SheetContent';
 import { SheetHeader } from '@/shared/components/SheetHeader';
-import { castleMarker, type CastleMarker } from '@/features/world/rendering/castle';
+import { allianceFact, cityTitle, distanceFact } from '@/features/world/cityFacts';
+import { castleMarker } from '@/features/world/rendering/castle';
+import { moveReaderFocus } from '@/shared/utils/moveReaderFocus';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme } from '@/theme';
-import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
+import { useTranslation } from '@/i18n/useTranslation';
 
 export type TileDetailStatus = 'ready' | 'loading' | 'stale' | 'error' | 'empty';
 
@@ -18,6 +20,9 @@ export type WorldTileDetailSheetProps = {
   tile: WorldTile | null;
   status: TileDetailStatus;
   open: boolean;
+  /** Which place it is about. A new one takes the screen reader to the title again. */
+  place?: string | null;
+  isScreenReaderOn?: boolean;
   city?: WorldMapCity | null;
   /** Tag of the player's alliance, or null when there is none or it is unknown. */
   playerTag?: string | null;
@@ -32,29 +37,12 @@ export type WorldTileDetailSheetProps = {
   onEnterCity: () => void;
 };
 
-/**
- * The alliance of the city's owner, or null when there is nothing to say: a server that
- * does not send the field has not said the owner has none.
- */
-function allianceFact(
-  city: WorldMapCity,
-  marker: CastleMarker | null,
-  t: TranslateFn,
-): string | null {
-  if (city.alliance_tag) {
-    return t(marker === 'ally' ? 'world.your_alliance' : 'world.city_alliance', {
-      tag: city.alliance_tag,
-    });
-  }
-  const isKnownToHaveNone =
-    !city.is_player_city && Boolean(city.player_name) && city.alliance_tag === null;
-  return isKnownToHaveNone ? t('world.city_no_alliance') : null;
-}
-
 export function WorldTileDetailSheet({
   tile,
   status,
   open,
+  place = null,
+  isScreenReaderOn = false,
   city = null,
   playerTag = null,
   distance = null,
@@ -73,21 +61,32 @@ export function WorldTileDetailSheet({
     if (!open) onHeightChange?.(0);
   }, [open, onHeightChange]);
 
+  const heading = useRef<View>(null);
+  const isUp = useRef(false);
+  const lastPlace = useRef(place);
+
+  useEffect(() => {
+    if (!open) isUp.current = false;
+  }, [open]);
+
+  useEffect(() => {
+    // Neither new data nor turning the reader on is a new place.
+    if (lastPlace.current === place) return;
+    lastPlace.current = place;
+    if (isScreenReaderOn && isUp.current) moveReaderFocus(heading.current);
+  }, [place, isScreenReaderOn]);
+
   if (!open) return null;
 
-  // Whose city it is, not its name: the server gives every city the same one.
   const title = city
-    ? city.is_player_city
-      ? t('world.your_city')
-      : city.player_name
-        ? t('world.city_of', { player: city.player_name })
-        : t('world.other_city')
+    ? cityTitle(city, t)
     : status === 'ready' && tile
       ? t(`world.terrain_name_${tile.terrain}`)
       : t('world.selected_tile');
 
   const marker = city && castleMarker(city, playerTag);
   const alliance = city && allianceFact(city, marker, t);
+  const away = distanceFact(distance, t);
 
   const message = {
     loading: 'world.tile_loading',
@@ -124,13 +123,7 @@ export function WorldTileDetailSheet({
             <SheetText variant="label">
               {t('world.coordinates', { x: tile.x, y: tile.y })}
             </SheetText>
-            {distance !== null && distance > 0 && (
-              <SheetText variant="label">
-                {distance === 1
-                  ? t('world.distance_from_city_one')
-                  : t('world.distance_from_city', { tiles: distance })}
-              </SheetText>
-            )}
+            {away && <SheetText variant="label">{away}</SheetText>}
           </View>
           <View>
             {/* Under a city's title, the description alone reads as the city's own. */}
@@ -171,28 +164,36 @@ export function WorldTileDetailSheet({
       // The library's own height, set here because the sheet covers that much more.
       handleStyle={{ height: handleHeight }}
       onClose={onClose}
+      // Once it has risen: a title still off the screen may refuse the focus.
+      onChange={(index) => {
+        if (index < 0 || isUp.current) return;
+        isUp.current = true;
+        if (isScreenReaderOn) moveReaderFocus(heading.current);
+      }}
     >
       <View
         onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height + handleHeight)}
-        style={
-          !isTablet && {
-            gap: theme.spacing.sm,
-            paddingHorizontal: theme.spacing.lg,
-            paddingBottom: theme.spacing.lg,
-          }
-        }
+        style={{
+          gap: isTablet ? theme.spacing.md : theme.spacing.sm,
+          paddingHorizontal: theme.spacing.lg,
+          paddingBottom: theme.spacing.lg,
+        }}
       >
+        <SheetHeader
+          title={title}
+          detail={alliance}
+          figure={castle}
+          titleRef={isScreenReaderOn ? heading : null}
+          onClose={onClose}
+        />
         {isTablet ? (
-          <SheetContent title={title} detail={alliance} figure={castle} onClose={onClose}>
-            <SheetColumns
-              hasWideMain
-              main={<View style={{ gap: theme.spacing.sm }}>{facts}</View>}
-              actions={actions}
-            />
-          </SheetContent>
+          <SheetColumns
+            hasWideMain
+            main={<View style={{ gap: theme.spacing.sm }}>{facts}</View>}
+            actions={actions}
+          />
         ) : (
           <>
-            <SheetHeader title={title} detail={alliance} figure={castle} onClose={onClose} />
             {facts}
             {actions}
           </>

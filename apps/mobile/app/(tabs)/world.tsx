@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import type { WorldData } from '@castleroyale/contracts';
 
 import { apiRequest } from '@/api/client';
+import { tilesBetween } from '@/features/world/cityFacts';
+import { CityList, placeKey } from '@/features/world/components/CityList';
 import { MapLoading } from '@/features/world/components/MapLoading';
 import { WorldArtGallery } from '@/features/world/components/WorldArtGallery';
 import { WorldArtLink } from '@/features/world/components/WorldArtLink';
@@ -17,8 +19,10 @@ import { Button } from '@/shared/components/Button';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
+import { moveReaderFocus } from '@/shared/utils/moveReaderFocus';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useHasFailedRefresh } from '@/shared/utils/useIsOutdated';
+import { useScreenReader } from '@/shared/utils/useScreenReader';
 import { useTabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -39,6 +43,23 @@ export default function WorldScreen() {
   const selectedX = useCameraStore((state) => state.selectedX);
   const selectedY = useCameraStore((state) => state.selectedY);
   const clearSelection = useCameraStore((state) => state.clearSelection);
+  const selectCoordinate = useCameraStore((state) => state.selectCoordinate);
+  const isScreenReaderOn = useScreenReader();
+
+  const selectedPlace =
+    selectedX !== null && selectedY !== null ? placeKey(selectedX, selectedY) : null;
+  const cityRows = useRef(new Map<string, View>());
+  /** The selected place, when it was chosen on the list and not on the map. */
+  const listedPlace = useRef<string | null>(null);
+  /** Set only by what closes the sheet and stays here: entering the city leaves the screen. */
+  const placeToReturnTo = useRef<string | null>(null);
+
+  useEffect(() => {
+    const place = placeToReturnTo.current;
+    placeToReturnTo.current = null;
+    if (listedPlace.current !== selectedPlace) listedPlace.current = null;
+    if (place !== null && selectedPlace === null) moveReaderFocus(cityRows.current.get(place));
+  }, [selectedPlace]);
 
   const worldQuery = useTabQuery(WORLD_QUERY);
 
@@ -102,11 +123,9 @@ export default function WorldScreen() {
         ) ?? null)
       : null;
 
-  // Chebyshev distance: the world grid is square and a march moves a tile at a
-  // time, so "four tiles away" means four steps, not a diagonal in metres.
   const distanceFromCity =
     selectedX !== null && selectedY !== null
-      ? Math.max(Math.abs(selectedX - playerX), Math.abs(selectedY - playerY))
+      ? tilesBetween({ x: selectedX, y: selectedY }, { x: playerX, y: playerY })
       : null;
 
   const isSyncing = viewportQuery.isPending || viewportQuery.isRefetching;
@@ -115,6 +134,9 @@ export default function WorldScreen() {
   const showsStale = isStale && !worldQuery.isOutdated;
   const tiles = viewportQuery.data?.viewport.tiles;
   const hasMap = tiles !== undefined && tiles.length > 0;
+  // Without a map its message says why, and no city could open a sheet. The atlas needs
+  // the height.
+  const listsCities = isScreenReaderOn && hasMap && !showAtlas;
   const hasSelection = hasMap && selectedX !== null && selectedY !== null;
 
   return (
@@ -149,6 +171,7 @@ export default function WorldScreen() {
             selectedY={selectedY}
             coveredBottom={hasSelection ? sheetHeight : 0}
             actions={<WorldArtLink onPress={() => setShowAtlas(true)} />}
+            imageLabel={listsCities ? t('world.map_image') : null}
           />
         ) : !viewportQuery.data && !hasViewportFailed ? (
           loading
@@ -190,11 +213,17 @@ export default function WorldScreen() {
                     : 'empty'
           }
           open={hasSelection}
+          place={selectedPlace}
+          isScreenReaderOn={isScreenReaderOn}
           distance={distanceFromCity}
           onHeightChange={setSheetHeight}
-          onClose={clearSelection}
+          onClose={() => {
+            placeToReturnTo.current = listedPlace.current;
+            clearSelection();
+          }}
           onRetry={() => void viewportQuery.retry()}
           onReset={() => {
+            placeToReturnTo.current = listedPlace.current;
             useCameraStore.getState().resetTo(playerX, playerY);
           }}
           onEnterCity={() => {
@@ -205,6 +234,21 @@ export default function WorldScreen() {
 
         <WorldArtGallery open={showAtlas} onClose={() => setShowAtlas(false)} />
       </View>
+      {/* Last, so the map's controls and the open sheet come before every city. */}
+      {listsCities && (
+        <CityList
+          cities={world.cities}
+          playerX={playerX}
+          playerY={playerY}
+          selectedX={selectedX}
+          selectedY={selectedY}
+          rowRefs={cityRows}
+          onSelect={(x, y) => {
+            listedPlace.current = placeKey(x, y);
+            selectCoordinate(x, y);
+          }}
+        />
+      )}
     </View>
   );
 }
