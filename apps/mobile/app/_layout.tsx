@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ApiError, NetworkError } from '@/api/client';
+import { useReduceMotion } from '@/shared/utils/useReduceMotion';
 import { useTheme } from '@/theme';
 
 // Without this, TanStack Query's focus-based refetching never fires on React
@@ -31,6 +32,7 @@ focusManager.setEventListener((handleFocus) => {
  */
 export default function RootLayout() {
   const theme = useTheme();
+  const reduceMotion = useReduceMotion();
 
   const queryClient = useMemo(
     () =>
@@ -63,6 +65,9 @@ export default function RootLayout() {
           <Stack
             screenOptions={{
               headerShown: false,
+              // `react-native-screens` slides whatever the system says. A fade still tells
+              // that the screen changed; until the system answers, the usual one stays.
+              animation: reduceMotion ? 'fade' : 'default',
               contentStyle: { backgroundColor: theme.color.bg.base },
             }}
           />

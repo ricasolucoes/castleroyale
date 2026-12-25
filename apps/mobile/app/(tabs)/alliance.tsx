@@ -7,6 +7,7 @@ import { useAllianceQuery } from '@/features/alliance/api/useAllianceQuery';
 import { TabQueryScreen } from '@/shared/components/TabQueryScreen';
 import { Text } from '@/shared/components/Text';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
+import { useReduceMotion } from '@/shared/utils/useReduceMotion';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -15,6 +16,7 @@ export default function AllianceScreen() {
   const { t } = useTranslation();
   const query = useAllianceQuery();
   const isTablet = useIsTablet();
+  const reduceMotion = useReduceMotion();
   const frame = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
   const tagInput = useRef<TextInput>(null);
@@ -22,7 +24,7 @@ export default function AllianceScreen() {
 
   // The button is the last thing in the column. While the tag is being typed the
   // column stays at its end, so the keyboard leaves both in view.
-  const showAction = () => scroll.current?.scrollToEnd();
+  const showAction = () => scroll.current?.scrollToEnd({ animated: reduceMotion === false });
 
   return (
     <View

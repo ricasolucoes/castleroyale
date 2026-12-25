@@ -6,17 +6,15 @@ import React, {
   type Ref,
 } from 'react';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
-  View,
   type PressableProps,
+  type View,
   type ViewStyle,
 } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useReduceMotion } from '@/shared/utils/useReduceMotion';
 import { useTheme } from '@/theme';
 import { Box } from './Box';
+import { LOADING_MARK_SIZE, LoadingMark } from './LoadingMark';
 import { Text } from './Text';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger';
@@ -32,9 +30,6 @@ export interface ButtonProps extends Omit<PressableProps, 'style'> {
   ref?: ComponentProps<typeof Pressable>['ref'];
 }
 
-/** The `small` size of `ActivityIndicator` on every platform, and the line height of the label. */
-const MARK_SIZE = 20;
-
 const NO_PRESSES = {
   onPress: undefined,
   onPressIn: undefined,
@@ -42,25 +37,6 @@ const NO_PRESSES = {
   onPressOut: undefined,
   onLongPress: undefined,
 };
-
-/** Turns while the action runs; a still hourglass for who asked the system for less motion. */
-function LoadingMark({ color }: { color: string }) {
-  // Empty until the system answers.
-  const reduceMotion = useReduceMotion();
-
-  return (
-    <View
-      aria-hidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ width: MARK_SIZE, height: MARK_SIZE }}
-    >
-      {reduceMotion === true && (
-        <MaterialCommunityIcons name="timer-sand" size={MARK_SIZE} color={color} />
-      )}
-      {reduceMotion === false && <ActivityIndicator size="small" color={color} />}
-    </View>
-  );
-}
 
 /**
  * `secondary` has a surface close to the screen's own, so its outline is what
@@ -179,7 +155,7 @@ export function Button({
             ...(loading && {
               flexDirection: 'row',
               gap: markGap,
-              paddingHorizontal: sidePadding - (MARK_SIZE + markGap) / 2,
+              paddingHorizontal: sidePadding - (LOADING_MARK_SIZE + markGap) / 2,
             }),
           }}
         >

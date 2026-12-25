@@ -1,11 +1,18 @@
 import React from 'react';
-import { AccessibilityInfo, Animated, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Animated, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { MIN_TOUCH_TARGET, palette, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
 import { IntroCinematicScreen } from '../src/features/narrative/components/IntroCinematicScreen';
 
 let mockScheme: ThemeName = 'dark';
+
+// The touch areas are hidden from assistive technology.
+const HIDDEN = { includeHiddenElements: true };
+const readSetting = jest.mocked(AccessibilityInfo.isReduceMotionEnabled);
+// Unanswered, unless a test is about the answer.
+beforeEach(() => readSetting.mockReturnValue(new Promise(() => undefined)));
+afterAll(() => readSetting.mockReset().mockResolvedValue(false));
 
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
   __esModule: true,
@@ -96,7 +103,7 @@ describe('Intro artwork', () => {
     for (let step = 1; step < chapter; step += 1) fireEvent.press(screen.getByText('intro.next'));
   }
   const measure = (stage: { x: number; y: number; width: number; height: number }) =>
-    fireEvent(screen.getByTestId('intro-stage'), 'layout', { nativeEvent: { layout: stage } });
+    fireEvent(screen.getByTestId('intro-stage', HIDDEN), 'layout', { nativeEvent: { layout: stage } });
   const artwork = (chapter: number) => screen.getByLabelText(`intro.chapter${chapter}_title`);
 
   // The drawn part of each file, without its transparent margin.
@@ -146,29 +153,145 @@ describe('Intro artwork', () => {
   it('steps through the chapters by touching either side of the art', () => {
     openChapter(3);
     measure(stages[0]!);
-    const stage = within(screen.getByTestId('intro-stage'));
 
-    fireEvent.press(stage.getByLabelText('intro.next'));
+    fireEvent.press(screen.getByTestId('intro-tap-next', HIDDEN));
     expect(screen.getByText('intro.chapter4_title')).toBeTruthy();
-    fireEvent.press(stage.getByLabelText('intro.previous'));
+    fireEvent.press(screen.getByTestId('intro-tap-previous', HIDDEN));
     expect(screen.getByText('intro.chapter3_title')).toBeTruthy();
   });
 
-  it.each([
-    [true, 0],
-    [false, 1],
-  ])('with reduced motion %s, zooms %i times', async (reduceMotion, zooms) => {
-    jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValueOnce(reduceMotion);
-    const timing = jest.spyOn(Animated, 'timing');
-    try {
+  describe('zoom', () => {
+    const listen = jest.mocked(AccessibilityInfo.addEventListener);
+    let timing: jest.SpyInstance;
+    beforeEach(() => {
+      timing = jest.spyOn(Animated, 'timing');
+      listen.mockClear();
+    });
+    afterEach(() => timing.mockRestore());
+    const zooms = () =>
+      timing.mock.calls.filter(([, config]) => (config as { toValue: number }).toValue === 1.08);
+
+    it.each([
+      [true, 0],
+      [false, 1],
+    ])('with reduced motion %s, runs %i times', async (reduceMotion, times) => {
+      readSetting.mockResolvedValue(reduceMotion);
       openChapter(1);
-      const zoomCall = timing.mock.calls.findIndex(([, config]) => config.toValue === 1.08);
-      const start = jest.spyOn(timing.mock.results[zoomCall]!.value, 'start');
+      expect(zooms()).toHaveLength(0);
       await act(async () => {});
-      expect(start).toHaveBeenCalledTimes(zooms);
-    } finally {
-      timing.mockRestore();
+      expect(zooms()).toHaveLength(times);
+    });
+
+    it('stops when the setting is turned on with the intro open', async () => {
+      readSetting.mockResolvedValue(false);
+      openChapter(1);
+      await act(async () => {});
+      const call = timing.mock.calls.findIndex(([, config]) => config.toValue === 1.08);
+      const stop = jest.spyOn(timing.mock.results[call]!.value, 'stop');
+      const onChange = listen.mock.calls[0]![1] as unknown as (isEnabled: boolean) => void;
+
+      act(() => onChange(true));
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(zooms()).toHaveLength(1);
+    });
+  });
+});
+
+describe('Intro in large text', () => {
+  const styleOf = (id: string) =>
+    StyleSheet.flatten(screen.getByTestId(id, HIDDEN).props['style']) as Record<string, unknown>;
+
+  it.each([1, 2, 3, 4])('scrolls the texts of chapter %i and leaves the buttons out of it', (chapter) => {
+    render(<IntroCinematicScreen />);
+    for (let step = 1; step < chapter; step += 1) fireEvent.press(screen.getByText('intro.next'));
+    const text = within(screen.UNSAFE_getByType(ScrollView));
+
+    for (const part of ['subtitle', 'title', 'body']) {
+      expect(text.getByText(`intro.chapter${chapter}_${part}`)).toBeTruthy();
     }
+    expect(text.queryAllByRole('button')).toHaveLength(0);
+    expect(within(screen.getByTestId('intro-actions')).getAllByRole('button')).toHaveLength(
+      chapter === 1 ? 1 : 2,
+    );
+  });
+
+  it('gives up the height of the text, never that of the buttons', () => {
+    render(<IntroCinematicScreen />);
+
+    expect(styleOf('intro-panel')['flexShrink']).toBe(1);
+    expect(styleOf('intro-text')).toMatchObject({ flexGrow: 0 });
+    expect(styleOf('intro-actions')['flexShrink']).toBeUndefined();
+    expect(styleOf('intro-actions')['flexWrap']).toBe('wrap');
+    // Some of the art stays too.
+    expect(styleOf('intro-stage')['minHeight']).toBe(48);
+  });
+
+  it('draws a line over the buttons only while there is text left below', () => {
+    render(<IntroCinematicScreen />);
+    const line = () => styleOf('intro-actions')['borderTopColor'];
+    const text = screen.UNSAFE_getByType(ScrollView);
+    const layout = (height: number) =>
+      fireEvent(text, 'layout', { nativeEvent: { layout: { height } } });
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(text, { nativeEvent: { contentOffset: { x: 0, y } } });
+
+    layout(300);
+    fireEvent(text, 'contentSizeChange', 320, 300);
+    expect(line()).toBe(palette.dark.bg.base);
+
+    fireEvent(text, 'contentSizeChange', 320, 500);
+    expect(line()).toBe(palette.dark.text.secondary);
+    scrollTo(100);
+    expect(line()).toBe(palette.dark.text.secondary);
+    scrollTo(200);
+    expect(line()).toBe(palette.dark.bg.base);
+  });
+});
+
+describe('Intro for screen readers', () => {
+  const focus = jest.mocked(AccessibilityInfo.sendAccessibilityEvent);
+  beforeEach(() => {
+    jest.useFakeTimers();
+    focus.mockClear();
+  });
+  afterEach(() => {
+    screen.unmount();
+    jest.useRealTimers();
+  });
+  const settle = () => act(() => jest.advanceTimersByTime(400));
+
+  it('hides the touch areas, which repeat the buttons', () => {
+    render(<IntroCinematicScreen />);
+
+    for (const id of ['intro-tap-previous', 'intro-tap-next']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+      expect(screen.getByTestId(id, HIDDEN).props['accessibilityLabel']).toBeUndefined();
+    }
+    expect(screen.getAllByRole('button', { name: 'intro.next' })).toHaveLength(1);
+  });
+
+  it('names the progress bar', () => {
+    render(<IntroCinematicScreen />);
+    expect(
+      screen.getByRole('progressbar', { name: 'intro.chapter_count:{"current":1,"total":4}' }),
+    ).toBeTruthy();
+  });
+
+  it('leaves the focus alone on opening, and moves it to the title once a new chapter shows', () => {
+    render(<IntroCinematicScreen />);
+    settle();
+    expect(focus).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByText('intro.next'));
+    expect(focus).not.toHaveBeenCalled();
+    settle();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenLastCalledWith(expect.anything(), 'focus');
+    expect(screen.getByRole('header', { name: 'intro.chapter2_title' })).toBeTruthy();
+
+    fireEvent.press(screen.getByText('intro.previous'));
+    settle();
+    expect(focus).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dimensions, ScrollView, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AllianceData, ErrorCode } from '@castleroyale/contracts';
@@ -82,6 +82,25 @@ beforeEach(() => request.mockReset());
 afterEach(() => {
   client.clear();
   jest.restoreAllMocks();
+});
+
+describe('typing the tag', () => {
+  it.each([
+    [false, true],
+    [true, false],
+  ])('with reduced motion %s, goes to the button with animated %s', async (isReduced, animated) => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(isReduced);
+    request.mockResolvedValueOnce(NONE);
+    open();
+    await screen.findByText('Fundar uma aliança');
+    const scrollToEnd = jest.spyOn(
+      screen.UNSAFE_getByType(ScrollView).instance as ScrollView,
+      'scrollToEnd',
+    );
+
+    fireEvent(screen.getByLabelText('Sigla'), 'focus');
+    expect(scrollToEnd).toHaveBeenCalledWith({ animated });
+  });
 });
 
 describe('alliance roster', () => {

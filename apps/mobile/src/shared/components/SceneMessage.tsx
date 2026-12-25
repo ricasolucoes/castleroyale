@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
+import { LoadingMark } from '@/shared/components/LoadingMark';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 
@@ -57,7 +58,7 @@ export function SceneMessage({ tone, title, detail, action }: SceneMessageProps)
 
   const message = (
     <View style={{ alignItems: 'center', gap: theme.spacing.md }}>
-      {tone === 'working' && <ActivityIndicator color={theme.color.accent.bronze} />}
+      {tone === 'working' && <LoadingMark color={theme.color.accent.bronze} />}
       {tone !== 'working' && (
         <MaterialCommunityIcons
           aria-hidden

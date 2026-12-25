@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { WorldTile } from '@castleroyale/contracts';
 
 import { CastleFigure } from './CastleFigure';
@@ -12,6 +12,7 @@ import {
 } from '@/features/world/rendering/camera';
 import { CASTLE_BLEED } from '@/features/world/rendering/castle';
 import type { TileBounds } from '@/features/world/rendering/cull';
+import { LoadingMark } from '@/shared/components/LoadingMark';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -130,7 +131,7 @@ export function MapLoading({ bounds, playerX, playerY, showsCity, tiles = [] }: 
             backgroundColor: theme.color.bg.sunken,
           }}
         >
-          <ActivityIndicator color={theme.color.accent.bronze} />
+          <LoadingMark color={theme.color.accent.bronze} />
           <Text variant="heading" style={{ flexShrink: 1 }}>
             {t('world.loading')}
           </Text>

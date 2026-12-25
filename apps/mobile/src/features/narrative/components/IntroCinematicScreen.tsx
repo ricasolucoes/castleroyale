@@ -3,7 +3,9 @@ import {
   AccessibilityInfo,
   Animated,
   Image,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
   type LayoutRectangle,
@@ -15,6 +17,7 @@ import { StatusBar } from 'expo-status-bar';
 import { selectionFeedback } from '@/shared/feedback/haptics';
 import { Button } from '@/shared/components/Button';
 import { Text } from '@/shared/components/Text';
+import { useReduceMotion } from '@/shared/utils/useReduceMotion';
 import { ThemeScope, useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -125,9 +128,16 @@ export function IntroCinematicScreen(props: IntroCinematicScreenProps) {
 function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const reduceMotion = useReduceMotion();
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
   // What the header and the text panel leave free, in the screen's coordinates.
   const [stage, setStage] = useState<LayoutRectangle | null>(null);
+
+  const scroll = useRef<ScrollView>(null);
+  const reading = useRef({ content: 0, viewport: 0, offset: 0 });
+  const [hasMoreText, setHasMoreText] = useState(false);
+  const heading = useRef<View>(null);
+  const announcedChapter = useRef(0);
 
   // Ken Burns subtle pan/zoom
   const zoomAnim = useRef(new Animated.Value(1)).current;
@@ -137,31 +147,46 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
   const { figure } = currentChapter;
   const fitted = figure && stage && fitFigure(figure, stage, theme.spacing.sm);
   const isLastChapter = currentChapterIndex === CHAPTERS.length - 1;
+  const chapterCount = t('intro.chapter_count', {
+    current: currentChapterIndex + 1,
+    total: CHAPTERS.length,
+  });
 
   useEffect(() => {
     fadeAnim.setValue(0);
-    zoomAnim.setValue(1);
+    scroll.current?.scrollTo({ y: 0, animated: false });
 
     Animated.timing(fadeAnim, {
       toValue: 1,
       duration: theme.motion.base,
       useNativeDriver: true,
-    }).start();
+    }).start(({ finished }) => {
+      // Not before: Android and iOS refuse the focus to what is still transparent.
+      if (!finished || !heading.current || announcedChapter.current === currentChapterIndex) return;
+      announcedChapter.current = currentChapterIndex;
+      if (Platform.OS === 'web') {
+        (heading.current as unknown as HTMLElement).focus({ preventScroll: true });
+      } else AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+    });
+  }, [currentChapterIndex, fadeAnim, theme.motion.base]);
+
+  useEffect(() => {
+    zoomAnim.setValue(1);
+    if (reduceMotion !== false) return;
 
     const zoom = Animated.timing(zoomAnim, {
       toValue: ZOOM_END,
       duration: 8000,
       useNativeDriver: true,
     });
-    let isCurrent = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
-      if (isCurrent && !reduceMotion) zoom.start();
-    });
-    return () => {
-      isCurrent = false;
-      zoom.stop();
-    };
-  }, [currentChapterIndex, fadeAnim, zoomAnim, theme.motion.base]);
+    zoom.start();
+    return () => zoom.stop();
+  }, [currentChapterIndex, reduceMotion, zoomAnim]);
+
+  function updateReading(change: Partial<typeof reading.current>) {
+    const { content, viewport, offset } = Object.assign(reading.current, change);
+    setHasMoreText(content - viewport - offset > 1);
+  }
 
   function handleFinish() {
     selectionFeedback();
@@ -242,11 +267,14 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
     },
     headerNav: {
       flexDirection: 'row',
+      // In large text the two do not fit side by side.
+      flexWrap: 'wrap',
       justifyContent: 'space-between',
       alignItems: 'center',
-      gap: theme.spacing.md,
+      columnGap: theme.spacing.md,
     },
     skipButton: {
+      marginLeft: 'auto',
       flexShrink: 1,
       minWidth: theme.minTouchTarget,
       minHeight: theme.minTouchTarget,
@@ -255,6 +283,8 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
     },
     touchSteppingArea: {
       flex: 1,
+      // Large text takes the rest: the art keeps a strip, the buttons all they need.
+      minHeight: theme.spacing['3xl'],
       flexDirection: 'row',
     },
     touchStepLeft: {
@@ -263,29 +293,43 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
     touchStepRight: {
       flex: 2,
     },
-    // As tall as its text, at any font size, so no line can reach the art.
+    // As tall as its text, so no line can reach the art. What does not fit scrolls.
     contentPanel: {
-      paddingHorizontal: theme.spacing.xl,
+      flexShrink: 1,
       paddingVertical: theme.spacing.xl,
       backgroundColor: theme.color.bg.base,
     },
     contentBox: {
+      flexShrink: 1,
+    },
+    textScroll: {
+      flexGrow: 0,
+    },
+    textContent: {
       gap: theme.spacing.md,
+      paddingHorizontal: theme.spacing.xl,
     },
     bodyText: {
       lineHeight: theme.typography.body.size * 1.5,
     },
     footerControls: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
       gap: theme.spacing.md,
-      marginTop: theme.spacing.sm,
+      paddingHorizontal: theme.spacing.xl,
+      paddingTop: theme.spacing.md + theme.spacing.sm - 1,
+      // Seen only while there is text left to scroll to, which goes under it.
+      borderTopWidth: 1,
+      borderTopColor: hasMoreText ? theme.color.text.secondary : theme.color.bg.base,
     },
     prevButton: {
+      flexShrink: 1,
       minWidth: 100,
     },
     nextButton: {
-      flex: 1,
+      flexGrow: 1,
+      flexShrink: 1,
     },
   });
 
@@ -319,6 +363,7 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
         <View
           accessible
           accessibilityRole="progressbar"
+          accessibilityLabel={chapterCount}
           accessibilityValue={{ min: 0, max: CHAPTERS.length, now: currentChapterIndex + 1 }}
           style={styles.progressRow}
         >
@@ -336,12 +381,7 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
         </View>
 
         <View style={styles.headerNav}>
-          <Text variant="caption">
-            {t('intro.chapter_count', {
-              current: currentChapterIndex + 1,
-              total: CHAPTERS.length,
-            })}
-          </Text>
+          <Text variant="caption">{chapterCount}</Text>
 
           <Pressable
             accessibilityRole="button"
@@ -354,21 +394,25 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
         </View>
       </SafeAreaView>
 
-      {/* Tap areas for navigation */}
+      {/* Tap areas for navigation: a shortcut to the buttons below, which screen readers use. */}
       <View
         testID="intro-stage"
+        aria-hidden
+        importantForAccessibility="no-hide-descendants"
         style={styles.touchSteppingArea}
         onLayout={(event) => setStage(event.nativeEvent.layout)}
       >
         <Pressable
           style={styles.touchStepLeft}
+          testID="intro-tap-previous"
+          tabIndex={-1}
           onPress={handlePrevious}
-          accessibilityLabel={t('intro.previous')}
         />
         <Pressable
           style={styles.touchStepRight}
+          testID="intro-tap-next"
+          tabIndex={-1}
           onPress={handleNext}
-          accessibilityLabel={isLastChapter ? t('intro.start_journey') : t('intro.next')}
         />
       </View>
 
@@ -379,18 +423,33 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
         style={styles.contentPanel}
       >
         <Animated.View style={[styles.contentBox, { opacity: fadeAnim }]}>
-          <Text variant="label" color={theme.color.accent.gold}>
-            {t(currentChapter.subtitleKey)}
-          </Text>
+          <ScrollView
+            ref={scroll}
+            testID="intro-text"
+            alwaysBounceVertical={false}
+            persistentScrollbar
+            scrollEventThrottle={16}
+            onLayout={({ nativeEvent }) => updateReading({ viewport: nativeEvent.layout.height })}
+            onContentSizeChange={(_width, content) => updateReading({ content })}
+            onScroll={({ nativeEvent }) => updateReading({ offset: nativeEvent.contentOffset.y })}
+            style={styles.textScroll}
+            contentContainerStyle={styles.textContent}
+          >
+            <Text variant="label" color={theme.color.accent.gold}>
+              {t(currentChapter.subtitleKey)}
+            </Text>
 
-          <Text variant="display">{t(currentChapter.titleKey)}</Text>
+            <View ref={heading} accessible accessibilityRole="header" tabIndex={-1}>
+              <Text variant="display">{t(currentChapter.titleKey)}</Text>
+            </View>
 
-          <Text variant="body" color={theme.color.text.secondary} style={styles.bodyText}>
-            {t(currentChapter.bodyKey)}
-          </Text>
+            <Text variant="body" color={theme.color.text.secondary} style={styles.bodyText}>
+              {t(currentChapter.bodyKey)}
+            </Text>
+          </ScrollView>
 
           {/* Action Buttons */}
-          <View style={styles.footerControls}>
+          <View testID="intro-actions" style={styles.footerControls}>
             {currentChapterIndex > 0 && (
               <Button
                 title={t('intro.previous')}
