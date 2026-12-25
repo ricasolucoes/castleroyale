@@ -149,9 +149,9 @@ describe('the cities of the map, for a screen reader', () => {
   it('puts the player first and the rest by distance, each with owner, alliance and place', async () => {
     expect(labels(await open())).toEqual([
       'Sua cidade. Aliança AUR. Coordenadas 24, 18',
-      'Cidade de Beatriz. Sua aliança: AUR. Coordenadas 25, 19. A 1 terreno da sua cidade',
-      'Cidade de Leonor. Aliança LOBO. Coordenadas 26, 16. A 2 terrenos da sua cidade',
-      'Cidade de Baltasar. Sem aliança. Coordenadas 21, 23. A 5 terrenos da sua cidade',
+      'Cidade de Beatriz. Sua aliança: AUR. Coordenadas 25, 19. A 1 casa da sua cidade',
+      'Cidade de Leonor. Aliança LOBO. Coordenadas 26, 16. A 2 casas da sua cidade',
+      'Cidade de Baltasar. Sem aliança. Coordenadas 21, 23. A 5 casas da sua cidade',
     ]);
   });
 
@@ -169,7 +169,7 @@ describe('the cities of the map, for a screen reader', () => {
     serve([own, other('two', 26, 16)]);
     expect(labels(await open())).toEqual([
       'Sua cidade. Coordenadas 24, 18',
-      'Cidade de outro jogador. Coordenadas 26, 16. A 2 terrenos da sua cidade',
+      'Cidade de outro jogador. Coordenadas 26, 16. A 2 casas da sua cidade',
     ]);
   });
 

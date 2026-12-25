@@ -342,7 +342,7 @@ describe('technology research CTA', () => {
     expect(settled.queryByText('order.unconfirmed')).toBeNull();
   });
 
-  it('names the category of a cross-category prerequisite', () => {
+  it('names a prerequisite of another category without its category', () => {
     const prerequisite = buildTechnology({ code: 'masonry', category: 'construction', level: 1 });
     const technology = buildTechnology({
       code: 'siege_engineering',
@@ -357,7 +357,7 @@ describe('technology research CTA', () => {
       ]),
     });
 
-    expect(getByText('technologies.masonry · technology.category_construction')).toBeTruthy();
+    expect(getByText('technologies.masonry')).toBeTruthy();
   });
 
   it('names the technology holding the queue and when it frees up', () => {
@@ -427,7 +427,7 @@ describe('technology research CTA', () => {
     expect(getByText('technology.requirement_level {"required":2,"current":2}')).toBeTruthy();
     expect(getByText('technology.requirement_level {"required":3,"current":1}')).toBeTruthy();
     // The label beside it says "requires" to the eye; a screen reader hears it with each one.
-    expect(getByLabelText(/^progression\.requires: technologies\.masonry .*"required":3/)).toBeTruthy();
+    expect(getByLabelText(/^progression\.requires: technologies\.masonry\..*"required":3/)).toBeTruthy();
   });
 
   it('names each resource it is short of, and by how much', () => {

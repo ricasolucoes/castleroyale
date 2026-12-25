@@ -240,7 +240,7 @@ export default function ProfileScreen() {
         title={isLeavingHere ? t('profile.logging_out') : t('profile.logout')}
         onPress={askToLogout}
         loading={isLeavingHere}
-        variant="danger"
+        variant="secondary"
         // With nothing loaded, trying again is the main action.
         {...(!hasProfile && { style: { alignSelf: 'center' } })}
       />
@@ -292,12 +292,6 @@ export default function ProfileScreen() {
                   </Text>
                   {account.canLink && <LinkAccountButton isOffline={isOffline} onPress={openLink} />}
                   <Button
-                    ref={deleteButton}
-                    title={t('profile.delete_account')}
-                    onPress={askToDelete}
-                    variant="secondary"
-                  />
-                  <Button
                     title={t('profile.privacy')}
                     onPress={() => void Linking.openURL(`${PRIVACY_URL}?locale=${locale}`)}
                     variant="secondary"
@@ -305,6 +299,16 @@ export default function ProfileScreen() {
                 </Card>
               )}
               {wayOut}
+              {account && (
+                <Button
+                  ref={deleteButton}
+                  title={t('profile.delete_account')}
+                  onPress={askToDelete}
+                  variant="danger"
+                  // Beyond the gap of the column: the one action here that has no way back.
+                  style={{ marginTop: theme.spacing.lg }}
+                />
+              )}
             </View>
           </View>
         )}

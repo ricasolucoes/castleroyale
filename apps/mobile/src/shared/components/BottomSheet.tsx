@@ -73,7 +73,7 @@ export const BottomSheet = forwardRef<GorhomBottomSheet, BottomSheetProps>(
           backgroundStyle,
         ]}
         handleIndicatorStyle={[
-          { backgroundColor: theme.color.border.subtle },
+          { backgroundColor: theme.color.text.secondary },
           handleIndicatorStyle,
         ]}
         {...rest}

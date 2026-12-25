@@ -32,6 +32,16 @@ function plotEdge(theme: AppTheme): number {
   return theme.spacing.xs / 2;
 }
 
+/**
+ * The ground is the same art in both themes, and bronze sinks into it. In the light theme
+ * the light stroke is what stands off it, around the lot and the plate alike.
+ */
+function selectionColors(theme: AppTheme) {
+  return theme.name === 'light'
+    ? { accent: theme.color.accent.bronze, stroke: theme.color.surface.raised }
+    : { accent: theme.color.accent.gold, stroke: theme.color.hud.panel };
+}
+
 /** Widest plate on a plot: two neighbours always leave ground between them. */
 function plateWidth(theme: AppTheme, size: number): number {
   return size - theme.spacing.xs;
@@ -187,8 +197,7 @@ export function CitySlotArt({
   const theme = useTheme();
   const isLight = theme.name === 'light';
   const edge = plotEdge(theme);
-  const selectedColor = isLight ? theme.color.accent.bronze : theme.color.accent.gold;
-  const strokeColor = isLight ? theme.color.surface.raised : theme.color.hud.panel;
+  const selection = selectionColors(theme);
   const side = picture.width;
 
   // The generated artwork for this building at this level. Buildings without a
@@ -226,8 +235,8 @@ export function CitySlotArt({
     >
       {isSelected && (
         <>
-          {lozenge(edge * 4, strokeColor)}
-          {lozenge(edge * 2.5, selectedColor)}
+          {lozenge(edge * 4, selection.stroke)}
+          {lozenge(edge * (isLight ? 1.5 : 2.5), selection.accent)}
         </>
       )}
 
@@ -385,8 +394,7 @@ export function CitySlot({
   const hasArrow = offersUpgrade && !isBuilding;
 
   const edge = plotEdge(theme);
-  const selectedColor =
-    theme.name === 'light' ? theme.color.accent.bronze : theme.color.accent.gold;
+  const selection = selectionColors(theme);
   const ink = isSelected ? theme.color.text.inverse : theme.color.text.primary;
   const arrowSize = arrowSide(theme, isTablet);
 
@@ -412,11 +420,21 @@ export function CitySlot({
   const isWide = captionWidth + theme.spacing.xs * 2 > widestPlate;
   const captionPadding = isWide ? (widestPlate - captionWidth) / 2 : theme.spacing.xs;
 
-  const plateColor = isSelected ? selectedColor : theme.color.hud.panel;
+  const plateColor = isSelected ? selection.accent : theme.color.hud.panel;
   const tab = {
     borderTopLeftRadius: theme.radius.sm,
     borderTopRightRadius: theme.radius.sm,
     backgroundColor: plateColor,
+  };
+  // Drawn outside the plate, so it takes no room from the words.
+  const isFramed = isSelected && theme.name === 'light';
+  const frame = {
+    top: -edge,
+    left: -edge,
+    right: -edge,
+    borderWidth: edge,
+    borderColor: selection.stroke,
+    borderRadius: theme.radius.sm + edge,
   };
   const levelSide = plot.arrowSide === 'left' ? 'right' : 'left';
   // Back to the corner of the lot from a plate that stands aside.
@@ -521,6 +539,20 @@ export function CitySlot({
                   backgroundColor: plateColor,
                 }}
               >
+                {isFramed && (
+                  <View
+                    testID="city-slot-frame"
+                    style={[
+                      styles.frame,
+                      frame,
+                      { bottom: -edge },
+                      caption.isLevelApart &&
+                        (levelSide === 'left'
+                          ? { borderTopLeftRadius: 0 }
+                          : { borderTopRightRadius: 0 }),
+                    ]}
+                  />
+                )}
                 {/* Tabs on the plate, over the lot's own near corner. They take no height
                     from the rows, so the pictures keep their size. */}
                 {caption.isLevelApart && (
@@ -528,6 +560,13 @@ export function CitySlot({
                     testID="city-slot-level-tab"
                     style={[styles.tab, tab, { [levelSide]: 0, paddingHorizontal: theme.spacing.xs }]}
                   >
+                    {isFramed && (
+                      // Open to the plate below, whose frame it interrupts.
+                      <View
+                        testID="city-slot-frame"
+                        style={[styles.frame, frame, styles.openFrame]}
+                      />
+                    )}
                     {level}
                   </View>
                 )}
@@ -584,6 +623,13 @@ export function CitySlot({
 }
 
 const styles = StyleSheet.create({
+  frame: { position: 'absolute' },
+  openFrame: {
+    bottom: 0,
+    borderBottomWidth: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
   scaffold: { position: 'absolute', top: 0, left: 0 },
   tab: { position: 'absolute', bottom: '100%', justifyContent: 'center' },
 });

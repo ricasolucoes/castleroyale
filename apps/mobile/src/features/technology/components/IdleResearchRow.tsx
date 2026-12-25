@@ -74,8 +74,8 @@ export function IdleResearchRow({
               name="chevron-right"
               size={theme.spacing[isTablet ? 'xl' : 'lg']}
               color={theme.color.text.secondary}
-              // Its glyph has air around it. The name keeps that room at 320 pt.
-              style={{ marginLeft: -theme.spacing.xs, marginRight: -theme.spacing.sm }}
+              // Its glyph has air around it. The longest names need that room at 320 pt.
+              style={{ marginLeft: -theme.spacing.sm, marginRight: -theme.spacing.md }}
             />
           </ResearchBand>
         )}

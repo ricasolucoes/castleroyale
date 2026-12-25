@@ -189,9 +189,7 @@ export function TechnologyDetailSheet({
                       {technology.prerequisites.map((prerequisite) => {
                         const required = technologyByCode.get(prerequisite.code);
                         const current = required?.level ?? 0;
-                        const name = required
-                          ? `${t(required.name_key)} · ${t(`technology.category_${required.category}`)}`
-                          : prerequisite.code;
+                        const name = required ? t(required.name_key) : prerequisite.code;
                         const level = t('technology.requirement_level', {
                           required: prerequisite.level,
                           current,

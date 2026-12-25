@@ -270,7 +270,7 @@ describe('without a connection', () => {
   });
 
   it.each([
-    [true, 'Agricultura, nível 1 de 3, pesquisa disponível', 'Toque em uma tecnologia com a seta.'],
+    [true, 'Agricultura, nível 1 de 3, pesquisa disponível', 'Toque em uma tecnologia com a seta para pesquisá-la.'],
     [false, undefined, 'Conecte-se para pesquisar.'],
   ])('with the device online: %s, reads out %s', async (onLine, label, band) => {
     Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, value: onLine });

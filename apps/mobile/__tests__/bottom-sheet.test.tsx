@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 import type { BottomSheetHandleProps } from '@gorhom/bottom-sheet';
 
+import { palette } from '@castleroyale/tooling/design-tokens';
+
 import { BottomSheet } from '../src/shared/components/BottomSheet';
 
 // The container is a stand-in that draws the parts as gorhom does; the handle is the real one.
@@ -79,6 +81,16 @@ it('says nothing for the background, which keeps its look', () => {
     borderRadius: 15,
     opacity: 0.5,
   });
+});
+
+it('draws the handle in the colour that reads on the sheet', () => {
+  render(<BottomSheet />);
+  const colors = screen
+    .getByTestId('handle')
+    .findAllByType(View)
+    .map(({ props }) => StyleSheet.flatten(props['style'] as object) as { backgroundColor?: string })
+    .flatMap(({ backgroundColor }) => backgroundColor ?? []);
+  expect([palette.light, palette.dark].map(({ text }) => text.secondary)).toContain(colors.at(-1));
 });
 
 it('says nothing for the handle, not even in a handle of the sheet itself', () => {

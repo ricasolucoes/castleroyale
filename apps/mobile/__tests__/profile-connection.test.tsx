@@ -310,7 +310,7 @@ describe('the width of the profile', () => {
   it.each([
     ['guest', 'Convidado'],
     ['email', 'Protegida'],
-  ])('puts the way out right under the account card on a tablet (%s)', async (kind, badge) => {
+  ])('puts the way out, then deleting, under the account card on a tablet (%s)', async (kind, badge) => {
     showOn(820, 1180);
     mockGetAccountKind.mockResolvedValue(kind);
     open();
@@ -319,12 +319,15 @@ describe('the width of the profile', () => {
     const columns = hostChildren(screen.getByTestId('profile-columns'));
     expect(columns).toHaveLength(2);
     expect(within(columns[0]!).queryByRole('button')).toBeNull();
-    const [account, wayOut, ...rest] = hostChildren(columns[1]!);
+    const [account, wayOut, erasure, ...rest] = hostChildren(columns[1]!);
     expect(rest).toHaveLength(0);
     expect(within(account!).getByText(badge)).toBeTruthy();
     // As tall as what it says, not as the other column.
     expect(StyleSheet.flatten(account!.props['style']).flexGrow).toBeUndefined();
     expect(wayOut).toBe(button('Sair da conta'));
+    // Last, and farther than the gap of the column.
+    expect(erasure).toBe(button('Excluir conta'));
+    expect(StyleSheet.flatten(erasure!.props['style']).marginTop).toBeGreaterThan(0);
   });
 
   it('keeps the edge-to-edge margins on a tablet without a profile', async () => {

@@ -479,6 +479,7 @@ describe('CityScene', () => {
         city.queue_idle_ready,
         city.queue_idle_cannot_afford,
         city.queue_idle_max_level,
+        city.queue_idle_no_buildings,
       ]) {
         expect(hint.trim()).toBeTruthy();
         // Two lines at most on a 360pt row, which is what a pip's height holds.
@@ -855,6 +856,10 @@ describe('what can be upgraded now', () => {
       false,
     ]);
     expect(hintOf(finished)).toEqual(['city.queue_idle_max_level', false]);
+    const bare = newCity((next) => {
+      for (const slot of next.slots) slot.building = null;
+    });
+    expect(hintOf(bare)).toEqual(['city.queue_idle_no_buildings', false]);
   });
 
   it('names the closest upgrade, with the number its sheet gives', () => {
@@ -1039,6 +1044,27 @@ describe('CitySlot selection', () => {
       expect(contrast(rest.plate, selected.plate)).toBeGreaterThanOrEqual(3);
     },
   );
+
+  it('frames the selected plate in the light theme, off the ground and off the plate', () => {
+    const framesOf = (scheme: 'light' | 'dark', isSelected: boolean) => {
+      mockScheme = scheme;
+      const { view } = draw(occupied, isSelected);
+      const frames = view
+        .queryAllByTestId('city-slot-frame')
+        .map((node) => StyleSheet.flatten(node.props['style']) as { borderColor: string });
+      const { plate } = captionColors(view);
+      view.unmount();
+      return { frames, plate };
+    };
+    expect(framesOf('light', false).frames).toHaveLength(0);
+    expect(framesOf('dark', true).frames).toHaveLength(0);
+    const { frames, plate } = framesOf('light', true);
+    expect(frames.length).toBeGreaterThan(0);
+    for (const { borderColor } of frames) {
+      expect(contrast(borderColor, LIGHTEST_GROUND)).toBeGreaterThanOrEqual(3);
+      expect(contrast(borderColor, plate)).toBeGreaterThanOrEqual(3);
+    }
+  });
 
   // Plot sizes on 320, 360 and 820pt screens, with the picture whole or a little smaller.
   it.each([

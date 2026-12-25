@@ -51,8 +51,8 @@ describe('distance of a tile from the city', () => {
   }
 
   it.each([
-    ['pt-BR', 1, 'A 1 terreno da sua cidade'],
-    ['pt-BR', 2, 'A 2 terrenos da sua cidade'],
+    ['pt-BR', 1, 'A 1 casa da sua cidade'],
+    ['pt-BR', 2, 'A 2 casas da sua cidade'],
     ['en', 1, '1 tile from your city'],
     ['en', 2, '2 tiles from your city'],
     ['es', 1, 'A 1 casilla de tu ciudad'],
@@ -155,7 +155,7 @@ describe('what a research gives and still lacks', () => {
 
   it.each([
     ['pt-BR', 'Pesquisa do nível 2', 'Ferro 1.234.567'],
-    ['en', 'Research to level 2', 'Iron 1,234,567'],
+    ['en', 'Research level 2', 'Iron 1,234,567'],
     ['es', 'Investigación del nivel 2', 'Hierro 1.234.567'],
   ])('titles it as an upgrade and keeps the exact gap in %s', (locale, title, gap) => {
     mockLanguageTag = locale;

@@ -36,9 +36,10 @@ export function upgradeState(
 }
 
 /** What an idle queue has to say about the whole city. */
-export type IdleHint = 'ready' | 'cannot_afford' | 'max_level';
+export type IdleHint = 'ready' | 'cannot_afford' | 'max_level' | 'no_buildings';
 
 export function idleHintFor(states: readonly UpgradeState[]): IdleHint {
+  if (states.length === 0) return 'no_buildings';
   if (states.includes('ready')) return 'ready';
   return states.includes('cannot_afford') ? 'cannot_afford' : 'max_level';
 }

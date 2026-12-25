@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import ProfileScreen from '../app/(tabs)/profile';
+import { Button } from '../src/shared/components/Button';
 import { Text } from '../src/shared/components/Text';
 
 const mockGetAccountKind = jest.fn();
@@ -67,7 +68,7 @@ describe('account block on the profile', () => {
   });
   afterEach(() => client.clear());
 
-  it('warns a guest and leads to the link screen, above logging out', async () => {
+  it('warns a guest and leads to the link screen, and leaves deleting for last', async () => {
     mockGetAccountKind.mockResolvedValue('guest');
     open();
 
@@ -76,13 +77,29 @@ describe('account block on the profile', () => {
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(4);
     expect(buttons[0]).toHaveTextContent(LINK);
-    expect(buttons[1]).toHaveTextContent('Excluir conta');
-    expect(buttons[2]).toHaveTextContent('Política de privacidade');
-    expect(buttons[3]).toHaveTextContent('Sair da conta');
+    expect(buttons[1]).toHaveTextContent('Política de privacidade');
+    expect(buttons[2]).toHaveTextContent('Sair da conta');
+    expect(buttons[3]).toHaveTextContent('Excluir conta');
 
     fireEvent.press(screen.getByText(LINK));
     expect(mockPush).toHaveBeenCalledWith('/auth/upgrade');
   });
+
+  it.each(['guest', 'email', 'social', null])(
+    'keeps the danger look for deleting a %s account',
+    async (kind) => {
+      mockGetAccountKind.mockResolvedValue(kind);
+      open();
+      await screen.findByText('Excluir conta');
+
+      const dangers = screen
+        .UNSAFE_getAllByType(Button)
+        .filter(({ props }) => props['variant'] === 'danger')
+        .map(({ props }) => props['title'] as unknown);
+      expect(dangers).toEqual(['Excluir conta']);
+      expect(screen.getAllByRole('button').at(-1)).toHaveTextContent('Excluir conta');
+    },
+  );
 
   it('opens the privacy policy in the language of the app', async () => {
     mockGetAccountKind.mockResolvedValue('guest');

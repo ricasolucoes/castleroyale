@@ -48,9 +48,9 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 it.each([
-  ['pt-BR', 19, 'Fazenda, nível 2, em construção. Conclui em 19 minutos'],
-  ['pt-BR', 61, 'Fazenda, nível 2, em construção. Conclui em 1 hora e 1 minuto'],
-  ['pt-BR', 120, 'Fazenda, nível 2, em construção. Conclui em 2 horas'],
+  ['pt-BR', 19, 'Fazenda, nível 2, em construção. Termina em 19 minutos'],
+  ['pt-BR', 61, 'Fazenda, nível 2, em construção. Termina em 1 hora e 1 minuto'],
+  ['pt-BR', 120, 'Fazenda, nível 2, em construção. Termina em 2 horas'],
   ['en', 1, 'Farm, level 2, under construction. Finishes in 1 minute'],
   ['en', 150, 'Farm, level 2, under construction. Finishes in 2 hours and 30 minutes'],
   ['es', 60, 'Granja, nivel 2, en construcción. Termina en 1 hora'],
@@ -69,8 +69,8 @@ it('changes by the minute, not by the second, and drops the time once it is up',
     act(() => jest.advanceTimersByTime(SECOND));
   }
   expect(said).toEqual([
-    'Fazenda, nível 2, em construção. Conclui em 2 minutos',
-    'Fazenda, nível 2, em construção. Conclui em 1 minuto',
+    'Fazenda, nível 2, em construção. Termina em 2 minutos',
+    'Fazenda, nível 2, em construção. Termina em 1 minuto',
     'Fazenda, nível 2, em construção',
   ]);
   expect(jest.getTimerCount()).toBe(0);
