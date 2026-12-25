@@ -1,4 +1,5 @@
-import { computePictureLift, computePlotHeight, computeSlotLayout } from '../src/features/city/rendering/grid';
+import { breakLines, measureCaption } from '../src/features/city/rendering/caption';
+import { computeCityLayout, computeSlotLayout, LOT } from '../src/features/city/rendering/grid';
 import { useCitySelectionStore } from '../src/features/city/state/citySelectionStore';
 
 describe('computeSlotLayout', () => {
@@ -27,97 +28,175 @@ describe('computeSlotLayout', () => {
   });
 });
 
-describe('computePlotHeight', () => {
-  /** A 360pt phone with 18 plots; the picture is 86pt wide. */
+describe('computeCityLayout', () => {
+  /** A 360pt phone with 18 plots: a name with a timer, two lines, and a last row with no name. */
   const phone = {
-    visibleHeight: 550,
-    rows: 5,
+    visibleHeight: 581,
     width: 90,
-    inset: 4,
-    captionHeight: 20,
-    slack: 4,
+    captions: [40, 20, 40, 36, 0],
+    gap: 12,
+    wallHeight: 90,
     minTouchTarget: 44,
   };
-  const TALLEST = 90 + 20 + 4;
-  const LOWEST = 86 * 0.7 + 4 + 20;
+  const total = ({ rowHeights }: { rowHeights: number[] }) =>
+    rowHeights.reduce((sum, height) => sum + height, 0);
 
-  it('shares the visible height exactly between the rows', () => {
-    expect(computePlotHeight(phone)).toBe(110);
+  it('draws the picture at its widest when the rows have room', () => {
+    const layout = computeCityLayout(phone);
+    expect(layout.picture).toBe(95);
+    expect(new Set(layout.rowHeights.slice(0, -1)).size).toBe(1);
+    // A last row with no name ends with its lots.
+    expect(layout.rowHeights.at(-1)).toBe(Math.ceil(95 * LOT.base));
+    expect(total(layout)).toBeLessThanOrEqual(581);
   });
 
-  it.each([499.99, 500.01, 512.7272, 523.6364, 548.5])(
-    'never adds up to more than a visible height of %d',
+  it.each([420, 421.5, 480, 526, 550.3, 581, 695, 900])(
+    'keeps every row and name inside a visible height of %d',
     (visibleHeight) => {
-      const height = computePlotHeight({ ...phone, visibleHeight });
-      expect(height * phone.rows).toBeLessThanOrEqual(visibleHeight);
-      // What rounding leaves over is under a point a row.
-      expect(height * phone.rows).toBeGreaterThan(visibleHeight - phone.rows);
+      const { picture, rowHeights } = computeCityLayout({ ...phone, visibleHeight });
+      expect(total({ rowHeights })).toBeLessThanOrEqual(visibleHeight);
+      expect(picture).toBeLessThanOrEqual(95);
+      phone.captions.forEach((caption, row) => {
+        // The name covers a tenth of the picture at most, less the point of rounding.
+        expect(rowHeights[row]! - caption).toBeGreaterThanOrEqual(picture * (LOT.base - 0.1) - 1);
+      });
     },
   );
 
-  it('stops at a square picture over the name, and leaves the rest to the ground', () => {
-    expect(computePlotHeight({ ...phone, visibleHeight: 2000 })).toBe(TALLEST);
-    expect(computePlotHeight({ ...phone, rows: 1 })).toBe(TALLEST);
-  });
-
-  it('goes back to a square, scrolling plot under the lowest picture', () => {
-    const lowest = Math.floor(LOWEST);
-    expect(computePlotHeight({ ...phone, visibleHeight: lowest * 5 })).toBe(lowest);
-    const visibleHeight = lowest * 5 - 1;
-    const height = computePlotHeight({ ...phone, visibleHeight });
-    expect(height).toBe(90);
-    expect(height * phone.rows).toBeGreaterThan(visibleHeight);
-  });
-
-  // The lowest pictures ask for 84.2 and 134.2, which is all these screens give.
+  // A starter city: names in two rows, then only empty lots.
   it.each([
-    ['360x640', { visibleHeight: 421, width: 90, captionHeight: 20 }, 84],
-    ['600x960 without a connection', { visibleHeight: 674, width: 150, captionHeight: 28 }, 134],
-  ])('fits %s without scrolling', (_, screen, expected) => {
-    const height = computePlotHeight({ ...phone, ...screen });
-    expect(height).toBe(expected);
-    expect(height * phone.rows).toBeLessThanOrEqual(screen.visibleHeight);
+    [320, 421.5],
+    [360, 421],
+    [360, 581],
+    [412, 695],
+    [600, 726],
+    [820, 911],
+    [820, 966],
+  ])('keeps the whole lot of a row with no names in its own row, on %d x %d', (screen, visibleHeight) => {
+    const names = screen >= 600 ? 28 : 20;
+    const layout = computeCityLayout({
+      ...phone,
+      visibleHeight,
+      width: screen / 4,
+      wallHeight: (screen * 424) / 1640,
+      captions: [names, names, 0, 0, 0],
+    });
+    for (const height of layout.rowHeights) {
+      expect(height).toBeGreaterThanOrEqual(layout.picture * LOT.base);
+    }
+    expect(total(layout)).toBeLessThanOrEqual(visibleHeight);
   });
 
-  it('scrolls when there are many plots', () => {
-    const { rows } = computeSlotLayout(360, 60, 90, 44);
-    expect(computePlotHeight({ ...phone, rows })).toBe(90);
+  it('takes height from the rows with short names before it shrinks the picture', () => {
+    const { picture, rowHeights } = computeCityLayout({ ...phone, visibleHeight: 526, wallHeight: 0 });
+    expect(picture).toBeGreaterThanOrEqual(88);
+    expect(rowHeights[1]!).toBeLessThan(rowHeights[0]!);
   });
 
-  it('keeps the lowest picture above a name the player enlarged', () => {
-    const height = computePlotHeight({ ...phone, visibleHeight: 300, captionHeight: 52 });
-    expect(height).toBe(Math.floor(86 * 0.7 + 4 + 52));
+  it('shows the wall only in what the lots leave, down to the bottom edge', () => {
+    const at = (visibleHeight: number) => {
+      const layout = computeCityLayout({ ...phone, visibleHeight });
+      return { ...layout, end: total(layout) };
+    };
+    // No room, then only its top, then all of it.
+    expect(at(581).wallTop).toBeNull();
+    // The names climb over the corner of the lots for it.
+    const cut = at(620);
+    expect(cut.rowHeights[0]!).toBeLessThan(95 * LOT.base + 40);
+    expect(620 - cut.wallTop!).toBeGreaterThanOrEqual(phone.wallHeight / 2);
+    expect(cut.wallTop).toBeGreaterThanOrEqual(cut.end);
+    expect(620 - cut.wallTop!).toBeLessThan(phone.wallHeight);
+    const whole = at(900);
+    expect(whole.wallTop).toBe(900 - phone.wallHeight);
+    expect(whole.wallTop!).toBeGreaterThanOrEqual(whole.end);
   });
 
-  it('never goes under the touch target', () => {
-    const narrow = { ...phone, width: 44, captionHeight: 0 };
-    expect(computePlotHeight({ ...narrow, visibleHeight: 44 * 5 })).toBe(44);
-    expect(computePlotHeight({ ...narrow, visibleHeight: 40 * 5 })).toBe(44);
+  it('opens the rows only with what the whole wall leaves over', () => {
+    const roomy = Math.ceil(95 * LOT.base + 40);
+    expect(computeCityLayout({ ...phone, visibleHeight: 660 }).rowHeights[0]).toBe(roomy);
+    expect(computeCityLayout({ ...phone, visibleHeight: 2000 }).rowHeights[0]).toBe(roomy + 12);
   });
 
-  it('has no height before the frame is measured, nor for an empty roster', () => {
-    expect(computePlotHeight({ ...phone, visibleHeight: 0 })).toBe(0);
-    expect(computePlotHeight({ ...phone, width: 0 })).toBe(0);
-    expect(computePlotHeight({ ...phone, rows: 0 })).toBe(0);
+  it('scrolls with full pictures and no wall when the city outgrows the screen', () => {
+    const layout = computeCityLayout({ ...phone, captions: Array<number>(10).fill(20) });
+    expect(layout.picture).toBe(95);
+    expect(layout.wallTop).toBeNull();
+    expect(total(layout)).toBeGreaterThan(581);
+  });
+
+  it('has nothing to draw before the frame is measured, nor for an empty roster', () => {
+    const nothing = { picture: 0, rowHeights: [], wallTop: null };
+    expect(computeCityLayout({ ...phone, visibleHeight: 0 })).toEqual(nothing);
+    expect(computeCityLayout({ ...phone, width: 0 })).toEqual(nothing);
+    expect(computeCityLayout({ ...phone, captions: [] })).toEqual(nothing);
   });
 });
 
-describe('computePictureLift', () => {
-  /** A building from 20 to 80 in an art 100 tall. */
-  const art = { artHeight: 100, room: 100, top: 0.2, base: 0.8, margin: 4 };
+describe('measureCaption', () => {
+  const metrics = {
+    width: 78,
+    gap: 8,
+    padding: 4,
+    text: { size: 12, lineHeight: 16 },
+    timer: { size: 16, lineHeight: 20 },
+  };
 
-  it.each([100, 90, 80])('leaves a building that ends inside a room of %d where it is', (room) => {
-    expect(computePictureLift({ ...art, room })).toBe(0);
+  it('breaks between words, and never leaves the level alone', () => {
+    expect(breakLines('1 Fazenda', 12, 82)).toEqual(['1 Fazenda']);
+    expect(breakLines('1 Oficina de cerco', 12, 82)).toEqual(['1 Oficina de', 'cerco']);
+    expect(breakLines('1 Oficina de cerco', 24, 82)).toEqual(['1 Oficina', 'de', 'cerco']);
+    expect(breakLines('2 Marketplace', 12, 76)).toEqual(['2 Marketplace']);
   });
 
-  it('goes up only until the building stands on the name', () => {
-    expect(computePictureLift({ ...art, room: 70 })).toBeCloseTo(10);
+  it('gives a name one line or two, and the countdown one of its own', () => {
+    expect(measureCaption('1 Fazenda', null, metrics)).toMatchObject({ height: 20, text: '1 Fazenda' });
+    expect(measureCaption('1 Oficina de cerco', null, metrics)).toMatchObject({
+      height: 36,
+      text: '1 Oficina de\ncerco',
+    });
+    expect(measureCaption('1 Fazenda', '00:00:00', metrics)).toMatchObject({
+      height: 40,
+      text: '1 Fazenda',
+      isInline: false,
+    });
   });
 
-  it('stops at the margin, and never cuts the top of the building', () => {
-    expect(computePictureLift({ ...art, room: 40 })).toBeCloseTo(16);
-    expect(computePictureLift({ ...art, room: 40, top: 0.03 })).toBe(0);
-    expect(computePictureLift({ ...art, room: 40, top: 0, base: 1 })).toBe(0);
+  it('writes a long word smaller, down to 11pt, and then puts the level above it', () => {
+    // A 320pt phone: a plot of 80, less the ground between plates and their padding.
+    const narrow = { ...metrics, width: 68 };
+    for (const name of ['2 Warehouse', '3 Aserradero']) {
+      const caption = measureCaption(name, null, narrow);
+      expect(caption).toMatchObject({ height: 20, text: name, isLevelApart: false });
+      expect(caption.scale * 12).toBeCloseTo(11);
+      expect(caption.width).toBeLessThanOrEqual(70);
+    }
+    for (const name of ['1 Watchtower', '2 Marketplace']) {
+      const caption = measureCaption(name, null, narrow);
+      expect(caption).toMatchObject({ height: 20, text: name.slice(2), isLevelApart: true });
+      expect(caption.scale * 12).toBeGreaterThanOrEqual(11);
+      expect(caption.width).toBeLessThanOrEqual(68);
+    }
+    expect(measureCaption('1 Fazenda', null, narrow).scale).toBe(1);
+  });
+
+  it.each([1, 1.3, 1.6, 2])('fits every kind of name with letters enlarged %d times', (factor) => {
+    for (const width of [68, 78, 91]) {
+      for (const name of ['2 Marketplace', '1 Oficina de cerco', '1 Fazenda', '3 Taller de asedio']) {
+        const text = { size: 12 * factor, lineHeight: 16 * factor };
+        const caption = measureCaption(name, null, { ...metrics, width, text });
+        expect(caption.scale * text.size).toBeGreaterThanOrEqual(11 - 1e-6);
+        expect(caption.width).toBeLessThanOrEqual(width + 2);
+        expect(caption.text.split('\n').length).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it('puts the countdown beside the name on a wide plot', () => {
+    expect(measureCaption('1 Fazenda', '00:00:00', { ...metrics, width: 200 })).toMatchObject({
+      height: 24,
+      text: '1 Fazenda',
+      isInline: true,
+    });
   });
 });
 

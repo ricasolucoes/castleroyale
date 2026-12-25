@@ -1,4 +1,4 @@
-import { Image, View, type ImageSourcePropType, type ImageURISource } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import type { CitySlot, Construction, ResourceBundle } from '@castleroyale/contracts';
 
@@ -39,12 +39,11 @@ export type CitySlotDetailSheetProps = {
   onConstructionFinish: () => void;
 };
 
-/** Width over height. On the web a bundled image already is its own description. */
-function ratioOf(asset: ImageSourcePropType): number {
-  const { width, height } =
-    typeof asset === 'number' ? Image.resolveAssetSource(asset) : (asset as ImageURISource);
-  return width && height ? width / height : 1;
-}
+/**
+ * The ground's width behind the picture, over the picture's own: the paving is as
+ * large there as in the city, where four plots share it.
+ */
+const GROUND_SCALE = 4;
 
 export function CitySlotDetailSheet({
   slot,
@@ -81,28 +80,24 @@ export function CitySlotDetailSheet({
   }
 
   const buildingAsset = getBuildingAsset(building.code, building.level);
-  const artRatio = buildingAsset ? ratioOf(buildingAsset) : 1;
-  const phoneArtHeight = theme.spacing['3xl'] * 2 + theme.spacing.xs;
-  // The frame has the shape of the art, so both start at the same edge. On a tablet it
-  // never takes more than half the column: the narrowest one has no room to spare.
+  const phoneArtSize = theme.spacing['3xl'] * 2 + theme.spacing.xs;
+  // Square, as every picture. On a tablet it never takes more than half the column:
+  // the narrowest one has no room to spare.
   const artSize = isTablet
     ? {
         width: '50%' as const,
-        maxWidth: theme.spacing['3xl'] * 3 * artRatio,
+        maxWidth: theme.spacing['3xl'] * 3,
         height: 'auto' as const,
-        aspectRatio: artRatio,
+        aspectRatio: 1,
       }
-    : {
-        width: phoneArtHeight * artRatio,
-        height: phoneArtHeight,
-      };
+    : { width: phoneArtSize, height: phoneArtSize };
   const introStyle = {
     flexDirection: 'row' as const,
     // The second column of a tablet starts at the top too.
     alignItems: isTablet ? ('flex-start' as const) : ('center' as const),
     gap: theme.spacing.md,
     // The close button already leaves room under the title. The height comes from there
-    // and not from a crop: much of the art reaches the edges of its file.
+    // and not from a crop: a tall building reaches the top of its file.
     ...(!isTablet && { marginTop: -theme.spacing.md, marginBottom: -theme.spacing.xs }),
   };
   const isMax = building.level >= building.max_level;
@@ -132,14 +127,30 @@ export function CitySlotDetailSheet({
           main={
             <View style={introStyle}>
               {buildingAsset && (
-                <Image
+                // The picture has no background of its own: it stands on the city's ground.
+                <View
+                  accessible
+                  accessibilityRole="image"
                   accessibilityLabel={t('city.building_image_accessibility', {
                     building: t(building.name_key),
                   })}
-                  source={buildingAsset}
-                  resizeMode="contain"
-                  style={[artSize, { borderRadius: theme.radius.md }]}
-                />
+                  style={[artSize, { borderRadius: theme.radius.md, overflow: 'hidden' }]}
+                >
+                  <Image
+                    aria-hidden
+                    // eslint-disable-next-line @typescript-eslint/no-require-imports
+                    source={require('../../../../assets/city/city_ground_3d.jpg')}
+                    resizeMode="cover"
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: `${GROUND_SCALE * 100}%`,
+                      height: `${GROUND_SCALE * 100}%`,
+                    }}
+                  />
+                  <Image aria-hidden source={buildingAsset} resizeMode="contain" style={styles.art} />
+                </View>
               )}
               <View style={{ flex: 1, gap: theme.spacing.xs }}>
                 <SheetText variant="label">
@@ -241,3 +252,8 @@ export function CitySlotDetailSheet({
     </BottomSheet>
   );
 }
+
+const styles = StyleSheet.create({
+  // The explicit size beats the file's own, which a bundled image brings as a style.
+  art: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+});

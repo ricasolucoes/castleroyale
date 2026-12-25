@@ -30,77 +30,143 @@ export function computeSlotLayout(
   return { columns, tileSize, rows: Math.ceil(Math.max(0, slotCount) / columns) };
 }
 
-export type PlotHeightInput = {
+/**
+ * Where the plot of land is inside every picture, as shares of its side. All of
+ * `assets/city/buildings` and `lot_empty.png` come out of one camera, so one set
+ * of numbers serves them all.
+ */
+export const LOT = {
+  /** The corner nearest the player. */
+  base: 0.92,
+  middle: 0.643,
+  halfWidth: 0.451,
+} as const;
+
+/**
+ * Side of the largest picture over the plot's width: the air beside two lots
+ * overlaps, and the lots themselves stay apart.
+ */
+const MAX_PICTURE = 1.06;
+
+/** Height of the lot's lozenge over its width. */
+export const LOT_FLATTENING = (LOT.base - LOT.middle) / LOT.halfWidth;
+
+/** How far a name may climb over the lot's near corner, as a share of the picture. */
+const CAPTION_OVERLAP = 0.1;
+
+/** Height over width of `city_wall.png`, which is as wide as the scene. */
+export const WALL_RATIO = 424 / 1640;
+
+/**
+ * Least of the wall worth drawing, as a share of its height: down to the battlements
+ * between the towers. Less is a row of loose stones on the ground.
+ */
+const MIN_WALL = 0.55;
+
+/** Smallest picture, as a share of the plot's width, before the scene scrolls. */
+const MIN_PICTURE_RATIO = 0.7;
+
+export type CityLayoutInput = {
   /** Measured height of the scrolling area, or 0 before it is known. */
   visibleHeight: number;
-  rows: number;
   /** The plot's width, as `computeSlotLayout` gives it. */
   width: number;
-  /** Room the plot leaves around its card, both sides together. */
-  inset: number;
-  /** Height the name takes at the bottom of the card. */
-  captionHeight: number;
-  /** How much taller than wide the picture may get, in points. */
-  slack: number;
+  /** Tallest name in each row, 0 in a row with no building. */
+  captions: readonly number[];
+  /** Most ground left between a name and the row under it. */
+  gap: number;
+  /** Height of the whole wall at this width. */
+  wallHeight: number;
   minTouchTarget: number;
 };
 
-/**
- * Lowest the picture may get, as a share of its width. What does
- * not fit goes under the name, and past this the walls and doors of the tallest buildings go too.
- */
-const MIN_PICTURE_RATIO = 0.7;
-
-/**
- * The plot height that puts every row in sight, or a scrolling one when that
- * would squeeze the pictures too much.
- */
-export function computePlotHeight({
-  visibleHeight,
-  rows,
-  width,
-  inset,
-  captionHeight,
-  slack,
-  minTouchTarget,
-}: PlotHeightInput): number {
-  if (visibleHeight <= 0 || width <= 0 || rows <= 0) return 0;
-
-  const pictureWidth = width - inset;
-  // Whole points, like the height it is compared with: otherwise a screen that
-  // gives exactly the minimum rounds to just under it, and scrolls.
-  const min = Math.max(
-    minTouchTarget,
-    Math.floor(pictureWidth * MIN_PICTURE_RATIO + inset + captionHeight),
-  );
-  const max = Math.max(min, pictureWidth + inset + captionHeight + slack);
-  // Whole points: a fraction lost to rounding in each row would add up to a
-  // scene that scrolls by a pixel.
-  const fitted = Math.floor(Math.min(visibleHeight / rows, max));
-
-  // Once it has to scroll there is nothing to gain from low plots: back to square.
-  return fitted >= min ? fitted : Math.max(min, width);
-}
-
-export type PictureLiftInput = {
-  /** Height the art is drawn at, over the whole width of the card. */
-  artHeight: number;
-  /** Height of the card above the name. */
-  room: number;
-  /** Where the building starts and ends, as shares of the art's height. */
-  top: number;
-  base: number;
-  /** Air that always stays between the building and the top of the card. */
-  margin: number;
+export type CityLayout = {
+  /** Side of the square picture. */
+  picture: number;
+  /** Height of each row, name included. */
+  rowHeights: number[];
+  /** Where the wall starts, or null when no room is left for it. */
+  wallTop: number | null;
 };
 
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+
+/** The shared height that spends `available`, with no row under its own minimum. */
+function levelRows(minimums: readonly number[], available: number): number {
+  const tallestFirst = [...minimums].sort((a, b) => b - a);
+  let left = available;
+  for (const [index, minimum] of tallestFirst.entries()) {
+    const level = left / (tallestFirst.length - index);
+    if (minimum <= level) return level;
+    left -= minimum;
+  }
+  return 0;
+}
+
 /**
- * How far up to draw an art too tall for its room: until the building stands on
- * the name, or until the air above it runs out. The building is never cut at the
- * top, and an art that fits does not move.
+ * The largest square picture that leaves every row in sight, with its names.
+ *
+ * Rows are equally tall while there is room; when there is not, only the ones
+ * with short names give theirs away. A last row with no name ends with its lots,
+ * and what is left under it belongs to the wall; the names climb a little over their
+ * lots when that is what the wall needs to be seen. Under the smallest picture the
+ * scene scrolls, with full-width pictures and no wall.
  */
-export function computePictureLift({ artHeight, room, top, base, margin }: PictureLiftInput): number {
-  const hidden = artHeight * base - room;
-  const air = artHeight * top - margin;
-  return Math.max(0, Math.min(hidden, air));
+export function computeCityLayout({
+  visibleHeight,
+  width,
+  captions,
+  gap,
+  wallHeight,
+  minTouchTarget,
+}: CityLayoutInput): CityLayout {
+  const rows = captions.length;
+  if (visibleHeight <= 0 || width <= 0 || rows <= 0) {
+    return { picture: 0, rowHeights: [], wallTop: null };
+  }
+
+  const isBare = captions[rows - 1] === 0;
+  const named = isBare ? captions.slice(0, -1) : captions;
+  // The whole lot is inside its own row, or a tap on its near corner would open the plot
+  // below. Under a name that holds by itself: every name is taller than what it covers.
+  const wholeLot = (picture: number) => Math.ceil(picture * LOT.base);
+  const lastLot = (picture: number) => (isBare ? wholeLot(picture) : 0);
+  const tallest = Math.max(...captions);
+  const bareRows = captions.filter((caption) => caption === 0).length;
+  const share = rows * LOT.base - (rows - bareRows) * CAPTION_OVERLAP;
+
+  const widest = Math.floor(width * MAX_PICTURE);
+  const fitted = Math.min(widest, Math.floor((visibleHeight - sum(captions) - bareRows) / share));
+  const scrolls = fitted < Math.max(width * MIN_PICTURE_RATIO, Math.min(width, minTouchTarget));
+  const picture = scrolls ? widest : fitted;
+  const roomy = Math.ceil(picture * LOT.base + tallest);
+  const lastRow = isBare ? [lastLot(picture)] : [];
+
+  if (scrolls) {
+    return { picture, rowHeights: [...named.map(() => roomy + gap), ...lastRow], wallTop: null };
+  }
+
+  // The wall is served before the ground between the rows.
+  const available = visibleHeight - lastLot(picture);
+  const spare = (available - wallHeight) / Math.max(1, named.length) - roomy;
+  const wanted = roomy + Math.floor(Math.max(0, Math.min(gap, spare)));
+  const minimums = named.map((caption) =>
+    caption === 0 ? wholeLot(picture) : picture * (LOT.base - CAPTION_OVERLAP) + caption,
+  );
+  const minWall = wallHeight * MIN_WALL;
+  const hasWall = wallHeight > 0 && sum(minimums) <= available - minWall;
+  const level = Math.min(wanted, levelRows(minimums, available - (hasWall ? minWall : 0)));
+  // Whole points: a fraction rounded up in each row would scroll by a pixel.
+  const rowHeights = [
+    ...minimums.map((minimum) => Math.floor(Math.max(minimum, level))),
+    ...lastRow,
+  ];
+
+  const left = visibleHeight - sum(rowHeights);
+  return {
+    picture,
+    rowHeights,
+    // Never with ground under it: with room to spare it stands on the bottom edge.
+    wallTop: hasWall ? visibleHeight - Math.min(left, wallHeight) : null,
+  };
 }

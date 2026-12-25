@@ -1,16 +1,16 @@
-"""Folha de prova, montagem da tela da cidade e comparação com a arte atual.
+"""Otimização dos PNG, folha de prova dos prédios e prova da cena da cidade.
 
-uso: python3 montagem.py folha PASTA_DOS_RENDERS [--chao PASTA_DO_CHAO] [--so PREFIXO ...]
-     python3 montagem.py PASTA_DOS_RENDERS CAPTURA_ATUAL.jpg [Y_FIM_DA_CENA]
-Os dois modos otimizam todos os PASTA/*-level-*.png e gravam folha.png com eles em 512, 206, 64 px
-e 64 px em cinza. O segundo, que exige os prédios do piloto, grava também mock-cidade.png e
-comparacao.png. O chão são city_ground.png e grade.json; no modo folha, sem eles, o fundo é liso.
+uso: python3 montagem.py folha PASTA_DOS_PREDIOS [--chao city_ground_3d.jpg] [--so PREFIXO ...]
+     python3 montagem.py pecas PASTA_DAS_PECAS
+     python3 montagem.py prova PASTA_DOS_PREDIOS PASTA_DAS_PECAS SAIDA.png [--tela 412x700]
+folha otimiza todos os PASTA/*-level-*.png e grava folha.png com eles em 512, 206, 64 px e 64 px em cinza;
+sem --chao, o fundo é liso. pecas otimiza lot_empty, lot_grove e city_wall. prova monta a cena em 2x, sem
+alterar os arquivos: chão em cover, 4 colunas, 15 tipos de prédio e 3 lotes vazios, arvoredo e muralha.
 """
-import argparse, json, re, sys
+import argparse, re, sys
 from pathlib import Path
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-
-ROTULO = {"palace-level-1": ("1", "Palácio"), "palace-level-2": ("2", "Palácio"), "palace-level-3": ("3", "Palácio"), "farm-level-1": ("1", "Fazenda")}
 
 
 def fonte(t, peso="Regular"):
@@ -19,33 +19,60 @@ def fonte(t, peso="Regular"):
     return f
 
 
+def paleta(im, n=256, voltas=12):
+    """Reduz a n cores RGBA por k-means em cor pré-multiplicada, sem pontilhado; a sombra suave fica no alfa."""
+    q = np.asarray(im).astype(np.float32)
+    q[..., :3] *= q[..., 3:] / 255
+    q = q.reshape(-1, 4)
+    cor, inv, peso = np.unique(np.round(q / 4).astype(np.int64) @ (1, 100, 10000, 1000000), return_inverse=True, return_counts=True)
+    p = np.stack([np.bincount(inv, q[:, i]) / peso for i in range(4)], 1)
+    w = np.sqrt(peso)                        # cor rara (ouro, azul) também ganha lugar na paleta
+    c = np.zeros((1, 4))
+    d = ((p - c[0]) ** 2).sum(1)
+    for _ in range(n - 1):                   # começa sempre pela cor mais mal representada
+        c = np.vstack([c, p[np.argmax(d * w)]])
+        d = np.minimum(d, ((p - c[-1]) ** 2).sum(1))
+    perto = lambda: np.concatenate([((b[:, None] - c) ** 2).sum(2).argmin(1) for b in np.array_split(p, len(p) // 4000 + 1)])
+    for _ in range(voltas):
+        k = perto()
+        t = np.bincount(k, w, n)
+        for i in range(4):
+            c[:, i] = np.where(t > 0, np.bincount(k, w * p[:, i], n) / np.maximum(t, 1e-9), c[:, i])
+        c[0] = 0                             # transparente puro
+    k = perto()[inv].reshape(im.height, im.width).astype(np.uint8)
+    rgb = np.clip(c[:, :3] * 255 / np.maximum(c[:, 3:], 1), 0, 255)
+    s = Image.fromarray(k, "P")
+    s.putpalette(np.round(np.hstack([rgb, c[:, 3:]])).astype(np.uint8).tobytes(), "RGBA")
+    return s
+
+
+def otimizar(f):
+    """Regrava o PNG otimizado. Acima de 240 KB, 6 bits por canal de cor; o alfa fica intacto."""
+    im = Image.open(f).convert("RGBA")
+    if f.stat().st_size > 240 * 1024:
+        r, g, b, a = im.split()
+        r, g, b = (c.point(lambda v: min(255, (v + 2) // 4 * 4)) for c in (r, g, b))
+        im = Image.merge("RGBA", (r, g, b, a))
+    tmp = f.with_suffix(".tmp")
+    im.save(tmp, format="PNG", optimize=True)
+    tmp.replace(f)
+    return im
+
+
 def carregar(pasta, prefixos=()):
-    """Otimiza e abre os prédios da pasta. Acima de 240 KB, 6 bits por canal de cor (o alfa fica intacto)."""
+    """Otimiza e abre os prédios da pasta."""
     img = {}
     for f in sorted(pasta.glob("*-level-*.png")):
         if not re.fullmatch(r"[a-z_-]+-level-\d+", f.stem) or (prefixos and not f.stem.startswith(tuple(prefixos))):
             continue
-        antes = f.stat().st_size
-        im = Image.open(f).convert("RGBA")
-        if antes > 240 * 1024:
-            r, g, b, a = im.split()
-            r, g, b = (c.point(lambda v: min(255, (v + 2) // 4 * 4)) for c in (r, g, b))
-            im = Image.merge("RGBA", (r, g, b, a))
-        tmp = f.with_suffix(".tmp")
-        im.save(tmp, format="PNG", optimize=True)
-        tmp.replace(f)
-        img[f.stem] = im
+        img[f.stem] = otimizar(f)
     if not img:
         sys.exit(f"nenhum *-level-N.png em {pasta}")
     return img
 
 
-def ler_chao(pasta):
-    return Image.open(pasta / "city_ground.png").convert("RGB"), json.loads((pasta / "grade.json").read_text())
-
-
-def folha(img, chao, grade, destino):
-    """Todos os prédios em cada tamanho, cada um sobre um lote do chão na mesma escala."""
+def folha(img, chao, destino):
+    """Todos os prédios em cada tamanho, cada um sobre um trecho do chão na mesma escala."""
     V, LARG = 10, 512 * 4 + 50
     blocos, y = [], 0
     for lado, cinza in ((512, False), (206, False), (64, False), (64, True)):
@@ -58,9 +85,9 @@ def folha(img, chao, grade, destino):
         d.text((V, y0 - 24), f"{lado} px" + (", cinza" if cinza else ""), font=fonte(18), fill=(230, 230, 230))
         for i, s in enumerate(img.values()):
             if chao:
-                k = chao.width / grade["tamanho_pt"][0]
-                cx, cy, l = [v * k for v in grade["lotes"][5 + i % 2]["celula_pt"]]
-                c = chao.crop((round(cx), round(cy), round(cx + l), round(cy + l))).resize((lado, lado), Image.LANCZOS)
+                l = chao.width // 4      # o chão tem a largura de 4 lotes
+                x, y = i % 3 * l, i % 5 * l
+                c = chao.crop((x, y, x + l, y + l)).resize((lado, lado), Image.LANCZOS)
             else:
                 c = Image.new("RGB", (lado, lado), (104, 92, 78))
             s = s.resize((lado, lado), Image.LANCZOS)
@@ -69,51 +96,30 @@ def folha(img, chao, grade, destino):
     f.save(destino, optimize=True)
 
 
-def cidade(P, CAP, fim, img, chao, grade):
-    # montagem: a captura real com a área da cena trocada
-    tela = Image.open(CAP).convert("RGB")
-    TOPO, FUNDO = 164, fim   # faixa da cena na captura, em px
-    tela.paste(chao.resize((824, 1440), Image.LANCZOS).crop((0, 0, 824, FUNDO - TOPO)), (0, TOPO))
-    p3, f1, p1, p2 = "palace-level-3", "farm-level-1", "palace-level-1", "palace-level-2"
-    ocupados = {1: p3, 2: f1, 3: p1, 4: p2, 5: f1, 6: p2, 8: p1, 9: p1, 10: f1, 12: p3, 14: p2, 15: f1}
-    OBRA = {2: "00:18:50"}            # lote com obra em andamento, como na captura
-    PAINEL, TINTA = (18, 23, 31), (236, 230, 218)     # hud.panel e texto do tema escuro
-    fonte_nome, fonte_nivel, fonte_tempo = fonte(24, "Regular"), fonte(24, "Bold"), fonte(30, "Semibold")
-    d = ImageDraw.Draw(tela)
-    celula = {g["lote"]: tuple(round(v * 2) for v in g["celula_pt"]) for g in grade["lotes"]}
-    for lote, (x, y, l) in celula.items():
-        if lote in ocupados:
-            s = img[ocupados[lote]].resize((l, l), Image.LANCZOS)
-            tela.paste(s, (x, y + TOPO), s)
-    # faixas depois de todos os prédios: opacas, no vão entre o losango e a célula de baixo
-    for lote, (x, y, l) in celula.items():
-        y += TOPO
-        cx, y0, y1 = x + l // 2, y + l - 12, y + l + 26
-        nivel, nome = ROTULO[ocupados[lote]] if lote in ocupados else ("", "Vazio")
-        wn = d.textlength(nivel, font=fonte_nivel) + 10 if nivel else 0
-        w = wn + d.textlength(nome, font=fonte_nome)
-        x0 = cx - w / 2
-        d.rounded_rectangle((x0 - 12, y0, x0 + w + 12, y1), 6, fill=PAINEL)
-        d.text((x0, (y0 + y1) / 2), nivel, font=fonte_nivel, fill=TINTA, anchor="lm")
-        d.text((x0 + wn, (y0 + y1) / 2), nome, font=fonte_nome, fill=TINTA, anchor="lm")
-        if lote not in ocupados:          # placa com "+", como no CitySlot
-            cy = round(grade["lotes"][lote - 1]["centro_pt"][1] * 2) + TOPO
-            d.rounded_rectangle((cx - 28, cy - 28, cx + 28, cy + 28), 8, fill=PAINEL)
-            d.rectangle((cx - 14, cy - 2, cx + 14, cy + 2), fill=TINTA)
-            d.rectangle((cx - 2, cy - 14, cx + 2, cy + 14), fill=TINTA)
-        if lote in OBRA:
-            w = d.textlength(OBRA[lote], font=fonte_tempo)
-            d.rounded_rectangle((x + l - w - 20, y + 4, x + l - 4, y + 44), 8, fill=PAINEL)
-            d.text((x + l - 12, y + 24), OBRA[lote], font=fonte_tempo, fill=TINTA, anchor="rm")
-    tela.save(P / "mock-cidade.png", optimize=True)
-
-    atual = Image.open(CAP).convert("RGB")
-    comp = Image.new("RGB", (824 * 2 + 60, 1830 + 90), (238, 238, 236))
-    d = ImageDraw.Draw(comp)
-    for i, (im, t) in enumerate(((atual, "Arte atual"), (tela, "Piloto 3D (montagem)"))):
-        comp.paste(im, (20 + i * 844, 70))
-        d.text((20 + i * 844, 34), t, font=fonte(34, "Semibold"), fill=(25, 28, 34), anchor="lm")
-    comp.save(P / "comparacao.png", optimize=True)
+def prova(P, pecas, destino, larg, alt):
+    """Cena em 2x, na ordem de camadas da tela."""
+    TIPOS = ["palace-level-3", "farm-level-2", "lumber-mill-level-1", "quarry-level-2",
+             "warehouse-level-1", "barracks-level-2", None, "academy-level-3",
+             "iron_mine-level-1", "stable-level-1", "marketplace-level-2", None,
+             "walls-level-1", "watchtower-level-2", "tavern-level-3", "hospital-level-1",
+             "treasury-level-2", None]
+    LINHA = 118 / 103                        # célula mais a faixa do rótulo
+    W, H = larg * 2, alt * 2
+    chao = Image.open(pecas / "city_ground_3d.jpg").convert("RGB")
+    k = max(W / chao.width, H / chao.height)
+    w, h = round(chao.width * k), round(chao.height * k)
+    x, y = (w - W) // 2, (h - H) // 2
+    tela = chao.resize((w, h), Image.LANCZOS).crop((x, y, x + W, y + H))
+    l = W // 4
+    abrir = lambda f: Image.open(f).convert("RGBA").resize((l, l), Image.LANCZOS)
+    for i in range(20):
+        n = TIPOS[i] if i < len(TIPOS) else "arvoredo"
+        s = abrir(pecas / "lot_grove.png" if n == "arvoredo" else P / f"{n}.png" if n else pecas / "lot_empty.png")
+        tela.paste(s, (i % 4 * l, round(i // 4 * l * LINHA)), s)
+    m = Image.open(pecas / "city_wall.png").convert("RGBA")
+    m = m.resize((W, round(m.height * W / m.width)), Image.LANCZOS)
+    tela.paste(m, (0, round(5 * l * LINHA)), m)
+    tela.save(destino, optimize=True)
 
 
 def conferir(img, P):
@@ -125,29 +131,33 @@ def conferir(img, P):
 
 
 def main():
-    if sys.argv[1:2] == ["folha"]:
-        p = argparse.ArgumentParser(prog="montagem.py folha")
-        p.add_argument("pasta", type=Path)
-        p.add_argument("--chao", type=Path, help="pasta com city_ground.png e grade.json (padrão: a própria pasta)")
-        p.add_argument("--so", nargs="+", default=(), metavar="PREFIXO", help="só os prédios com estes prefixos")
-        a = p.parse_args(sys.argv[2:])
-        origem = a.chao or a.pasta
-        tem = (origem / "city_ground.png").exists() and (origem / "grade.json").exists()
-        if a.chao and not tem:
-            sys.exit(f"faltam city_ground.png e grade.json em {a.chao}")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="modo", required=True)
+    f = sub.add_parser("folha")
+    f.add_argument("pasta", type=Path)
+    f.add_argument("--chao", type=Path, help="city_ground_3d.jpg")
+    f.add_argument("--so", nargs="+", default=(), metavar="PREFIXO", help="só os prédios com estes prefixos")
+    f = sub.add_parser("pecas")
+    f.add_argument("pasta", type=Path)
+    f = sub.add_parser("prova")
+    f.add_argument("predios", type=Path)
+    f.add_argument("pecas", type=Path)
+    f.add_argument("saida", type=Path)
+    f.add_argument("--tela", default="412x700", help="largura x altura em pontos")
+    a = p.parse_args()
+    if a.modo == "folha":
         img = carregar(a.pasta, a.so)
-        folha(img, *(ler_chao(origem) if tem else (None, None)), a.pasta / "folha.png")
-        return conferir(img, a.pasta)
-    if len(sys.argv) < 3:
-        sys.exit(__doc__)
-    P, CAP = Path(sys.argv[1]), Path(sys.argv[2])
-    img, (chao, grade) = carregar(P), ler_chao(P)
-    faltam = [n for n in ROTULO if n not in img]
-    if faltam:
-        sys.exit(f"a montagem da cidade precisa de: {', '.join(faltam)}")
-    folha(img, chao, grade, P / "folha.png")
-    cidade(P, CAP, int(sys.argv[3]) if len(sys.argv) > 3 else 1556, img, chao, grade)
-    conferir(img, P)
+        folha(img, Image.open(a.chao).convert("RGB") if a.chao else None, a.pasta / "folha.png")
+        conferir(img, a.pasta)
+    elif a.modo == "pecas":
+        for n in ("lot_empty", "lot_grove"):
+            otimizar(a.pasta / f"{n}.png")
+        f = a.pasta / "city_wall.png"
+        if Image.open(f).mode != "P":        # grande demais para cor cheia: 256 cores RGBA
+            paleta(Image.open(f).convert("RGBA")).save(f, optimize=True)
+        conferir({n: Image.open(a.pasta / f"{n}.png").convert("RGBA") for n in ("lot_empty", "lot_grove", "city_wall")}, a.pasta)
+    else:
+        prova(a.predios, a.pecas, a.saida, *map(int, a.tela.split("x")))
 
 
 if __name__ == "__main__":

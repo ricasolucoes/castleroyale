@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { CityData } from '@castleroyale/contracts';
 
-import { computePlotHeight, computeSlotLayout } from '@/features/city/rendering/grid';
+import { computeCityLayout, computeSlotLayout, WALL_RATIO } from '@/features/city/rendering/grid';
 import { useCitySelectionStore } from '@/features/city/state/citySelectionStore';
 import { idleHintFor, upgradeState } from '@/features/city/upgradeState';
-import { CitySlot, plotEdge, useCaptionHeight } from './CitySlot';
+import { CitySlot, usePlotCaption } from './CitySlot';
 import { CitySlotDetailSheet } from './CitySlotDetailSheet';
 import { ConstructionQueueStrip } from './ConstructionQueueStrip';
 import { Text } from '@/shared/components/Text';
@@ -16,12 +16,16 @@ import { useTranslation } from '@/i18n/useTranslation';
 /**
  * How many plots span the frame's width.
  *
- * Four, not "as many as fit": the plot is a picture of a building now, and the
- * eight ~48pt columns the old floor-division produced turned the city into a
- * sheet of icons. `computeSlotLayout` still owns the arithmetic and still drops
- * a column rather than ship an unhittable plot — this only sets the target.
+ * Four, not "as many as fit": the plot is a picture of a building, and more
+ * columns turn the city into a sheet of icons. It holds on a tablet too: there
+ * five columns give a 173pt picture and three, with six rows, a 162pt one, against
+ * 203pt with four. `computeSlotLayout` still drops a column rather than
+ * ship an unhittable plot — this only sets the target.
  */
 const PLOTS_ACROSS = 4;
+
+/** Full names on two lines stay while the picture keeps this share of the plot's width. */
+const FULL_NAME_PICTURE = 0.9;
 
 export type CitySceneProps = {
   city: CityData;
@@ -48,16 +52,6 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
     Math.max(theme.spacing['3xl'], frame.width / PLOTS_ACROSS),
     theme.minTouchTarget,
   );
-  const plotHeight = computePlotHeight({
-    visibleHeight: frame.height,
-    rows: layout.rows,
-    width: layout.tileSize,
-    inset: plotEdge(theme) * 2,
-    captionHeight: useCaptionHeight(layout.tileSize),
-    slack: theme.spacing.xs,
-    minTouchTarget: theme.minTouchTarget,
-  });
-
   // The device clock is never trusted as the source of the deadline. The skew is
   // taken when the snapshot arrived, not now: measured on each render, a city
   // kept on screen without a connection would restart its own countdowns.
@@ -66,6 +60,37 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
   const constructionByCode = new Map(
     city.constructions.map((construction) => [construction.building_code, construction]),
   );
+
+  const captionFor = usePlotCaption(layout.tileSize);
+  const wallHeight = frame.width * WALL_RATIO;
+  const layoutWith = (isShort: boolean) => {
+    const captions = Array.from({ length: layout.rows }, (_, row) =>
+      Math.max(
+        0,
+        ...city.slots
+          .slice(row * layout.columns, (row + 1) * layout.columns)
+          .map(({ building }) =>
+            building === null
+              ? 0
+              : captionFor(building, { isBuilding: constructionByCode.has(building.code), isShort })
+                  .height,
+          ),
+      ),
+    );
+    return computeCityLayout({
+      visibleHeight: frame.height,
+      width: layout.tileSize,
+      captions,
+      gap: theme.spacing.md,
+      wallHeight,
+      minTouchTarget: theme.minTouchTarget,
+    });
+  };
+  const withFullNames = layoutWith(false);
+  const usesShortNames = withFullNames.picture < layout.tileSize * FULL_NAME_PICTURE;
+  const { picture, rowHeights, wallTop } = usesShortNames ? layoutWith(true) : withFullNames;
+  const groves =
+    city.slots.length === 0 ? 0 : layout.rows * layout.columns - city.slots.length;
 
   const queueFreeAt =
     city.constructions.length > 0
@@ -118,11 +143,17 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
       flexDirection: 'row',
       flexWrap: 'wrap',
       alignContent: 'flex-start',
+      // The last lots end the scene, not the transparent foot of their pictures:
+      // on the web it would leave a few points to scroll.
+      overflow: 'hidden',
     },
     // The explicit size matters: a bundled image carries its file's own
     // 1024x1024 as a default style, which beats the insets of `absoluteFill`
     // and made the scene scroll past the last plot into empty ground.
     groundArt: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+    // Cut by the bottom edge of the scene, never stretched to it nor past it.
+    wall: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },
+    grove: { width: layout.tileSize, height: rowHeights.at(-1), alignItems: 'center' },
     // In flow above the scene, like the queue below it: a panel floating here
     // hid the first row of plots and their timers at every scroll position.
     identity: {
@@ -176,12 +207,21 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
           <Image
             testID="city-ground"
             // eslint-disable-next-line @typescript-eslint/no-require-imports
-            source={require('../../../../assets/city/city_ground.png')}
+            source={require('../../../../assets/city/city_ground_3d.jpg')}
             resizeMode="cover"
             style={styles.groundArt}
           />
-          {plotHeight > 0 &&
-            city.slots.map((slot) => {
+          {wallTop !== null && (
+            <View testID="city-wall" pointerEvents="none" style={[styles.wall, { top: wallTop }]}>
+              <Image
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                source={require('../../../../assets/city/city_wall.png')}
+                style={{ width: frame.width, height: wallHeight }}
+              />
+            </View>
+          )}
+          {picture > 0 &&
+            city.slots.map((slot, index) => {
               const construction = slot.building
                 ? (constructionByCode.get(slot.building.code) ?? null)
                 : null;
@@ -191,7 +231,9 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
                   key={slot.slot}
                   slot={slot}
                   size={layout.tileSize}
-                  height={plotHeight}
+                  height={rowHeights[Math.floor(index / layout.columns)] ?? 0}
+                  picture={picture}
+                  usesShortName={usesShortNames}
                   isBuilding={construction !== null}
                   canUpgrade={upgradeStates.get(slot.slot) === 'ready'}
                   isSelected={selectedSlot === slot.slot}
@@ -202,6 +244,24 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, onRefresh }:
                 />
               );
             })}
+          {/* What the last row has over: trees, so the scene does not end in a hole. */}
+          {picture > 0 &&
+            Array.from({ length: groves }, (_, index) => (
+              <View
+                key={index}
+                testID="city-grove"
+                aria-hidden
+                importantForAccessibility="no-hide-descendants"
+                pointerEvents="none"
+                style={styles.grove}
+              >
+                <Image
+                  // eslint-disable-next-line @typescript-eslint/no-require-imports
+                  source={require('../../../../assets/city/lot_grove.png')}
+                  style={{ width: picture, height: picture }}
+                />
+              </View>
+            ))}
         </View>
       </ScrollView>
 

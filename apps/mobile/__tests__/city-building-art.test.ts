@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BUILDING_ART_BOUNDS, getBuildingArtBounds } from '../src/features/city/buildingArtBounds';
 import { getBuildingAsset } from '../src/features/city/buildingAssets';
+import { LOT, WALL_RATIO } from '../src/features/city/rendering/grid';
 
 const FEATURE = join(__dirname, '../src/features/city');
+const CITY = join(__dirname, '../assets/city');
 
 /** Every `require` of `buildingAssets.ts`: a bundled image does not know its own file here. */
 const arts = [
@@ -14,59 +15,87 @@ const arts = [
   ),
 ].flatMap(([, code, levels]) =>
   [...levels!.matchAll(/(\d+): require\('([^']+)'\)/g)].map(
-    ([, level, file]) => [code!, Number(level), file!] as const,
+    ([, level, file]) => [code!, Number(level), join(FEATURE, file!)] as const,
   ),
 );
 
 /**
- * The rule written over the table. In a Node of its own: inside Jest the same
- * decoding takes twenty times longer. `pngjs` comes with Expo, which reads the
- * app icon with it.
+ * Size of each file, and the last row and the sides of what is solid in it, as
+ * shares. In a Node of its own: inside Jest the same decoding takes twenty times
+ * longer. `pngjs` comes with Expo, which reads the app icon with it.
  */
 const MEASURE = `
   const { readFileSync } = require('node:fs');
   const { PNG } = require('pngjs');
-  const bounds = process.argv.slice(1).map((file) => {
+  const found = process.argv.slice(1).map((file) => {
     const { width, height, data } = PNG.sync.read(readFileSync(file));
-    const isDrawn = (row) => {
-      for (let x = 0; x < width; x += 1) if (data[(row * width + x) * 4 + 3] > 40) return true;
-      return false;
-    };
-    let top = 0;
-    while (top < height && !isDrawn(top)) top += 1;
-    let base = height;
-    while (base > top && !isDrawn(base - 1)) base -= 1;
-    return [top / height, base / height];
+    let [left, right, base] = [width, 0, 0];
+    for (let y = 0; y < height; y += 1)
+      for (let x = 0; x < width; x += 1)
+        if (data[(y * width + x) * 4 + 3] > 150) {
+          left = Math.min(left, x);
+          right = Math.max(right, x + 1);
+          base = y + 1;
+        }
+    return { width, height, cornerAlpha: data[3], left: left / width, right: right / width, base: base / height };
   });
-  console.log(JSON.stringify(bounds));
+  console.log(JSON.stringify(found));
 `;
 
-describe('building art bounds', () => {
-  it('has one entry for each art, and none to spare', () => {
-    expect(arts.length).toBeGreaterThan(0);
-    for (const [code, level] of arts) {
+type Measured = {
+  width: number;
+  height: number;
+  cornerAlpha: number;
+  left: number;
+  right: number;
+  base: number;
+};
+
+function measure(files: readonly string[]): Measured[] {
+  return JSON.parse(
+    execFileSync(process.execPath, ['-e', MEASURE, ...files], { cwd: __dirname, encoding: 'utf8' }),
+  ) as Measured[];
+}
+
+describe('city art', () => {
+  it('comes from the folder of the 3D pictures', () => {
+    expect(arts).toHaveLength(54);
+    for (const [code, level, file] of arts) {
       expect(getBuildingAsset(code, level)).not.toBeNull();
-      expect(BUILDING_ART_BOUNDS[code]?.[level - 1]).toBeDefined();
+      expect(file.startsWith(join(CITY, 'buildings'))).toBe(true);
     }
-    expect(Object.values(BUILDING_ART_BOUNDS).flat()).toHaveLength(arts.length);
   });
 
-  it('matches the files', () => {
-    const files = arts.map(([, , file]) => join(FEATURE, file));
-    const measured = JSON.parse(
-      execFileSync(process.execPath, ['-e', MEASURE, ...files], { cwd: __dirname, encoding: 'utf8' }),
-    ) as [number, number][];
-    expect(measured).toHaveLength(arts.length);
-    const redrawn = arts.filter(([code, level], index) => {
-      const bounds = getBuildingArtBounds(code, level);
-      // A hundredth of the art is 2pt on the largest plot, inside the margin left to it.
-      return bounds.some((share, side) => Math.abs(share - measured[index]![side]!) > 0.01);
+  it('shares one transparent square and one lot, which the scene draws by', () => {
+    const files = [...arts.map(([, , file]) => file), join(CITY, 'lot_empty.png')];
+    const measured = measure(files);
+    const strays = files.filter((_, index) => {
+      const { width, height, cornerAlpha, left, right, base } = measured[index]!;
+      return (
+        width !== 512 ||
+        height !== 512 ||
+        cornerAlpha !== 0 ||
+        // A lot is as wide as its kerb, or a little less when it has a fence instead.
+        left < 0.5 - LOT.halfWidth - 0.01 ||
+        right > 0.5 + LOT.halfWidth + 0.01 ||
+        Math.abs((left + right) / 2 - 0.5) > 0.02 ||
+        base > LOT.base + 0.01 ||
+        base < LOT.base - 0.05
+      );
     });
-    expect(redrawn).toEqual([]);
+    expect(strays).toEqual([]);
   }, 30_000);
 
-  it('gives no air to an art nobody measured', () => {
-    expect(getBuildingArtBounds('unknown', 1)).toEqual([0, 1]);
-    expect(getBuildingArtBounds('barracks', 99)).toEqual([0, 1]);
+  it('knows the shape of the wall, which is drawn as wide as the scene', () => {
+    const [wall] = measure([join(CITY, 'city_wall.png')]);
+    expect(wall!.height / wall!.width).toBeCloseTo(WALL_RATIO);
+    // The stones reach both sides: a gap there would show the ground through the wall.
+    expect(wall!.left).toBe(0);
+    expect(wall!.right).toBe(1);
+  });
+
+  it('has no picture left on the old folder', () => {
+    const source = readFileSync(join(FEATURE, 'buildingAssets.ts'), 'utf8');
+    expect(source).not.toMatch(/assets\/buildings\//);
   });
 });

@@ -79,7 +79,7 @@ gerador de imagens integrado, com prompts versionados ao lado de cada PNG.
 O cliente Expo empacota e usa os assets concretos: `apps/mobile/assets/game/castle-hero.jpg`
 na entrada, `apps/mobile/assets/game/village-house.jpg` no detalhe de lote vazio,
 `apps/mobile/assets/game/royal-guard.png` e `apps/mobile/assets/game/legendary-sword.png`
-na tela militar, e os 54 renders de `apps/mobile/assets/buildings/` no detalhe
+na tela militar, e os 54 renders de `apps/mobile/assets/city/buildings/` no detalhe
 dos prédios da cidade. Os quatro arquivos de mundo aparecem na galeria
 cartográfica como referência visual, enquanto o mapa em runtime permanece
 baseado nos tiles e marcadores autoritativos do servidor.

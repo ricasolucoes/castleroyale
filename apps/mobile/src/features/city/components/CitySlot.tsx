@@ -1,77 +1,78 @@
 import { useState } from 'react';
-import {
-  Image,
-  Pressable,
-  useWindowDimensions,
-  View,
-  type ImageSourcePropType,
-  type ImageURISource,
-} from 'react-native';
+import { Image, Pressable, useWindowDimensions, View } from 'react-native';
 import type { CitySlot as CitySlotData } from '@castleroyale/contracts';
 
-import { getBuildingArtBounds } from '@/features/city/buildingArtBounds';
 import { getBuildingAsset } from '@/features/city/buildingAssets';
-import { computePictureLift } from '@/features/city/rendering/grid';
+import { measureCaption, MIN_NAME_SIZE, type Caption } from '@/features/city/rendering/caption';
+import { LOT, LOT_FLATTENING } from '@/features/city/rendering/grid';
 import { selectionFeedback } from '@/shared/feedback/haptics';
-import { Badge } from '@/shared/components/Badge';
 import { Text } from '@/shared/components/Text';
-import { Timer } from '@/shared/components/Timer';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useTheme, type AppTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
+import { PlotTimer } from './PlotTimer';
 import { UpgradeArrow } from './UpgradeArrow';
 
-/**
- * Below this the plot is a token, not a picture: a name caption at 12pt inside
- * a tile this small leaves no room for the picture.
- * The name is still on the accessibility label at every size.
- */
-const CAPTION_MIN_TILE = 76;
-
-/**
- * Width of a name on one line, in ems, from four letter widths. Never under the
- * real width in San Francisco, the widest system font we ship on: a name that
- * passes here fits. `onTextLayout` would measure it, but not on web, and only
- * after a first frame with the wrong name.
- */
-function captionEms(name: string): number {
-  let ems = 0;
-  for (const letter of name) {
-    if (/[ijlIíÍ ]/.test(letter)) ems += 0.27;
-    else if (/[frt]/.test(letter)) ems += 0.375;
-    else if (/[mwMW]/.test(letter)) ems += 0.875;
-    else ems += letter === letter.toLowerCase() ? 0.58 : 0.71;
-  }
-  return ems;
-}
-
-/** Room around the card, and the width of each stroke of a selected plot. */
-export function plotEdge(theme: AppTheme): number {
+/** Padding of the plates, and the width of each stroke of a selected plot. */
+function plotEdge(theme: AppTheme): number {
   return theme.spacing.xs / 2;
 }
 
-/** Height of the name's plate on a plot this wide, 0 when it has none. */
-export function useCaptionHeight(size: number): number {
-  const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const { lineHeight } = theme.typography[useIsTablet() ? 'body' : 'caption'];
-  return size >= CAPTION_MIN_TILE ? lineHeight * fontScale + plotEdge(theme) * 2 : 0;
+/** Widest plate on a plot: two neighbours always leave ground between them. */
+function plateWidth(theme: AppTheme, size: number): number {
+  return size - theme.spacing.xs;
 }
 
-/** Width over height. On the web a bundled image already is its own description. */
-function ratioOf(asset: ImageSourcePropType): number {
-  const { width, height } =
-    typeof asset === 'number' ? Image.resolveAssetSource(asset) : (asset as ImageURISource);
-  return width && height ? width / height : 1;
+type Building = NonNullable<CitySlotData['building']>;
+type CaptionOptions = { isBuilding: boolean; isShort: boolean };
+
+/**
+ * The one measure of a plate: the scene reserves the row by it and the plot draws
+ * it. A short name (`building_captions.*`) is only for a scene with no room for
+ * two lines, or for a name that would leave three with its countdown.
+ */
+export function usePlotCaption(size: number) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const isTablet = useIsTablet();
+  const name = theme.typography[isTablet ? 'body' : 'caption'];
+  const timer = theme.typography[isTablet ? 'heading' : 'numeric'];
+  const scaled = ({ size: fontSize, lineHeight }: { size: number; lineHeight: number }) => ({
+    size: fontSize * fontScale,
+    lineHeight: lineHeight * fontScale,
+  });
+  const metrics = {
+    width: plateWidth(theme, size) - theme.spacing.xs * 2,
+    gap: theme.spacing.sm,
+    padding: plotEdge(theme) * 2,
+    text: scaled(name),
+    timer: scaled(timer),
+  };
+
+  return (building: Building, { isBuilding, isShort }: CaptionOptions): Caption => {
+    const measure = (label: string) =>
+      measureCaption(`${building.level} ${label}`, isBuilding ? '00:00:00' : null, metrics);
+    const full = measure(t(building.name_key));
+    if (!full.text.includes('\n') || !(isShort || isBuilding)) return full;
+    // `t` echoes a missing key.
+    const shortKey = `building_captions.${building.code}`;
+    const shortName = t(shortKey);
+    return shortName === shortKey ? full : measure(shortName);
+  };
 }
 
 export type CitySlotTileProps = {
   slot: CitySlotData;
   /** Width of the plot. */
   size: number;
-  /** As tall as wide when not given. */
+  /** Height of the plot. Room for the picture and the whole name when not given. */
   height?: number;
+  /** Side of the square picture. As wide as the plot when not given. */
+  picture?: number;
+  /** The scene has no room for names on two lines. */
+  usesShortName?: boolean;
   isBuilding: boolean;
   /**
    * The city allows the upgrade, by the same rule as the building's sheet. Without
@@ -92,7 +93,9 @@ export type CitySlotTileProps = {
 export function CitySlot({
   slot,
   size,
-  height = size,
+  height: givenHeight,
+  picture = size,
+  usesShortName = false,
   isBuilding,
   canUpgrade = false,
   constructionFinishTimestamp,
@@ -105,8 +108,7 @@ export function CitySlot({
   const isTablet = useIsTablet();
   const isOffline = useIsDeviceOffline();
   const [timerWidth, setTimerWidth] = useState(0);
-  const captionVariant = isTablet ? 'body' : 'caption';
-  const captionType = theme.typography[captionVariant];
+  const captionFor = usePlotCaption(size);
   const building = slot.building;
 
   const accessibilityLabel =
@@ -120,134 +122,74 @@ export function CitySlot({
         );
 
   // The generated artwork for this building at this level. Buildings without a
-  // rendered level fall back to the category glyph rather than to nothing —
-  // the catalogue grows faster than the art does.
+  // rendered level fall back to the category glyph on an empty lot rather than to
+  // nothing — the catalogue grows faster than the art does.
   const artwork = building === null ? null : getBuildingAsset(building.code, building.level);
-  const captionHeight = useCaptionHeight(size);
+  const caption =
+    building === null ? null : captionFor(building, { isBuilding, isShort: usesShortName });
 
-  // The ground is the same mid-brown art in both themes, and no accent stands
-  // off all of it. A selected plot gets two strokes: the outer one against the
-  // ground, the accent against the outer one and the card. The outer one takes
-  // the place of the padding, so the plot keeps its size.
+  const lotHeight = picture * LOT.base;
+  const height = givenHeight ?? lotHeight + (caption?.height ?? 0);
+
   const isLight = theme.name === 'light';
   const edge = plotEdge(theme);
   const selectedColor = isLight ? theme.color.accent.bronze : theme.color.accent.gold;
-
-  // The full name whenever the plot is wide enough for it. `building_captions.*`
-  // only has the names some phone is too narrow for; `t` echoes a missing key.
-  let captionText = '';
-  if (building !== null) {
-    captionText = t(building.name_key);
-    const captionWidth = size - edge * 4;
-    if (captionEms(captionText) * captionType.size > captionWidth) {
-      const shortKey = `building_captions.${building.code}`;
-      const shortName = t(shortKey);
-      if (shortName !== shortKey) captionText = shortName;
-    }
-  }
-
-  // Absolute children are placed from inside the card's border. What is laid
-  // over the art gives that border back, or it jumps when the plot is selected.
-  const borderInset = isSelected ? edge : 0;
-
-  // `cover` over the room above the name, but held to the top: `resizeMode` can
-  // only centre, and would cut the towers and flags of a plot lower than wide.
-  // What does not fit is taken from the air above the building, and only then
-  // from its base, under the name. The size is the plot's own, so the art does
-  // not shrink inside the strokes of a selected plot.
-  const artRatio = artwork === null ? 1 : ratioOf(artwork);
-  const cardWidth = size - edge * 2;
-  const artRoom = height - edge * 2 - captionHeight;
-  const artHeight = Math.max(artRoom, cardWidth / artRatio);
-  const artWidth = artHeight * artRatio;
-  const [artTop, artBase] =
-    building === null ? [0, 1] : getBuildingArtBounds(building.code, building.level);
-  const artLift = computePictureLift({
-    artHeight,
-    room: artRoom,
-    top: artTop,
-    base: artBase,
-    margin: theme.spacing.xs,
-  });
-
+  const strokeColor = isLight ? theme.color.surface.raised : theme.color.hud.panel;
+  const ink = isSelected ? theme.color.text.inverse : theme.color.text.primary;
   const spareTouch = (side: number) => Math.max(0, (theme.minTouchTarget - side) / 2);
 
-  // Selection also fills the caption, so it reads by lightness and not by hue.
-  // One line of fixed height, so the arrow or the timer above it never moves.
-  const caption = building !== null && captionHeight > 0 && (
-    <View
-      style={{
-        justifyContent: 'center',
-        height: captionHeight,
-        paddingHorizontal: edge,
-        backgroundColor: isSelected ? selectedColor : theme.color.hud.panel,
-      }}
-    >
-      <Text
-        variant={captionVariant}
-        numberOfLines={1}
-        // Gives back the player's enlargement when it does not fit, never the
-        // token's own size.
-        adjustsFontSizeToFit
-        minimumFontScale={Math.min(1, 1 / fontScale)}
-        color={isSelected ? theme.color.text.inverse : theme.color.text.primary}
-        style={{ textAlign: 'center' }}
-      >
-        {captionText}
-      </Text>
-    </View>
-  );
-
-  // The arrow is no taller on a phone than the timer that takes its place: the
-  // whole plot is the target, so the plate only has to be read.
-  const arrowSize = isTablet ? theme.spacing['2xl'] : theme.typography.numeric.lineHeight;
-
-  // An 80pt plot, three digits of hours or the player's enlargement can leave the
-  // timer too wide. Only then it shrinks, to the room inside the two strokes of a
-  // selected plot, so it keeps its size when the plot is selected.
-  const timerRoom = size - edge * 4;
-  const timerScale = timerWidth > timerRoom ? timerRoom / timerWidth : 1;
-
-  const plate = {
-    marginRight: edge,
-    marginBottom: edge,
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.color.hud.panel,
+  // The ground is the same mid-brown art in both themes, and no accent stands off
+  // all of it. The kerb of a selected lot gets two strokes: the outer one against
+  // the ground, the accent against the outer one and the lot. A square on its
+  // corner, flattened as the camera flattens the lot, and under the picture: the
+  // building covers what is behind it.
+  const lozenge = (reach: number, color: string) => {
+    const side = (picture * LOT.halfWidth + reach) * Math.SQRT2;
+    return (
+      <View
+        testID="city-slot-selection"
+        style={{
+          position: 'absolute',
+          left: (size - side) / 2,
+          top: picture * LOT.middle - side / 2,
+          width: side,
+          height: side,
+          backgroundColor: color,
+          transform: [{ scaleY: LOT_FLATTENING }, { rotate: '45deg' }],
+        }}
+      />
+    );
   };
 
-  // The timer goes where the arrow was: a plot never has both.
-  const action = (isBuilding ? constructionFinishTimestamp !== null : canUpgrade) && (
-    // Wider than the plot, so the timer is measured on one line instead of wrapping.
-    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginLeft: -size }}>
-      {isBuilding && constructionFinishTimestamp !== null ? (
-        <View
-          testID="city-slot-timer"
-          onLayout={(event) => setTimerWidth(event.nativeEvent.layout.width)}
-          style={{
-            ...plate,
-            // At 80pt the digits alone take almost the whole width.
-            paddingHorizontal: isTablet ? theme.spacing.xs : edge,
-            transform: [{ scale: timerScale }],
-            transformOrigin: 'right bottom',
-          }}
-        >
-          <Timer targetTimestamp={constructionFinishTimestamp} isLarge={isTablet} />
-        </View>
-      ) : (
-        <View
-          testID="city-slot-upgrade"
-          style={{
-            ...plate,
-            // An icon's own line is taller than its glyph, and would grow the plate.
-            height: arrowSize,
-            justifyContent: 'center',
-            paddingHorizontal: edge,
-          }}
-        >
-          <UpgradeArrow size={arrowSize} />
-        </View>
-      )}
-    </View>
+  // The arrow is no taller on a phone than the digits of a timer: the whole plot is
+  // the target, so the plate only has to be read.
+  const arrowSize = isTablet ? theme.spacing['2xl'] : theme.typography.numeric.lineHeight;
+
+  // Three digits of hours or the player's enlargement can leave the timer wider
+  // than the plot. Only then it shrinks.
+  const widestPlate = plateWidth(theme, size);
+  const timerRoom = widestPlate - theme.spacing.xs * 2;
+  const timerScale = timerWidth > timerRoom ? timerRoom / timerWidth : 1;
+  const showsTimer = isBuilding && constructionFinishTimestamp !== null;
+  const isInline = caption?.isInline ?? false;
+  // The measure of a name errs on the wide side by a point or two, which is air on the
+  // screen: the widest names get their box from the padding, or they could wrap in it.
+  const captionWidth = caption?.width ?? 0;
+  const isWide = captionWidth + theme.spacing.xs * 2 > widestPlate;
+  const captionPadding = isWide ? (widestPlate - captionWidth) / 2 : theme.spacing.xs;
+
+  const plateColor = isSelected ? selectedColor : theme.color.hud.panel;
+  const nameVariant = isTablet ? 'body' : 'caption';
+  const nameSize = theme.typography[nameVariant].size * (caption?.scale ?? 1);
+  const level = building !== null && (
+    <Text
+      testID="city-slot-level"
+      variant={nameVariant}
+      color={ink}
+      style={{ fontSize: nameSize, fontWeight: theme.typography.numeric.weight }}
+    >
+      {String(building.level)}
+    </Text>
   );
 
   return (
@@ -265,109 +207,168 @@ export function CitySlot({
         selectionFeedback();
         onPress(slot.slot);
       }}
-      style={{
-        width: size,
-        height,
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: isSelected ? 0 : edge,
-        borderWidth: isSelected ? edge : 0,
-        borderColor: isLight ? theme.color.surface.raised : theme.color.hud.panel,
-        borderRadius: theme.radius.md + edge,
-      }}
+      style={{ width: size, height }}
     >
       {({ pressed }) => (
-        <View
-          style={{
-            flex: 1,
-            alignSelf: 'stretch',
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderRadius: theme.radius.md,
-            overflow: 'hidden',
-            // An empty plot is surveyed ground: a dashed outline over the
-            // terrain. An occupied one is a plinth the building stands on.
-            // Neither is an opaque card any more — the generated ground the
-            // scene draws underneath used to be completely hidden by these.
-            borderWidth: isSelected ? edge : building === null ? 1 : 0,
-            borderStyle: building === null && !isSelected ? 'dashed' : 'solid',
-            borderColor: isSelected
-              ? selectedColor
-              : isLight
-                ? theme.color.surface.raised
-                : theme.color.text.primary,
-            backgroundColor: building === null ? 'transparent' : theme.color.bg.sunken,
-            opacity: pressed ? 0.75 : 1,
-          }}
-        >
-          {/* Nothing on an empty plot, not even a plus sign: building there is
-              not available yet. */}
-          {building !== null && (
+        <View style={{ flex: 1, opacity: pressed ? 0.75 : 1 }}>
+          {isSelected && (
             <>
-              {artwork === null ? (
-                <Image
-                  source={
-                    building.category === 'core'
-                      // eslint-disable-next-line @typescript-eslint/no-require-imports
-                      ? require('../../../../assets/city/slot_category_core.png')
-                      // eslint-disable-next-line @typescript-eslint/no-require-imports
-                      : require('../../../../assets/city/slot_category_economy.png')
-                  }
-                  style={{
-                    width: theme.spacing.xl,
-                    height: theme.spacing.xl,
-                    tintColor: theme.color.text.secondary,
-                  }}
-                  resizeMode="contain"
-                />
-              ) : (
-                <Image
-                  accessibilityLabel={t('city.building_image_accessibility', {
-                    building: t(building.name_key),
-                  })}
-                  source={artwork}
-                  style={{
-                    position: 'absolute',
-                    top: -artLift - borderInset,
-                    left: (cardWidth - artWidth) / 2 - borderInset,
-                    width: artWidth,
-                    height: artHeight,
-                  }}
-                  resizeMode="cover"
-                />
-              )}
-
-              {/* Level, always. Across from the arrow and the timer, so they never meet. */}
-              <View
-                testID="city-slot-level"
-                style={{
-                  position: 'absolute',
-                  top: edge - borderInset,
-                  left: edge - borderInset,
-                }}
-              >
-                <Badge
-                  variant="neutral"
-                  isLarge={isTablet}
-                  label={String(building.level)}
-                  style={{ paddingVertical: 0 }}
-                />
-              </View>
-
-              {/* Stacked on the caption, not laid over it, or it would cover the name. */}
-              <View
-                testID="city-slot-footer"
-                style={{
-                  position: 'absolute',
-                  left: -borderInset,
-                  right: -borderInset,
-                  bottom: -borderInset,
-                }}
-              >
-                {action}
-                {caption}
-              </View>
+              {lozenge(edge * 4, strokeColor)}
+              {lozenge(edge * 2.5, selectedColor)}
             </>
+          )}
+
+          {/* Nothing on an empty lot, not even a plus sign: building there is not
+              available yet. */}
+          <Image
+            testID="city-slot-art"
+            accessibilityLabel={
+              building !== null && artwork !== null
+                ? t('city.building_image_accessibility', { building: t(building.name_key) })
+                : undefined
+            }
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            source={artwork ?? require('../../../../assets/city/lot_empty.png')}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: (size - picture) / 2,
+              width: picture,
+              height: picture,
+            }}
+            resizeMode="contain"
+          />
+
+          {building !== null && artwork === null && (
+            <View
+              style={{
+                position: 'absolute',
+                top: picture * LOT.middle - theme.spacing.lg,
+                left: size / 2 - theme.spacing.lg,
+                padding: theme.spacing.xs,
+                borderRadius: theme.radius.sm,
+                backgroundColor: theme.color.hud.panel,
+              }}
+            >
+              <Image
+                source={
+                  building.category === 'core'
+                    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+                      require('../../../../assets/city/slot_category_core.png')
+                    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+                      require('../../../../assets/city/slot_category_economy.png')
+                }
+                style={{
+                  width: theme.spacing.xl,
+                  height: theme.spacing.xl,
+                  tintColor: theme.color.text.secondary,
+                }}
+                resizeMode="contain"
+              />
+            </View>
+          )}
+
+          {/* As tall as the lot, or less when the row is lower than the lot and the
+              name: then the plate climbs over the near corner. */}
+          <View testID="city-slot-lot" style={{ flexBasis: lotHeight, flexShrink: 1, minHeight: 0 }}>
+            {canUpgrade && !isBuilding && (
+              <View
+                testID="city-slot-upgrade"
+                style={{
+                  position: 'absolute',
+                  right: theme.spacing.xs,
+                  bottom: edge,
+                  // An icon's own line is taller than its glyph, and would grow the plate.
+                  height: arrowSize,
+                  justifyContent: 'center',
+                  borderRadius: theme.radius.sm,
+                  backgroundColor: theme.color.hud.panel,
+                }}
+              >
+                <UpgradeArrow size={arrowSize} />
+              </View>
+            )}
+            {/* A tab on the plate, over the ground beside the lot's near corner. It takes
+                no height from the rows, so the pictures keep their size. */}
+            {caption?.isLevelApart && (
+              <View
+                testID="city-slot-level-tab"
+                style={{
+                  position: 'absolute',
+                  left: (size - widestPlate) / 2,
+                  bottom: 0,
+                  paddingHorizontal: theme.spacing.xs,
+                  borderTopLeftRadius: theme.radius.sm,
+                  borderTopRightRadius: theme.radius.sm,
+                  backgroundColor: plateColor,
+                }}
+              >
+                {level}
+              </View>
+            )}
+          </View>
+
+          {/* Selection also fills the plate, so it reads by lightness and not by hue. */}
+          {building !== null && caption !== null && (
+            <View
+              testID="city-slot-caption"
+              style={{
+                flexShrink: 0,
+                flexDirection: isInline ? 'row' : 'column',
+                alignItems: 'center',
+                alignSelf: 'center',
+                columnGap: theme.spacing.sm,
+                maxWidth: widestPlate,
+                minWidth:
+                  isWide || caption.isLevelApart
+                    ? widestPlate
+                    : showsTimer && !isInline
+                      ? timerWidth * timerScale + theme.spacing.xs * 2
+                      : undefined,
+                paddingHorizontal: captionPadding,
+                paddingVertical: edge,
+                borderRadius: theme.radius.sm,
+                borderTopLeftRadius: caption.isLevelApart ? 0 : theme.radius.sm,
+                backgroundColor: plateColor,
+              }}
+            >
+              <Text
+                testID="city-slot-name"
+                variant={nameVariant}
+                numberOfLines={2}
+                // A net for a font wider than the measure, never the first answer.
+                adjustsFontSizeToFit
+                minimumFontScale={Math.min(1, MIN_NAME_SIZE / (nameSize * fontScale))}
+                color={ink}
+                style={{ textAlign: 'center', fontSize: nameSize }}
+              >
+                {caption.isLevelApart ? (
+                  caption.text
+                ) : (
+                  <>
+                    {level}
+                    {caption.text.slice(String(building.level).length)}
+                  </>
+                )}
+              </Text>
+
+              {showsTimer && (
+                // Wider than the plate, so the timer is measured on one line.
+                <View style={isInline ? undefined : { alignItems: 'center', marginHorizontal: -size }}>
+                  <View
+                    testID="city-slot-timer"
+                    onLayout={(event) => setTimerWidth(event.nativeEvent.layout.width)}
+                    style={{ transform: [{ scale: timerScale }] }}
+                  >
+                    <PlotTimer
+                      targetTimestamp={constructionFinishTimestamp}
+                      isLarge={isTablet}
+                      color={ink}
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
           )}
         </View>
       )}

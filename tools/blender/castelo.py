@@ -1,7 +1,7 @@
-"""Arte 3D pré-renderizada do Castle Royale (piloto).
+"""Arte 3D pré-renderizada do Castle Royale.
 
 Um script, uma câmera, uma luz, uma escala e uma paleta para todos os prédios
-e para o chão. Uso no README.md desta pasta.
+e para as peças da cidade (cidade.py). Uso no README.md desta pasta.
 
 Escala: 10 unidades = largura de um lote na tela (1/4 da largura da cidade).
 Eixos locais de um prédio: frente = -Y (face esquerda na tela, iluminada),
@@ -17,7 +17,7 @@ palha, reboco, folha, pano, metal, terra, grama, agua, vidro, luz. Sem TIPO, a c
 sai lisa, com variação de tom por peça. Módulo com erro é ignorado com aviso, e só
 impede os prédios dele.
 """
-import argparse, datetime, glob, hashlib, importlib.util, json, math, os, random, sys, time, traceback, types
+import argparse, datetime, glob, hashlib, importlib.util, math, os, random, subprocess, sys, time, traceback, types
 from contextlib import contextmanager
 
 import bpy
@@ -29,12 +29,7 @@ CELULA = 10.0            # unidades por lote na tela
 SEN_ELEV = 0.6           # seno da elevação da câmera (36,87 graus)
 COS_ELEV = 0.8
 BASE = 3.5               # altura, na tela, do centro do lote acima da borda de baixo da célula
-LADO_LOTE = 6.35         # lado do lote no chão
 SOL = Vector((-0.62, -0.34, 0.86)).normalized()   # direção de onde vem o sol
-CHAO_PT = (412, 720)     # chão da cidade em pontos
-COLUNAS, LINHAS = 4, 5
-PASSO_LINHA = CELULA * 118 / 103   # célula + 15 pt livres para o rótulo sob o lote
-LOTES = 18                # o resto da última linha vira pomar
 
 COR = {                  # paleta única (linear aproximada, fator de base)
     "pedra": ((.70, .59, .44), (.53, .43, .305), (.23, .18, .13)),
@@ -66,6 +61,7 @@ COR = {                  # paleta única (linear aproximada, fator de base)
     "flor_azul": (.13, .20, .62),
     "legume": (.70, .22, .04),
 }
+CALCADA = (.074, .083, .083)   # calçamento: escuro e frio, para guias claras e prédios marrons se destacarem
 TIPO = {"patio": "grama"}   # cor nova -> acabamento; preenchido pelos módulos de predios/
 
 
@@ -976,187 +972,6 @@ PREDIOS = {"palace-level-1": palacio_1, "palace-level-2": palacio_2, "palace-lev
 ESCALA = {"palace-level-1": 1.07, "palace-level-2": .98, "palace-level-3": .93}
 
 
-# ------------------------------------------------------------------ chão
-def centro_lote(col, lin):
-    """Centro do lote em unidades de mundo (x, y) com a câmera do chão."""
-    alt = CHAO_PT[1] / CHAO_PT[0] * COLUNAS * CELULA
-    sx = (col + .5) * CELULA - COLUNAS * CELULA / 2
-    sy = alt / 2 - (lin * PASSO_LINHA + CELULA - BASE)
-    return sx, sy / SEN_ELEV
-
-
-def chao():
-    m = Malha(55)
-    m.faces("calcada", [(-26, -75, 0), (26, -75, 0), (26, 75, 0), (-26, 75, 0)], [(0, 1, 2, 3)])
-    R = m.r
-    for l in range(LINHAS):
-        for c in range(COLUNAS):
-            x, y = centro_lote(c, l)
-            if l * COLUNAS + c >= LOTES:
-                with m.em(x, y, 0, -45):
-                    for i in range(3):
-                        for j in range(3):
-                            a, b = (i - 1) * 2 + R.uniform(-.25, .25), (j - 1) * 2 + R.uniform(-.25, .25)
-                            m.arvore(a, b, R.uniform(1.8, 2.3), R.uniform(.7, .9))
-                    capim(m, 6.4, 260)
-                continue
-            with m.em(x, y, 0, -45):
-                m.caixa("terra_lote", (0, 0, -.05), (LADO_LOTE, LADO_LOTE, .1), .02)
-                m.meio_fio(LADO_LOTE, alt=.22, larg=.3, passo=.62)
-                for sx in (-1, 1):
-                    for sy in (-1, 1):
-                        m.caixa("bloco_escuro", (sx * LADO_LOTE / 2, sy * LADO_LOTE / 2, 0), (.5, .5, .32), .06)
-                for _ in range(26):
-                    a, b = R.uniform(-2.9, 2.9), R.uniform(-2.9, 2.9)
-                    q = R.uniform(.05, .14)
-                    m.caixa("bloco_escuro", (a, b, .03), (q, q * .8, q * .6), .03, torto=3)
-                capim(m, LADO_LOTE - .5, 60, lambda a, b: max(abs(a), abs(b)) < 2.35)
-    passo = PASSO_LINHA / SEN_ELEV
-    # poucos canteiros, só nos cruzamentos: sob o lote o espaço é do rótulo
-    # (linha, coluna do cruzamento): 0 árvore, 1 ciprestes, 2 chafariz, 3 moitas
-    canteiros = {(-1, 1): 1, (-1, 4): 0, (0, 0): 0, (1, 2): 2, (1, 4): 3, (2, 0): 1, (3, 2): 2, (3, 4): 0}
-
-    def cruzamento(l, c):
-        x, y = centro_lote(c, l)
-        return x - CELULA / 2, y - passo / 2
-
-    for (l, c), k in canteiros.items():
-        with m.em(*cruzamento(l, c), 0, -45):
-            m.caixa("grama_chao", (0, 0, -.05), (2.7, 2.7, .16), .03)
-            m.meio_fio(2.7, alt=.16, larg=.2, passo=.5, mat="bloco_escuro")
-            if k == 0:
-                m.arvore(0, 0, 2.5, .95)
-                for q in ((.85, -.85), (-.8, -.8), (.8, .8)):
-                    m.arbusto(*q, .28, flores=8, z=.1)
-            elif k == 1:
-                m.cipreste(-.55, .55, 2.3, .34, .1)
-                m.cipreste(.6, .75, 1.7, .28, .1)
-                m.arbusto(.45, -.5, .42, flores=14, z=.1)
-                m.arbusto(-.75, -.6, .3, "folha_escura", z=.1)
-            elif k == 2:
-                for a in range(6):
-                    t = a * 1.047
-                    m.arbusto(math.cos(t) * .8, math.sin(t) * .8, .3, flores=12, z=.1)
-                m.cil("bloco", (0, 0, .1), .45, .38, .4, 14)
-                m.cil("bloco", (0, 0, .5), .16, .13, .7, 12)
-                m.cil("bloco", (0, 0, 1.2), .2, .46, .22, 14)
-                m.arbusto(0, 0, .26, flores=10, z=1.35)
-            else:
-                m.arbusto(-.5, .4, .5, "folha", 8, z=.1)
-                m.arbusto(.6, -.3, .36, "folha_escura", 0, z=.1)
-                m.arbusto(.2, .85, .3, flores=8, z=.1)
-                m.cipreste(.75, .6, 1.9, .3, .1)
-            capim(m, 2.5, 90)
-    def poco(x, y):
-        for i in range(12):
-            with m.em(x, y, 0, 30 * i):
-                m.caixa("bloco", (.62, 0, 0), (.26, .34, .55), .05)
-        m.cil("escuro", (x, y, .3), .55, .55, .02, 16)
-        for q in (-1, 1):
-            m.caixa("madeira", (x + q * .62, y, .3), (.14, .14, 1.3), .02)
-        m.viga("madeira", (x - .62, y, 1.25), (x + .62, y, 1.25), .1)
-        with m.em(x, y, 0):
-            for g in (0, 180):
-                with m.em(rot=g):
-                    m.telhas("ardosia", (-.9, -.7, 1.45), (.9, -.7, 1.45), (.9, 0, 2.05), (-.9, 0, 2.05))
-
-    def banca(x, y, rot):
-        with m.em(x, y, 0, rot):
-            m.caixa("madeira_clara", (0, 0, .5), (1.7, .8, .08), .02)
-            for a in (-.75, .75):
-                for b in (-.4, .4):
-                    m.caixa("madeira", (a, b, 0), (.1, .1, 1.5 if b < 0 else 1.8), .02)
-            for i in range(6):
-                q = -.9 + i * .3
-                m.faces("azul" if i % 2 else "flor", [(q, -.65, 1.42), (q + .3, -.65, 1.42), (q + .3, .5, 1.85), (q, .5, 1.85)], [(0, 1, 2, 3)], tom=.5)
-            for i in range(16):
-                m.bola(R.choice(["legume", "folha_clara", "palha"]), (R.uniform(-.7, .7), R.uniform(-.3, .25), .63), .09, 7)
-
-    poco(*cruzamento(2, 3))
-    x, y = cruzamento(0, 3)
-    banca(x, y, -45)
-    m.barril(x + 1.3, y - .6, 0, .2, .5)
-    x, y = cruzamento(3, 1)
-    with m.em(x, y):
-        m.carroca(0, 0, 25)
-    for l in range(LINHAS):                      # moitas nas quinas do lote
-        for c in range(COLUNAS):
-            x, y = centro_lote(c, l)
-            for q in (-1, 1):
-                if R.random() < .4:
-                    m.arbusto(x + q * R.uniform(2.8, 3.4), y - R.uniform(2.3, 2.8), R.uniform(.24, .4), R.choice(["folha", "folha_escura"]))
-    # capim solto entre as pedras
-    with m.em():
-        for _ in range(1800):
-            x, y = R.uniform(-20, 20), R.uniform(-60, 60)
-            for _ in range(3):
-                a, h = R.uniform(0, 6.28), R.uniform(.08, .2)
-                dx, dy = math.cos(a), math.sin(a)
-                bx, by = x + R.gauss(0, .09), y + R.gauss(0, .09)
-                m.faces("grama", [(bx - dy * .025, by + dx * .025, 0), (bx + dy * .025, by - dx * .025, 0), (bx + dx * h * .6, by + dy * h * .6, h)], [(0, 1, 2)])
-    # muralha com portão, embaixo
-    alt = CHAO_PT[1] / CHAO_PT[0] * COLUNAS * CELULA
-    yw = (alt / 2 - 66.0) / SEN_ELEV
-    esc = 2.1
-    with m.em(0, yw, 0, 0, esc):
-        L = 21 / esc
-        for a, b in ((-L, -1.2), (1.2, L)):
-            m.muro((a, 0), (b, 0), 1.7, .75, 3)
-        with m.em(0, -.05):
-            m.caixa("pedra", (0, 0, 0), (2.2, 1.0, 2.15), .03)
-            with m.em(0, -.5, .02):
-                m.portao(1.15, 1.6)
-            m.caixa("bloco", (0, 0, 2.15), (2.2, 1.15, .1), .03)
-            m.ameias((-1, -.52), (1, -.52), 2.25, .2, .27, .27)
-        for s in (-1, 1):
-            with m.em(s * 1.5, -.1):
-                m.torre_r(.62, 2.55)
-                m.cil("pedra", (0, 0, 2.55), .56, .56, .5, 24)
-                m.agulha(.86, 1.35, 3.0, 14)
-                with m.em(0, -.62, 0):
-                    m.estandarte(.5, 1.25, 2.1)
-            with m.em(s * 5.4, -.1):
-                m.torre_q(1.25, 2.15)
-                with m.em(0, -.625, 0):
-                    m.estandarte(.46, 1.05, 1.95)
-            with m.em(s * 9.3, -.1):
-                m.torre_r(.8, 2.6)
-                m.cil("pedra", (0, 0, 2.6), .7, .7, .4, 24)
-                m.agulha(1.05, 1.35, 2.95, 14)
-        lajes(m, -.75, .75, -9, -.6, .4)
-    for i in range(14):
-        x = -18.5 + i * 2.85
-        if abs(x) > 3.2:
-            q = yw + 5.6 + R.uniform(-.3, .3)
-            if i % 3:
-                m.cipreste(x, q, R.uniform(2.2, 3.0), .42)
-            else:
-                m.arbusto(x, q, .55, flores=12)
-    # mata do lado de fora
-    m.faces("grama_chao", [(-26, -75, .02), (26, -75, .02), (26, yw - .8, .02), (-26, yw - .8, .02)], [(0, 1, 2, 3)])
-    for _ in range(2600):
-        x, y = R.uniform(-20, 20), yw - R.uniform(1.5, 17)
-        if abs(x) > 1.9:
-            with m.em(x, y, .02, 0, 2.0):
-                capim(m, .1, 1)
-    for _ in range(125):
-        x, y = R.uniform(-20, 20), yw - 2.2 - 14 * R.random() ** .75
-        if abs(x) < 2.6:
-            continue
-        k = R.random()
-        if k < .3:
-            m.arvore(x, y - 1.5, R.uniform(2.1, 3.1), R.uniform(1.0, 1.5))
-        elif k < .45:
-            m.cipreste(x, y, R.uniform(1.9, 2.9), R.uniform(.35, .45))
-        elif k < .6:
-            for _ in range(3):
-                q = R.uniform(.4, .9)
-                m.caixa("bloco_escuro", (x + R.uniform(-.6, .6), y + R.uniform(-.4, .4), 0), (q, q * .8, q * .6), q * .22, torto=3)
-        else:
-            m.arbusto(x, y, R.uniform(.4, .75), R.choice(["folha", "folha_escura"]), R.choice([0, 0, 10]))
-    return m
-
-
 # ------------------------------------------------------------------ materiais
 class Nos:
     def __init__(self, mat):
@@ -1299,29 +1114,21 @@ def material(nome, simples=False):
     elif nome == "calcada":
         d = N.n("VectorMath", {"operation": "ADD"}, i0=pos, i1=N.n("VectorMath", {"operation": "SCALE"}, i0=N.n("TexNoise", Vector=pos, Scale=1.4).outputs[1], Scale=.25).outputs[0]).outputs[0]
         d = N.n("Mapping", i0=d, Rotation=(0., 0., math.radians(45))).outputs[0]
-        cor = esc(cor, .48)                       # mais escura que a pedra dos prédios
-        borda = N.n("TexVoronoi", {"feature": "DISTANCE_TO_EDGE"}, Vector=d, Scale=1.6, Randomness=.6).outputs[0]
-        cel = N.n("TexVoronoi", Vector=d, Scale=1.6, Randomness=.6).outputs["Color"]
+        cor = CALCADA                             # fundo: pouco contraste entre as pedras
+        borda = N.n("TexVoronoi", {"feature": "DISTANCE_TO_EDGE"}, Vector=d, Scale=1.6, Randomness=.85).outputs[0]
+        cel = N.n("TexVoronoi", Vector=d, Scale=1.6, Randomness=.85).outputs["Color"]
         r = N.n("SeparateColor", i0=cel).outputs[0]
-        c = N.mistura(r, esc(cor, .86), esc(cor, 1.12))
-        c = N.mistura(N.faixa(r, .8, .82, 0, .3), c, (.113, .095, .07))
-        c = N.mistura(N.faixa(ruido(9.), .5, .75, 0, .3), c, esc(cor, .65))
-        junta = N.faixa(borda, .03, .12)
-        c = N.mistura(junta, (.062, .056, .044), c)
-        # distância (em losango) até o lote mais próximo decide rua ou grama
-        x0, y0 = centro_lote(0, 0)
-        sx = N.n("SeparateXYZ", i0=pos)
-        eixo = lambda v, o, q: N.conta("ABSOLUTE", N.conta("MULTIPLY", N.conta("SUBTRACT", N.conta("FLOORED_MODULO", N.conta("ADD", N.conta("DIVIDE", N.conta("SUBTRACT", v, o), q), .5), 1.), .5), q))
-        dist = N.conta("ADD", eixo(sx.outputs[0], x0, CELULA), eixo(sx.outputs[1], y0, PASSO_LINHA / SEN_ELEV))
-        dist = N.conta("ADD", dist, N.conta("MULTIPLY", N.conta("SUBTRACT", ruido(1.1, 5., r=.65), .5), 3.4))
-        yf = centro_lote(0, LINHAS - 1)[1] - PASSO_LINHA / SEN_ELEV / 2
-        dist = N.conta("ADD", dist, N.conta("MULTIPLY", N.conta("LESS_THAN", sx.outputs[1], yf), 9.))
-        gasto = N.conta("MAXIMUM", N.faixa(dist, 7.0, 6.4), N.conta("MULTIPLY", N.faixa(ruido(.42, 5.), .56, .66), N.faixa(ruido(3., 5.), .35, .6)))
-        g = N.mistura(N.faixa(ruido(2.4, 6., r=.7), .32, .68), esc(COR["grama"], .5), esc(COR["grama"], 1.05))
-        g = N.mistura(N.faixa(ruido(.8, 5.), .47, .60), g, esc(COR["terra"], .6))
+        c = N.mistura(r, esc(cor, .88), esc(cor, 1.12))
+        c = N.mistura(N.faixa(ruido(.16, 3.), .35, .65, .22, 0.), c, esc(cor, .6))   # manchas largas de tom
+        c = N.mistura(N.faixa(ruido(9.), .5, .75, 0, .25), c, esc(cor, .75))
+        c = N.mistura(N.faixa(borda, .03, .12), esc(cor, .58), c)
+        # musgo em manchas pequenas e irregulares, mais forte nas juntas
+        mancha = N.conta("MULTIPLY", N.faixa(ruido(.33, 5.), .56, .72), N.faixa(ruido(2.6, 5.), .38, .62))
+        gasto = N.conta("MULTIPLY", mancha, N.faixa(borda, .30, .04, .32, .8))
+        g = N.mistura(N.faixa(ruido(2.4, 6., r=.7), .32, .68), esc(COR["grama"], .6), esc(COR["grama"], 1.0))
         c = N.mistura(gasto, c, g)
-        bump = N.conta("ADD", N.conta("MULTIPLY", N.faixa(borda, .02, .2), N.conta("SUBTRACT", 1., gasto)), N.conta("MULTIPLY", ruido(12.), .25))
-        forca = .35
+        bump = N.conta("ADD", N.faixa(borda, .02, .2), N.conta("MULTIPLY", ruido(12.), .25))
+        forca = .25
     elif nome == "vidro":            # âmbar de dia: luz interna fraca, com manchas; cor de módulo não emite
         c = N.mistura(N.faixa(ruido(2.2), .35, .65), esc(cor, .5), esc(cor, 1.25))
         rug = .3
@@ -1437,14 +1244,21 @@ def gravar(a, caminho):
 
 
 def render_predio(nome, a):
+    return render_alfa(nome, a, PREDIOS[nome], (a.res, a.res), CELULA, BASE, -45, ESCALA.get(nome, 1))
+
+
+def render_alfa(nome, a, modelo, px, larg, base, rot, escala, lados=True):
+    """PNG transparente com sombra no alfa. larg = unidades na largura; base = altura, na imagem, da
+    origem do modelo; lados=False não atenua a sombra nas laterais (peça que vai de borda a borda)."""
     k = a.super
-    sc = cena(a.res * k, a.res * k, CELULA, CELULA / 2 - BASE, a.amostras, a.cpu)
-    m = PREDIOS[nome]()
-    objs = criar(m, -45, nome)
+    alt = larg * px[1] / px[0]
+    sc = cena(px[0] * k, px[1] * k, larg, alt / 2 - base, a.amostras, a.cpu)
+    m = modelo()
+    objs = criar(m, rot, nome)
     for o in objs:
-        o.scale = [ESCALA.get(nome, 1)] * 3
+        o.scale = [escala] * 3
     tmp = os.path.join(a.saida, f".{nome}")
-    bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 0, -.03))
+    bpy.ops.mesh.primitive_plane_add(size=max(40, larg * 2), location=(0, 0, -.03))
     pl = bpy.context.object
     pl.is_shadow_catcher = True
     sc.render.filepath = tmp + "-t.png"
@@ -1459,8 +1273,10 @@ def render_predio(nome, a):
     os.remove(tmp + "-o.png")
     h, w = T.shape[:2]
     yy, xx = np.mgrid[0:h, 0:w]
-    x, y = (xx + .5) / w * CELULA - CELULA / 2, (yy + .5) / h * CELULA - BASE
-    d = np.minimum.reduce([CELULA / 2 - np.abs(x), y + BASE, CELULA - BASE - y])
+    x, y = (xx + .5) / w * larg - larg / 2, (yy + .5) / h * alt - base
+    d = np.minimum(y + base, alt - base - y)
+    if lados:
+        d = np.minimum(d, larg / 2 - np.abs(x))
     f = np.clip((d - .15) / 1.2, 0, 1)
     f = f * f * (3 - 2 * f)
     ao = O[..., 3]
@@ -1473,7 +1289,7 @@ def render_predio(nome, a):
     s = np.zeros((*alfa.shape, 4), np.float32)
     s[..., :3] = np.clip(P / np.maximum(alfa, 1e-4)[..., None], 0, 1) * (alfa > 0)[..., None]
     s[..., 3] = alfa
-    borda = max(ao[:k].max(), ao[-k:].max(), ao[:, :k].max(), ao[:, -k:].max())
+    borda = max(ao[:k].max(), ao[-k:].max(), *((ao[:, :k].max(), ao[:, -k:].max()) if lados else ()))
     if borda > .02:
         print(f"AVISO {nome} encosta na borda da imagem: reduza a ESCALA ou o modelo", file=sys.stderr, flush=True)
     gravar(s, os.path.join(a.saida, nome + ".png"))
@@ -1495,28 +1311,26 @@ def exportar(objs, caminho):
                               export_texcoords=False, export_animations=False, export_cameras=False, export_lights=False)
 
 
-def render_chao(a):
-    W, H = CHAO_PT[0] * a.escala_chao, CHAO_PT[1] * a.escala_chao
-    sc = cena(round(W), round(H), COLUNAS * CELULA, 0, a.amostras, a.cpu)
+def render_peca(nome, a):
+    p = PECAS[nome]
+    if not p.get("opaca"):
+        return render_alfa(nome, a, p["modelo"], p["px"], p["larg"], p["base"], p.get("rot", 0), p.get("escala", 1), p.get("lados", True))
+    sc = cena(*p["px"], p["larg"], 0, a.amostras, a.cpu)
     sc.render.film_transparent = False
-    sc.render.image_settings.color_mode = "RGB"
-    objs = criar(chao(), 0, "city_ground")
-    sc.render.filepath = os.path.join(a.saida, "city_ground.png")
+    sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "JPEG", "RGB"
+    sc.render.image_settings.quality = p["qualidade"]
+    objs = criar(p["modelo"](), 0, nome)
+    sc.render.filepath = os.path.join(a.saida, nome + ".jpg")
     bpy.ops.render.render(write_still=True)
-    pt = CHAO_PT[0] / COLUNAS
-    grade = {"imagem": "city_ground.png", "tamanho_pt": CHAO_PT, "tamanho_px": [round(W), round(H)], "lote_pt": pt, "colunas": COLUNAS, "linhas": LINHAS,
-             "nota": "centro = ponto do chão no centro do losango; celula = quadrado do prédio (canto superior esquerdo e lado), em pt a 412 de largura",
-             "lotes": [{"lote": l * COLUNAS + c + 1, "coluna": c, "linha": l, "centro_pt": [round((c + .5) * pt, 2), round((l * PASSO_LINHA / CELULA + 1 - BASE / CELULA) * pt, 2)],
-                        "celula_pt": [round(c * pt, 2), round(l * PASSO_LINHA / CELULA * pt, 2), pt]} for l in range(LINHAS) for c in range(COLUNAS) if l * COLUNAS + c < LOTES]}
-    json.dump(grade, open(os.path.join(a.saida, "grade.json"), "w"), ensure_ascii=False, indent=1)
     if a.glb:
-        exportar(objs, os.path.join(a.glb, "city_ground.glb"))
+        exportar(objs, os.path.join(a.glb, nome + ".glb"))
     return sum(len(o.data.polygons) for o in objs)
 
 
 TIPOS = {"pedra", "bloco", "telha", "madeira", "tabua", "palha", "reboco", "folha", "pano", "metal", "terra", "grama", "agua", "vidro", "luz"}
 FALHAS = {}              # módulo -> erro resumido
-ORIGEM = {}              # prédio -> arquivo do módulo
+ORIGEM = {}              # prédio ou peça -> arquivo do módulo
+PECAS = {}               # peças da cena da cidade, de cidade.py
 
 
 def carregar_modulos():
@@ -1560,35 +1374,52 @@ def carregar_modulos():
         if getattr(mod, "ESCALA", None) is not ESCALA:
             ESCALA.update(getattr(mod, "ESCALA", {}))
         ORIGEM.update({k: f for k in pr})
+    import cidade
+    PECAS.update(cidade.PECAS)
+    ORIGEM.update({k: cidade.__file__ for k in PECAS})
+
+
+def versao(raiz, fontes):
+    """Commit do código e se os arquivos usados têm alteração ainda não commitada."""
+    git = lambda *x: subprocess.run(["git", "-C", raiz, *x], capture_output=True, text=True).stdout.strip()
+    c = git("rev-parse", "--short", "HEAD")
+    if not c:
+        return "fora do git"
+    return f"`{c}`" + (" mais alterações ainda não commitadas nesses scripts; vale o SHA-256" if git("status", "--porcelain", "--", *fontes) else "")
 
 
 def proveniencia(nome, a, seg):
-    """nome.prompt.md ao lado do PNG."""
+    """nome.prompt.md ao lado da imagem."""
     sha = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()[:16]
     aqui = os.path.abspath(__file__)
     fontes = [aqui] + ([ORIGEM[nome]] if nome in ORIGEM else [])
     raiz = os.path.dirname(os.path.dirname(os.path.dirname(aqui)))
-    desc = (PREDIOS[nome].__doc__ or "Prédio do Castle Royale.").strip().splitlines()[0]
-    linhas = [f"# {nome}.png", "", desc, "",
+    p = PECAS.get(nome)
+    opaca = p and p.get("opaca")
+    w, h = p["px"] if p else (a.res, a.res)
+    desc = ((p["modelo"] if p else PREDIOS[nome]).__doc__ or "Prédio do Castle Royale.").strip().splitlines()[0]
+    linhas = [f"# {nome}.{'jpg' if opaca else 'png'}", "", desc, "",
               "- **Origem:** modelo e materiais procedurais, sem imagem gerada por IA, sem malha nem textura de terceiros",
               "- **Script:** " + ", ".join(f"`CastleRoyale/{os.path.relpath(f, raiz)}` (SHA-256 começa em `{sha(f)}`)" for f in fontes),
+              f"- **Commit:** {versao(raiz, fontes)}",
               f"- **Blender:** {bpy.app.version_string}, Cycles na {'CPU, 4 threads' if a.cpu else 'GPU'}, denoise OpenImageDenoise",
               f"- **Data:** {datetime.date.today().isoformat()}",
-              f"- **Parâmetros:** `{nome} --res {a.res} --super {a.super} --amostras {a.amostras}{' --cpu' if a.cpu else ''} --saida PASTA`",
-              f"- **Saída:** {a.res}x{a.res} RGBA, renderizado em {a.res * a.super} e reduzido; sombra no alfa",
-              f"- **Tempo do render:** {seg:.1f} s",
-              "- **Pós-processamento:** `tools/blender/montagem.py` regrava o PNG otimizado; acima de 240 KB arredonda a cor para 6 bits por canal, sem mexer no alfa", ""]
-    open(os.path.join(a.saida, nome + ".prompt.md"), "w").write("\n".join(linhas))
+              f"- **Parâmetros:** `{nome}{'' if p else f' --res {a.res}'}{'' if opaca else f' --super {a.super}'} --amostras {a.amostras}{' --cpu' if a.cpu else ''} --saida PASTA`",
+              f"- **Saída:** {w}x{h} JPEG, qualidade {p['qualidade']}" if opaca else f"- **Saída:** {w}x{h} RGBA, renderizado em {w * a.super}x{h * a.super} e reduzido; sombra no alfa",
+              f"- **Tempo do render:** {seg:.1f} s"]
+    if not opaca:
+        pos = "reduz a peça a uma paleta de 256 cores RGBA" if p and p.get("paleta") else "regrava o PNG otimizado; acima de 240 KB arredonda a cor para 6 bits por canal, sem mexer no alfa"
+        linhas.append(f"- **Pós-processamento:** `tools/blender/montagem.py` {pos}")
+    open(os.path.join(a.saida, nome + ".prompt.md"), "w").write("\n".join(linhas) + "\n")
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("alvos", nargs="+", help="nomes dos prédios (deste arquivo ou de predios/), chao ou tudo")
+    p.add_argument("alvos", nargs="+", help="nomes dos prédios (deste arquivo ou de predios/), das peças de cidade.py, cidade (todas as peças) ou tudo")
     p.add_argument("--saida", required=True)
     p.add_argument("--res", type=int, default=512)
     p.add_argument("--super", type=int, default=2, help="superamostragem por eixo")
     p.add_argument("--amostras", type=int, default=48)
-    p.add_argument("--escala-chao", type=float, default=2)
     p.add_argument("--glb", help="pasta para exportar os .glb")
     p.add_argument("--cpu", action="store_true")
     a = p.parse_args(sys.argv[sys.argv.index("--") + 1:])
@@ -1596,22 +1427,21 @@ def main():
     if a.glb:
         os.makedirs(a.glb, exist_ok=True)
     carregar_modulos()
-    alvos = [*PREDIOS, "chao"] if a.alvos == ["tudo"] else a.alvos
-    faltam = [x for x in alvos if x != "chao" and x not in PREDIOS]
+    alvos = [*PREDIOS, *PECAS] if a.alvos == ["tudo"] else [y for x in a.alvos for y in (PECAS if x == "cidade" else [x])]
+    faltam = [x for x in alvos if x not in PREDIOS and x not in PECAS]
     if faltam:
         quebrados = "".join(f"\n  predios/{k}.py não carregou: {v}" for k, v in FALHAS.items())
-        sys.exit(f"ERRO prédio não encontrado: {', '.join(faltam)}\n  disponíveis: {', '.join(PREDIOS)}, chao{quebrados}")
+        sys.exit(f"ERRO prédio não encontrado: {', '.join(faltam)}\n  disponíveis: {', '.join([*PREDIOS, *PECAS])}{quebrados}")
     erros = []
     for alvo in alvos:
         t = time.time()
         try:
-            n = render_chao(a) if alvo == "chao" else render_predio(alvo, a)
+            n = render_peca(alvo, a) if alvo in PECAS else render_predio(alvo, a)
         except Exception:
             traceback.print_exc()
             erros.append(alvo)
             continue
-        if alvo != "chao":
-            proveniencia(alvo, a, time.time() - t)
+        proveniencia(alvo, a, time.time() - t)
         print(f"PRONTO {alvo} faces={n} tempo={time.time() - t:.1f}s", flush=True)
     if erros or (a.alvos == ["tudo"] and FALHAS):
         sys.exit(f"ERRO sem render: {', '.join(erros) or 'módulos ' + ', '.join(FALHAS)}")
