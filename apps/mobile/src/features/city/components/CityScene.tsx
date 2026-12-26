@@ -29,8 +29,8 @@ const FULL_NAME_PICTURE = 0.9;
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const STREETS = {
-  a: require('../../../../assets/city/city_street_a.png'),
-  b: require('../../../../assets/city/city_street_b.png'),
+  a: require('../../../../assets/city/via_alta.png'),
+  b: require('../../../../assets/city/via_baixa.png'),
 };
 const EDGES = {
   left: require('../../../../assets/city/edge_grove_a.png'),
@@ -101,10 +101,14 @@ const District = memo(function District({
   paved: boolean;
   vacant: boolean;
 }) {
-  const east = index % 2 === 0;
-  const extent = side * (vacant ? 0.74 : 0.54 + (index % 3) * 0.09);
-  const diameter = side * 1.13;
-  const narrow = index % 4 === 1;
+  // One verge per lane. Neighbouring gardens used to occupy the same gap.
+  const pair = LOTS_ACROSS * 2 - 1;
+  const longRow = index % pair < LOTS_ACROSS;
+  const east = Math.floor(index / pair) % 2 === (longRow ? 0 : 1);
+  const conifers = vacant && index % 3 === 0;
+  const narrow = conifers || (!vacant && index % 3 === 1);
+  const extent = side * (vacant ? 0.96 : narrow ? 0.9 : 0.68 + (index % 3) * 0.07);
+  const diameter = side * (longRow ? 1.16 : 1.08);
   const width = narrow ? extent / 2 : extent;
   return (
     <>
@@ -122,10 +126,10 @@ const District = memo(function District({
       )}
       <Piece
         testID="district-garden"
-        source={narrow ? EDGES.left : GROVE}
+        source={conifers ? EDGES.right : narrow ? EDGES.left : GROVE}
         rect={{
-          left: x + (east ? 0.34 : -0.34) * side - width / 2,
-          top: y - side * (vacant ? 0.1 : 0.06) - extent * 0.76,
+          left: x + (east ? 1 : -1) * (vacant ? 0.25 : 0.41) * side - width / 2,
+          top: y - side * (vacant ? 0.12 : 0.055) - extent * 0.76,
           width,
           height: extent,
         }}
