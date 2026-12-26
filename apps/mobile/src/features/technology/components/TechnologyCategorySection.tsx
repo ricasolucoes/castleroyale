@@ -9,6 +9,7 @@ import { useTheme, type AppTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
 import { TechnologyNodeCard } from './TechnologyNodeCard';
+import { technologyPictureSize } from './TechnologyPicture';
 
 export type TechnologyCategorySectionProps = {
   category: string;
@@ -38,32 +39,39 @@ const CARDS_PER_ROW = 2;
 
 /**
  * The narrowest card that still holds the longest single word of any catalogue
- * name ("Weaponsmithing", "fortificaciones") between its padding and border.
- * Only the word grows with the system's font size.
+ * name ("Weaponsmithing", "fortificaciones"), and the picture beside the level.
+ * Only the text grows with the system's font size.
  *
- * On a tablet the word shares its line with the icon, the level and the state's badge.
+ * On a tablet the word shares its line with both.
  */
 export function minTechnologyCardWidth(
   spacing: AppTheme['spacing'],
   fontScale: number,
   isLarge = false,
 ): number {
+  const picture = technologyPictureSize(spacing, isLarge);
+  const badgePadding = (spacing.sm + 1) * 2;
+
   if (!isLarge) {
     const longestWord = spacing['3xl'] * 2 + spacing.lg;
-    return Math.ceil(longestWord * fontScale) + (spacing.sm + 1) * 2;
+    const level = spacing.lg + spacing.xs;
+    return (
+      Math.max(
+        Math.ceil(longestWord * fontScale),
+        picture + spacing.xs + Math.ceil(level * fontScale) + badgePadding,
+      ) +
+      (spacing.sm + 1) * 2
+    );
   }
 
   const longestWord = spacing['3xl'] * 4;
   const level = spacing['2xl'];
-  const icon = spacing['2xl'] + spacing.sm;
-  const levelPadding = spacing.sm + (spacing.sm + 1) * 2;
-  const stateBadge = spacing.xs + spacing.xl;
   return (
     Math.ceil((longestWord + level) * fontScale) +
-    icon +
-    levelPadding +
-    stateBadge +
-    (spacing.md + 1) * 2
+    picture +
+    badgePadding +
+    spacing.sm * 4 +
+    2
   );
 }
 
@@ -106,6 +114,8 @@ export function TechnologyCategorySection({
 
   const cardWidth = isLarge ? width : technologyCardWidth(width, minCardWidth, theme.spacing.sm);
 
+  const iconSize = theme.spacing[isLarge ? '2xl' : 'xl'];
+
   return (
     <View
       onLayout={onLayout}
@@ -114,8 +124,10 @@ export function TechnologyCategorySection({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: isLarge ? theme.spacing.sm : theme.spacing.xs }}>
         <MaterialCommunityIcons
           name={technologyCategoryIcon(category)}
-          size={isLarge ? theme.spacing['2xl'] : theme.spacing.xl}
+          size={iconSize}
           color={theme.color.text.secondary}
+          // An icon's own line is taller than its glyph, and than the title beside it.
+          style={{ lineHeight: iconSize }}
         />
         <Text accessibilityRole="header" variant={isLarge ? 'title' : 'heading'}>
           {t(`technology.category_${category}`)}

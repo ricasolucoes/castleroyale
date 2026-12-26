@@ -89,13 +89,16 @@ export default function TechnologyTreeScreen() {
     CATEGORY_ORDER.find((category) => technologies.some((tech) => tech.category === category)) ??
     null;
 
-  const paddingBottom = insets.bottom + theme.spacing['2xl'];
   // Neither height depends on the strip or on an open sheet, so hiding the strip
   // cannot bring it back.
   const isMeasured = bodyHeight > 0 && treeHeight > 0;
-  const showsStrip = !isMeasured || theme.spacing.lg + treeHeight + paddingBottom > bodyHeight;
-  // The strip already brings part of the gap above the tree.
-  const treePadding = { top: showsStrip ? theme.spacing.sm : theme.spacing.lg, bottom: paddingBottom };
+  const showsStrip = !isMeasured || theme.spacing.lg * 2 + treeHeight + insets.bottom > bodyHeight;
+  // The strip already brings part of the gap above the tree. A tree that scrolls ends
+  // well clear of the edge; one that is whole on screen has the same gap on both sides.
+  const treePadding = {
+    top: theme.spacing[showsStrip ? 'sm' : 'lg'],
+    bottom: insets.bottom + theme.spacing[showsStrip ? '2xl' : 'lg'],
+  };
   const cardAboveSheet = useCardAboveSheet({
     openCode: selected?.code ?? null,
     paddingTop: treePadding.top,
@@ -217,7 +220,7 @@ export default function TechnologyTreeScreen() {
     : minTechnologyCardWidth(theme.spacing, window.fontScale);
   const columns = columnsOf(minCardWidth, isLarge ? 1 : 2);
 
-  function trackCategory({ contentOffset, layoutMeasurement }: NativeScrollEvent) {
+  function trackCategory({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) {
     const scrolled = contentOffset.y;
     if (chosen.current) {
       const left = Math.abs(chosen.current.y - scrolled);
@@ -247,6 +250,10 @@ export default function TechnologyTreeScreen() {
         break;
       }
       top = category;
+    }
+    // The last title never reaches the top of the view: the end of the scroll is its place.
+    if (scrolled + layoutMeasurement.height >= contentSize.height - 1) {
+      top = CATEGORY_ORDER.findLast((category) => category in sectionOffsets.current) ?? top;
     }
     setScrolledCategory(top);
   }
@@ -364,8 +371,7 @@ export default function TechnologyTreeScreen() {
                 flexWrap: 'wrap',
                 // A short category keeps its own height beside a taller one.
                 alignItems: 'flex-start',
-                columnGap: sectionGap,
-                rowGap: isLarge ? theme.spacing.xl : sectionGap,
+                gap: sectionGap,
               }}
             >
               {CATEGORY_ORDER.map((category) => (

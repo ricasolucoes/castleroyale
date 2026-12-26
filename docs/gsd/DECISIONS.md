@@ -234,3 +234,15 @@ the mark takes its room from there and leaves 8pt on each side instead of 2.
 the busy label touched the outline. Growing only while busy would move the notice.
 **Impact:** Every button sized by its label is 8pt wider. Full-width ones look the same.
 **ADR:** none needed.
+
+### 2026-12-26 — Phase 10 — A technology is shown by its picture
+
+**Type:** Change
+**What:** `10-UI-SPEC.md` allowed only icons on the research tree. Each technology now has
+a rendered picture, on its card and in its sheet (`technologyArt.ts`), and the glyph per
+technology is gone: a code the app does not know shows its category's. `logistics`,
+`construction` and `siege` have new category glyphs, with no truck, wrench or crosshair.
+**Why:** Sixteen equal boxes with system glyphs read as a form, beside a city of 3D buildings.
+**Impact:** Phase 10's Assets section and §C's card content. The four states and their shapes
+are unchanged; the state badge now sits under the level.
+**ADR:** none needed.

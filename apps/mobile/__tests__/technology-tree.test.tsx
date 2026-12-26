@@ -16,11 +16,16 @@ import {
   chipRow,
   stripOffset,
 } from '../src/features/technology/components/CategoryJumpStrip';
+import { technologyArt } from '../src/features/technology/technologyArt';
 import { offsetToReveal } from '../src/features/technology/useCardAboveSheet';
 import {
   minTechnologyCardWidth,
   technologyCardWidth,
 } from '../src/features/technology/components/TechnologyCategorySection';
+import {
+  sheetPictureSize,
+  technologyPictureSize,
+} from '../src/features/technology/components/TechnologyPicture';
 import { useTechnologySelectionStore } from '../src/features/technology/state/technologySelectionStore';
 
 // Same mock artifact as city-scene.test.tsx and building-upgrade.test.tsx: the
@@ -371,8 +376,8 @@ describe('TechnologyTreeScreen', () => {
     });
 
     it.each([
-      [1.18, 24],
-      [1.19, 14],
+      [1.16, 24],
+      [1.17, 14],
     ])('on a tablet of 820 pt, at font scale %d, writes a name in %d', (fontScale, name) => {
       expect(sizesAt(820, 1180, fontScale).name).toBe(name);
     });
@@ -391,8 +396,8 @@ describe('TechnologyTreeScreen', () => {
     });
 
     it('leaves the longest word room to grow with its size', () => {
-      expect(minTechnologyCardWidth(spacing, 1)).toBe(130);
-      expect(minTechnologyCardWidth(spacing, 1, true)).toBe(344);
+      expect(minTechnologyCardWidth(spacing, 1)).toBe(140);
+      expect(minTechnologyCardWidth(spacing, 1, true)).toBe(348);
     });
   });
 
@@ -449,6 +454,62 @@ describe('TechnologyTreeScreen', () => {
     unmount();
 
     expect(render(<TechnologyTreeScreen />).queryByTestId('technology-sheet-content')).toBeNull();
+  });
+});
+
+describe('the picture of a technology', () => {
+  it('is 80 pt on a phone card, and 72 inside the margins of a tablet one', () => {
+    expect([technologyPictureSize(spacing), technologyPictureSize(spacing, true)]).toEqual([80, 72]);
+  });
+
+  const show = (technology: Technology) => {
+    useTechnologySelectionStore.setState({ selectedTechnology: null });
+    mockTechnologyQueryState = {
+      ...mockTechnologyQueryState,
+      data: { ...buildTreeData(), technologies: [technology], research: null },
+    };
+    return render(<TechnologyTreeScreen />);
+  };
+
+  it.each(['available', 'locked', 'completed'] as const)(
+    'is the same on a card that is %s, larger than anything else on it, and silent',
+    (state) => {
+      const view = show(buildTechnology({ code: 'masonry', category: 'construction', state }));
+      const art = view.getByTestId('technology-art');
+      expect(art.props['source']).toEqual(technologyArt('masonry'));
+      expect(art.props['aria-hidden']).toBe(true);
+      expect(StyleSheet.flatten(art.props['style'])).toEqual({ width: 72, height: 72 });
+      const button = within(view.getByTestId('technology-tree')).getByRole('button');
+      expect(StyleSheet.flatten(button.props['style']).borderStyle).toBe(
+        state === 'locked' ? 'dashed' : 'solid',
+      );
+    },
+  );
+
+  it('is in its sheet too, beside the level', () => {
+    const view = show(buildTechnology({ code: 'masonry', category: 'construction' }));
+    fireEvent.press(view.getByText('technologies.masonry'));
+    const sheet = within(view.getByTestId('technology-sheet-content'));
+    expect(sheet.getByTestId('technology-art').props['source']).toEqual(technologyArt('masonry'));
+    expect(sheet.getByText(/^progression\.level_of/)).toBeTruthy();
+  });
+
+  it.each([
+    [320, 1, 80],
+    [360, 1, 80],
+    [360, 1.5, 60],
+    [360, 2, 0],
+    [412, 1.5, 80],
+  ])('leaves the longest word whole beside it in a sheet of %d pt, at font scale %d', (width, fontScale, size) => {
+    expect(sheetPictureSize(spacing, width, fontScale)).toBe(size);
+  });
+
+  it("gives its square to the category's glyph for a code this version does not know", () => {
+    const view = show(buildTechnology({ code: 'new', category: 'siege' }));
+    expect(view.queryByTestId('technology-art')).toBeNull();
+    const glyph = view.getByTestId('technology-glyph');
+    expect(within(glyph).getByTestId('icon-wall-fire')).toBeTruthy();
+    expect(StyleSheet.flatten(glyph.props['style'])).toMatchObject({ width: 72, height: 72 });
   });
 });
 
@@ -613,7 +674,7 @@ describe('what can be researched now', () => {
     const view = show([open(), dear()]);
     const style = (code: string) => StyleSheet.flatten(card(view, code).props['style']);
     expect(style('open')).toEqual(style('dear'));
-    // No taller than the technology's icon, which the row already holds.
+    // The level above it leaves it room beside the picture.
     const arrow = StyleSheet.flatten(view.getByTestId('technology-card-arrow').props['style']);
     expect(arrow.height).toBeLessThanOrEqual(spacing.xl);
   });
@@ -859,16 +920,18 @@ describe('the current category', () => {
     expect(current()).toEqual(['economy']);
   });
 
-  it('marks the section at the top at the end of the scroll too, not the last one', () => {
+  it('marks the section at the top on the way down, and the last one only at the end of the scroll', () => {
     const { scroll, current } = open();
     const seen = new Set<string>();
     for (let y = 0; y <= 1160; y += 10) {
       scroll(y);
       current().forEach((category) => seen.add(category));
     }
-    // The view starts at 1160, two points under the top of the title of `exploration`.
-    expect([...seen]).toEqual(CATEGORY_ORDER.slice(0, 7));
-    expect(current()).toEqual(['alliance']);
+    // `alliance` would be next at 1159, a point from the end: the last one takes its place.
+    expect([...seen]).toEqual(CATEGORY_ORDER.filter((category) => category !== 'alliance'));
+    expect(current()).toEqual(['siege']);
+    scroll(1150);
+    expect(current()).toEqual(['exploration']);
   });
 
   it('keeps the section that fills the view when no title is in it', () => {
@@ -890,8 +953,9 @@ describe('the current category', () => {
     expect(current()).toEqual(['defense']);
     scroll(1100);
     expect(current()).toEqual(['alliance']);
+    // The web rounds the offset, so the end can be a fraction short of it.
     scroll(1159.5);
-    expect(current()).toEqual(['alliance']);
+    expect(current()).toEqual(['siege']);
   });
 
   it('keeps a chosen section that cannot reach the top, until the player scrolls away', () => {
@@ -903,6 +967,19 @@ describe('the current category', () => {
     expect(current()).toEqual(['siege']);
     scroll(700);
     expect(current()).toEqual(['construction']);
+  });
+
+  it('keeps any chosen section at the end of the scroll, not only the last', () => {
+    const { getAllByText, scroll, current } = open();
+    for (const category of ['alliance', 'exploration'] as const) {
+      fireEvent.press(getAllByText(`technology.category_${category}`)[0]!);
+      scroll(1160);
+      expect(current()).toEqual([category]);
+    }
+    // The player leaves it and comes back to the end.
+    scroll(900);
+    scroll(1160);
+    expect(current()).toEqual(['siege']);
   });
 
   it.each([360, 412, 820])('ends the strip in the middle of a chip at %i pt', (strip) => {
@@ -972,7 +1049,7 @@ describe('the current category', () => {
 });
 
 describe('the strip and the height of the tree', () => {
-  // The body holds 16 above the tree and 32 below it.
+  // A tree whole on screen has 16 above it and 16 below.
   function measure(body: number, tree: number) {
     mockTechnologyQueryState = { ...mockTechnologyQueryState, data: buildTreeData() };
     const view = render(<TechnologyTreeScreen />);
@@ -991,12 +1068,12 @@ describe('the strip and the height of the tree', () => {
   }
 
   it('drops the strip when the whole tree is on screen, and brings it back when it is not', () => {
-    const { layout, hasStrip } = measure(948, 900);
+    const { layout, hasStrip } = measure(932, 900);
     expect(hasStrip()).toBe(false);
     // A notice takes height from the tree, then leaves.
-    layout('technology-body', 947);
+    layout('technology-body', 931);
     expect(hasStrip()).toBe(true);
-    layout('technology-body', 948);
+    layout('technology-body', 932);
     expect(hasStrip()).toBe(false);
   });
 

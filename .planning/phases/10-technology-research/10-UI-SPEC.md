@@ -653,6 +653,10 @@ Above the CTA area:
 
 ## Assets (icons only — no generated art, per hard constraint)
 
+> **Changed 2026-12-26:** each technology now has a rendered picture on its card and in its
+> sheet, and `TECHNOLOGY_ICONS` is gone. `logistics`, `construction` and `siege` have new
+> glyphs. Where this section differs, `docs/gsd/DECISIONS.md` (2026-12-26) applies.
+
 ### Category icon map (new file: `apps/mobile/src/shared/components/technologyIcons.ts`)
 
 > **Changed 2026-12-24:** the category glyphs below stay on the section headings and

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { BottomSheetHandle, type BottomSheetHandleProps } from '@gorhom/bottom-sheet';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, ResourceBundle, Technology, TechnologyEffect } from '@castleroyale/contracts';
@@ -20,6 +20,8 @@ import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useOrder } from '@/shared/utils/useOrder';
 import { useTheme } from '@/theme';
 import { useTranslation, type TranslateFn } from '@/i18n/useTranslation';
+
+import { sheetPictureSize, TechnologyPicture } from './TechnologyPicture';
 
 export type TechnologyDetailSheetProps = {
   technology: Technology | null;
@@ -71,6 +73,7 @@ export function TechnologyDetailSheet({
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
+  const { width, fontScale } = useWindowDimensions();
   const research = useResearchTechnology();
   const order = useOrder(research, open ? (technology?.code ?? null) : null);
   // Until a reading from after a failure is the one on screen, "Research" could repeat an
@@ -125,6 +128,9 @@ export function TechnologyDetailSheet({
   }
 
   const state = researchState(technology, { technologyByCode, activeResearch, resources });
+  const pictureSize = isTablet
+    ? theme.spacing['3xl'] * 2 + theme.spacing['2xl']
+    : sheetPictureSize(theme.spacing, width, fontScale);
   const isMax = state === 'max_level';
   const isThisTechActive = activeResearch?.technology_code === technology.code;
   const isIdle = !isMax && state !== 'under_research';
@@ -149,23 +155,16 @@ export function TechnologyDetailSheet({
         testID="technology-sheet-content"
         onLayout={(event) => measure('content', event.nativeEvent.layout.height)}
       >
-        <SheetContent title={t(technology.name_key)} onClose={onClose}>
+        <SheetContent
+          title={t(technology.name_key)}
+          detail={t('progression.level_of', { level: technology.level, max: technology.max_level })}
+          figure={pictureSize > 0 && <TechnologyPicture technology={technology} size={pictureSize} />}
+          onClose={onClose}
+        >
           <SheetColumns
             main={
               <>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: theme.spacing.sm,
-                  }}
-                >
-                  <SheetText variant="label" color={theme.color.text.secondary}>
-                    {t('progression.level_of', { level: technology.level, max: technology.max_level })}
-                  </SheetText>
-                  {isMax && <Badge isLarge={isTablet} variant="success" label={t('technology.max_level')} />}
-                </View>
+                {isMax && <Badge isLarge={isTablet} variant="success" label={t('technology.max_level')} />}
 
                 {!isIdle && <SheetText>{t(technology.description_key)}</SheetText>}
 

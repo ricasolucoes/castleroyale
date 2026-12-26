@@ -53,6 +53,20 @@ python3 tools/blender/atlas.py fechar ATLAS apps/mobile/assets/map   # reduz, co
 - O mar só existe no mapa-múndi, como limite do reino; o contrato não tem esse terreno.
 - Mudou a proporção de uma imagem: basta `px`. O app calcula a altura da fileira pelo arquivo.
 
+## Pesquisa
+
+`tecnologias.py` faz um objeto por tecnologia de `technologies.json`, com a cena, os materiais e as peças dos prédios. O giro e o modelo de cada código estão em `OBJETOS`.
+
+```bash
+nice -n 10 $B -b --python-exit-code 1 -P tools/blender/tecnologias.py -- tudo --super 3 --amostras 48 --saida TEC
+python3 tools/blender/tecnologias.py fechar TEC apps/mobile/assets/technology      # reduz a 384 px e 256 cores, grava os .prompt.md e confere
+python3 tools/blender/tecnologias.py folha apps/mobile/assets/technology FOLHA.png   # 128, 96 e 64 px nos dois fundos; --cinza para conferir sem cor
+```
+
+- O quadro se ajusta ao objeto (`OCUPA`, 92% do lado maior). Não há lote nem sombra em volta, porque a imagem aparece sobre o fundo do cartão nos dois temas.
+- Ferro escuro some no tema escuro e aço claro some no tema claro: use `tec_aco` e `tec_aco_claro`, e ponha peça escura atrás de peça clara.
+- `fechar` termina com erro se faltar um código, se o PNG sair do tamanho, do centro ou da ocupação, ou se os 16 passarem de 1,2 MB.
+
 ## Base dos prédios
 
 A placa do lote (`caixa` de 4,8 ou mais de lado, na altura do chão) vira terra que se desfaz na grama, e `meio_fio` põe pedras soltas e capim no lugar da guia inteira, que fazia cada prédio parecer uma ficha sobre o gramado. `PRADO` é a cor da grama da Cidade e do Mundo.

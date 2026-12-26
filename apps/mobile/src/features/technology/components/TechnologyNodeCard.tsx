@@ -9,12 +9,13 @@ import { Badge } from '@/shared/components/Badge';
 import { ProgressEdge } from '@/shared/components/ProgressEdge';
 import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
-import { technologyIcon } from '@/shared/components/technologyIcons';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
 import { spokenDuration, useMinutesLeft } from '@/shared/utils/spokenDuration';
 import { useIsDeviceOffline } from '@/shared/utils/useIsDeviceOffline';
 import { useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
+
+import { TechnologyPicture, technologyPictureSize } from './TechnologyPicture';
 
 /** The rest are counted; the sheet lists them all. */
 const REQUIREMENTS_SHOWN = 2;
@@ -23,7 +24,7 @@ export type TechnologyNodeCardProps = {
   ref?: ComponentProps<typeof Pressable>['ref'];
   technology: Technology;
   width: number;
-  /** On a tablet: larger, with the name beside the icon, for a card as wide as its category. */
+  /** On a tablet: larger, with the name beside the picture, for a card as wide as its category. */
   isLarge?: boolean;
   /** Resolves a prerequisite's code to its full record, for the name in what it requires. */
   technologyByCode: Map<string, Technology>;
@@ -44,7 +45,7 @@ export type TechnologyNodeCardProps = {
 /**
  * A round corner badge, one per node state (locked/in-progress/completed).
  * Presence, not colour, is what "available" is missing — see 10-UI-SPEC.md §C.
- * It sits in the card's own top row, inside the card's clipped edge.
+ * It sits under the level, inside the card's clipped edge.
  */
 function cornerBadgeStyle(size: number, fill: string, ring?: string): ViewStyle {
   return {
@@ -65,8 +66,8 @@ function cornerBadgeStyle(size: number, fill: string, ring?: string): ViewStyle 
  * (replaces 10-UI-SPEC.md's fixed 96x120pt — docs/gsd/DECISIONS.md). State comes straight from the server's
  * `state` field; this component never re-derives it. Every state pair differs
  * in at least one shape channel (border style, badge shape/presence, progress
- * bar presence) — never colour alone. The technology's icon stays `text.secondary`
- * in every state, exactly as `CitySlot`'s building glyph never changes tint.
+ * bar presence) — never colour alone. The technology's picture is the same in every
+ * state, as a building's is in the city.
  *
  * The arrow is no state of its own: it says that an available one can be ordered now.
  */
@@ -146,7 +147,6 @@ export function TechnologyNodeCard({
   const level = `${technology.level}/${technology.max_level}`;
   const cornerSize = isLarge ? theme.spacing.xl : 20;
   const cornerIconSize = isLarge ? theme.spacing.lg : 12;
-  const iconSize = isLarge ? theme.spacing['2xl'] : theme.spacing.xl;
   const requirement = {
     variant: isLarge ? 'heading' : 'caption',
     color: theme.color.text.secondary,
@@ -154,11 +154,10 @@ export function TechnologyNodeCard({
     style: isLarge && { fontWeight: theme.typography.body.weight },
   } as const;
 
-  const icon = (
-    <MaterialCommunityIcons
-      name={technologyIcon(technology)}
-      size={iconSize}
-      color={theme.color.text.secondary}
+  const picture = (
+    <TechnologyPicture
+      technology={technology}
+      size={technologyPictureSize(theme.spacing, isLarge)}
     />
   );
   const name = (
@@ -170,7 +169,6 @@ export function TechnologyNodeCard({
       {t(technology.name_key)}
     </Text>
   );
-  const hasDetails = finishTimestamp !== null || missing.length > 0;
   const details = (
     <>
       {finishTimestamp !== null && <Timer targetTimestamp={finishTimestamp} isLarge={isLarge} />}
@@ -180,6 +178,58 @@ export function TechnologyNodeCard({
         </Text>
       ))}
     </>
+  );
+
+  const marks = (
+    <View style={{ alignItems: 'center', gap: theme.spacing.xs }}>
+      <Badge
+        variant="neutral"
+        label={level}
+        textVariant={isLarge ? 'heading' : undefined}
+        style={{ alignSelf: 'center' }}
+      />
+      {offersResearch && (
+        // An icon's own line is taller than its glyph, and could grow the row.
+        <View
+          testID="technology-card-arrow"
+          style={{
+            width: cornerSize,
+            height: cornerSize,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <UpgradeArrow size={cornerSize} />
+        </View>
+      )}
+      {isLocked && (
+        <View style={cornerBadgeStyle(cornerSize, theme.color.surface.overlay, theme.color.border.strong)}>
+          <MaterialCommunityIcons
+            name="lock-outline"
+            size={cornerIconSize}
+            color={theme.color.text.secondary}
+          />
+        </View>
+      )}
+      {isInProgress && (
+        <View style={cornerBadgeStyle(cornerSize, theme.color.accent.bronze)}>
+          <MaterialCommunityIcons
+            name="progress-clock"
+            size={cornerIconSize}
+            color={theme.color.text.inverse}
+          />
+        </View>
+      )}
+      {technology.state === 'completed' && (
+        <View style={cornerBadgeStyle(cornerSize, theme.color.success)}>
+          <MaterialCommunityIcons
+            name="check-circle"
+            size={cornerIconSize}
+            color={theme.color.text.inverse}
+          />
+        </View>
+      )}
+    </View>
   );
 
   return (
@@ -201,76 +251,34 @@ export function TechnologyNodeCard({
         overflow: 'hidden',
       }}
     >
-      <View
-        style={{
-          gap: theme.spacing.xs,
-          paddingVertical: theme.spacing.sm,
-          paddingHorizontal: isLarge ? theme.spacing.md : theme.spacing.sm,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}>
-          {isLarge ? (
-            <>
-              {icon}
-              <View style={{ flex: 1, marginHorizontal: theme.spacing.xs }}>{name}</View>
-            </>
-          ) : (
-            <View style={{ flex: 1, alignItems: 'flex-start' }}>{icon}</View>
-          )}
-          <Badge variant="neutral" label={level} textVariant={isLarge ? 'heading' : undefined} style={{ alignSelf: 'center' }} />
-          {offersResearch && (
-            // An icon's own line is taller than its glyph, and could grow the row.
-            <View
-              testID="technology-card-arrow"
-              style={{
-                width: cornerSize,
-                height: cornerSize,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <UpgradeArrow size={cornerSize} />
-            </View>
-          )}
-          {isLocked && (
-            <View style={cornerBadgeStyle(cornerSize, theme.color.surface.overlay, theme.color.border.strong)}>
-              <MaterialCommunityIcons
-                name="lock-outline"
-                size={cornerIconSize}
-                color={theme.color.text.secondary}
-              />
-            </View>
-          )}
-          {isInProgress && (
-            <View style={cornerBadgeStyle(cornerSize, theme.color.accent.bronze)}>
-              <MaterialCommunityIcons
-                name="progress-clock"
-                size={cornerIconSize}
-                color={theme.color.text.inverse}
-              />
-            </View>
-          )}
-          {technology.state === 'completed' && (
-            <View style={cornerBadgeStyle(cornerSize, theme.color.success)}>
-              <MaterialCommunityIcons
-                name="check-circle"
-                size={cornerIconSize}
-                color={theme.color.text.inverse}
-              />
-            </View>
-          )}
-        </View>
-
-        {!isLarge && name}
-        {isLarge && hasDetails ? (
-          // Under the name, not under the icon.
-          <View style={{ gap: theme.spacing.xs, marginLeft: iconSize + theme.spacing.sm }}>
+      {isLarge ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.spacing.sm,
+            paddingHorizontal: theme.spacing.sm,
+            // The progress bar of the one under research is as tall as this.
+            paddingVertical: theme.spacing.xs,
+          }}
+        >
+          {picture}
+          <View style={{ flex: 1, gap: theme.spacing.xs }}>
+            {name}
             {details}
           </View>
-        ) : (
-          details
-        )}
-      </View>
+          {marks}
+        </View>
+      ) : (
+        <View style={{ gap: theme.spacing.xs, padding: theme.spacing.sm }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            {picture}
+            {marks}
+          </View>
+          {name}
+          {details}
+        </View>
+      )}
 
       {/* Same accent as a selected plot. Drawn inside the card's own border and
           over its padding: a locked card keeps its dashes, and nothing moves. */}

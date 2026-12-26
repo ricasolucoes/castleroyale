@@ -1,0 +1,13 @@
+# masonry.png
+
+Muro de blocos em degraus, ainda em obra, com argamassa fresca e uma colher de pedreiro grande.
+
+- **Origem:** modelo e materiais procedurais, sem imagem gerada por IA, sem malha nem textura de terceiros
+- **Script:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `5e10760e9be34f76`), `CastleRoyale/tools/blender/tecnologias.py` (SHA-256 começa em `2733525c75418eae`)
+- **Commit:** `4ec9881` mais alterações ainda não commitadas nesses scripts; vale o SHA-256
+- **Blender:** 5.2.1 LTS, Cycles na GPU, denoise OpenImageDenoise
+- **Data:** 2026-12-26
+- **Parâmetros:** `tecnologias.py -- masonry --super 3 --amostras 48 --saida PASTA`; giro -22°, quadro de 5.38 unidades
+- **Saída:** 384x384 RGBA, renderizado em 1152x1152, reduzido a 256 cores por `montagem.paleta`; sem chão nem sombra em volta
+- **Tempo do render:** 17.1 s
+- **Pós-processamento:** `python3 tools/blender/tecnologias.py fechar PASTA apps/mobile/assets/technology`
