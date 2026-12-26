@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
   RefreshControl,
@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import type { CityData } from '@castleroyale/contracts';
 
-import { cityOrder, computeCityLayout, LOTS_ACROSS, type Rect } from '@/features/city/rendering/grid';
+import { cityOrder, computeCityLayout, LOT, LOTS_ACROSS, type Rect } from '@/features/city/rendering/grid';
 import { useCitySelectionStore } from '@/features/city/state/citySelectionStore';
 import { idleHintFor, needsUpgradeNotice, upgradeState } from '@/features/city/upgradeState';
 import { CityFolk } from './CityFolk';
@@ -88,6 +88,51 @@ function WallContact({ wall }: { wall: Rect }) {
     </View>
   );
 }
+
+// Reuse the existing stonework and tree silhouettes at the scale of a side street.
+// All props are scalar so selection and timer updates leave this layer alone.
+const District = memo(function District({
+  x, y, side, index, paved, vacant,
+}: {
+  x: number;
+  y: number;
+  side: number;
+  index: number;
+  paved: boolean;
+  vacant: boolean;
+}) {
+  const east = index % 2 === 0;
+  const extent = side * (vacant ? 0.74 : 0.54 + (index % 3) * 0.09);
+  const diameter = side * 1.13;
+  const narrow = index % 4 === 1;
+  const width = narrow ? extent / 2 : extent;
+  return (
+    <>
+      {paved && (
+        <Piece
+          testID="district-court"
+          source={PLAZA}
+          rect={{
+            left: x - diameter / 2,
+            top: y - diameter * 0.46,
+            width: diameter,
+            height: diameter,
+          }}
+        />
+      )}
+      <Piece
+        testID="district-garden"
+        source={narrow ? EDGES.left : GROVE}
+        rect={{
+          left: x + (east ? 0.34 : -0.34) * side - width / 2,
+          top: y - side * (vacant ? 0.1 : 0.06) - extent * 0.76,
+          width,
+          height: extent,
+        }}
+      />
+    </>
+  );
+});
 
 export type CitySceneProps = {
   city: CityData;
@@ -310,6 +355,23 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, isInView = t
               {layout.plaza !== null && (
                 <Piece testID="city-plaza" source={PLAZA} rect={layout.plaza} />
               )}
+              {layout.plots.map(({ picture }, index) => {
+                const building = plots[index]!.slot.building;
+                if (building?.code === 'palace') return null;
+                return (
+                  <District
+                    key={plots[index]!.slot.slot}
+                    x={picture.left + picture.width / 2}
+                    y={picture.top + picture.height * LOT.middle}
+                    side={picture.width}
+                    index={index}
+                    paved={building !== null && [
+                      'academy', 'warehouse', 'barracks', 'marketplace', 'tavern', 'walls',
+                    ].includes(building.code)}
+                    vacant={building === null}
+                  />
+                );
+              })}
               {/* A staggered tree line behind the parapet. Scale with the masonry,
                   keeping the centre clear for the road and the gate towers. */}
               {layout.plots.length > 0 &&
