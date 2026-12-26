@@ -460,6 +460,17 @@ describe('MapCanvas Component', () => {
       }
     });
 
+    it('reserves the gold map plate for home, even beside an ally', () => {
+      const view = measure(render(<MapCanvas {...props} cities={NAMED} />));
+      const plates = view.getAllByTestId('city-plate', inside);
+      const gold = plates.filter(
+        (plate) => StyleSheet.flatten(plate.props['style']).backgroundColor === palette.dark.accent.gold,
+      );
+      expect(gold).toHaveLength(1);
+      const name = within(gold[0]!).getByText('[AUR] Aureliano', inside);
+      expect(StyleSheet.flatten(name.props['style']).color).toBe(palette.dark.hud.panel);
+    });
+
     it('hangs the name under its city, in the middle, once the plate is measured', () => {
       const view = measure(render(<MapCanvas {...props} cities={NAMED.slice(0, 1)} />));
       const plate = () => view.getByTestId('city-plate', inside);

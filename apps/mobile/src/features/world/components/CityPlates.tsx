@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import type { MapCamera, MapView } from '@/features/world/rendering/camera';
-import { castleMarker, playerAllianceTag, type CastleMarker } from '@/features/world/rendering/castle';
+import { castleInk, castleMarker, playerAllianceTag, type CastleMarker } from '@/features/world/rendering/castle';
 import type { MapMarker } from '@/features/world/rendering/commands';
 import {
   placePlates,
@@ -60,6 +60,8 @@ function CityPlate({
   const isTablet = useIsTablet();
   const { fontScale } = useWindowDimensions();
   const tag = city.alliance_tag;
+  const home = marker === 'player' ? castleInk(marker, theme) : null;
+  const ink = home?.edge ?? theme.color.text.primary;
   const variant = isTablet ? 'label' : 'caption';
   const fontSize = theme.typography[variant].size * fontScale;
   const iconSize = theme.typography.caption.size;
@@ -102,8 +104,8 @@ function CityPlate({
           paddingHorizontal: gap,
           borderRadius: theme.radius.sm,
           borderWidth: 1,
-          borderColor: marker === 'player' ? theme.color.accent.gold : theme.color.hud.edge,
-          backgroundColor: theme.color.hud.panel,
+          borderColor: home?.edge ?? theme.color.hud.edge,
+          backgroundColor: home?.fill ?? theme.color.hud.panel,
         },
         follow,
       ]}
@@ -112,10 +114,10 @@ function CityPlate({
         <MaterialCommunityIcons
           name={marker === 'player' ? 'crown' : 'flag-variant'}
           size={iconSize}
-          color={marker === 'player' ? theme.color.accent.gold : theme.color.text.primary}
+          color={ink}
         />
       )}
-      <Text variant={variant} style={{ maxWidth: width, textAlign: 'center' }}>
+      <Text variant={variant} color={ink} style={{ maxWidth: width, textAlign: 'center' }}>
         {text}
       </Text>
     </Animated.View>

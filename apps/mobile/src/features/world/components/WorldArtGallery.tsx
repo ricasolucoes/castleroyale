@@ -11,7 +11,9 @@ import {
   type BottomSheetHandleProps,
 } from '@gorhom/bottom-sheet';
 
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CastleFigure } from './CastleFigure';
+import { castleInk } from '@/features/world/rendering/castle';
 import { breakLines } from '@/features/city/rendering/caption';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { SheetContent, SheetText } from '@/shared/components/SheetContent';
@@ -55,9 +57,9 @@ const WORLD_ART = [
 
 /** The castles of the picture, from left to right. */
 const CASTLES = [
-  { marker: 'ally', nameKey: 'world.art_ally_city' },
-  { marker: 'player', nameKey: 'world.your_city' },
-  { marker: 'city', nameKey: 'world.other_city' },
+  { marker: 'ally', icon: 'flag-variant', nameKey: 'world.art_ally_city' },
+  { marker: 'player', icon: 'crown', nameKey: 'world.your_city' },
+  { marker: 'city', icon: 'castle', nameKey: 'world.other_city' },
 ] as const;
 
 /** Each side of the picture, over its width: thirds of the rest have a castle in the middle. */
@@ -116,6 +118,7 @@ function CastleArt({ source, width, fontSize }: NamedArtProps) {
   const margin = width * CASTLES_MARGIN;
   const nameWidth = (width - margin * 2) / CASTLES.length - theme.spacing.sm;
   const isUnder = holdsWords(names, fontSize, nameWidth);
+  const home = castleInk('player', theme);
 
   return (
     <View style={{ gap: theme.spacing.xs }}>
@@ -128,9 +131,29 @@ function CastleArt({ source, width, fontSize }: NamedArtProps) {
             : { gap: theme.spacing.sm }
         }
       >
-        {CASTLES.map(({ marker, nameKey }) =>
+        {CASTLES.map(({ marker, nameKey, icon }) =>
           isUnder ? (
-            <View key={marker} style={{ flex: 1, paddingHorizontal: theme.spacing.xs }}>
+            <View
+              key={marker}
+              style={{ flex: 1, paddingHorizontal: theme.spacing.xs, gap: theme.spacing.xs }}
+            >
+              <View
+                aria-hidden
+                testID={`atlas-symbol-${marker}`}
+                style={{
+                  alignSelf: 'center',
+                  borderRadius: theme.radius.sm,
+                  paddingHorizontal: theme.spacing.sm,
+                  paddingVertical: theme.spacing.xs,
+                  backgroundColor: marker === 'player' ? home.fill : theme.color.hud.panel,
+                }}
+              >
+                <MaterialCommunityIcons
+                  name={icon}
+                  size={theme.typography.heading.size}
+                  color={marker === 'player' ? home.edge : theme.color.text.primary}
+                />
+              </View>
               <SheetText variant="label" style={{ textAlign: 'center' }}>
                 {t(nameKey)}
               </SheetText>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image, StyleSheet } from 'react-native';
 import { CATALOGUES } from '@castleroyale/localization';
+import { palette } from '@castleroyale/tooling/design-tokens';
 import { configure, fireEvent, render, within } from '@testing-library/react-native';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -180,6 +181,14 @@ describe('the atlas', () => {
       const view = renderAtlas();
       expect(imagesOf(view, 'art-castles')).toHaveLength(1);
       expect(view.getByTestId('castle-names')).toHaveStyle({ flexDirection: 'row' });
+      expect(view.getByTestId('atlas-symbol-player')).toHaveStyle({
+        backgroundColor: palette.dark.accent.gold,
+      });
+      for (const marker of ['ally', 'city']) {
+        expect(view.getByTestId(`atlas-symbol-${marker}`)).not.toHaveStyle({
+          backgroundColor: palette.dark.accent.gold,
+        });
+      }
       for (const cell of terrainCells(view)) expect(cell['width']).toBe(`${100 / 3}%`);
     });
 
@@ -189,6 +198,7 @@ describe('the atlas', () => {
       // The picture, and a castle beside each name.
       expect(imagesOf(view, 'art-castles')).toHaveLength(1 + CASTLES.length);
       expect(view.getByTestId('castle-names')).not.toHaveStyle({ flexDirection: 'row' });
+      expect(view.queryByTestId('atlas-symbol-player')).toBeNull();
       for (const cell of terrainCells(view)) expect(['50%', '100%']).toContain(cell['width']);
     });
   });
