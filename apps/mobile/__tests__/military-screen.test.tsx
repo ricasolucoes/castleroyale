@@ -115,13 +115,29 @@ describe('military screen', () => {
     afterEach(() => act(() => Dimensions.set(initial)));
 
     it.each([
+      [320, 1, 1_250_000, '25.000.000', 'column-reverse'],
+      [360, 1, 1_250_000, '25.000.000', 'column-reverse'],
+      [360, 2, 340, '6.800', 'column-reverse'],
+      [360, 1, 340, '6.800', 'row'],
+    ] as const)('fits the power at width %i, scale %i and quantity %i', async (width, fontScale, count, power, direction) => {
+      const size = { width, height: 800, scale: 1, fontScale };
+      Dimensions.set({ window: size, screen: size });
+      request.mockResolvedValue(military(unit('militia', count)));
+      open();
+      await screen.findByText(power);
+      expect(flat(screen.getByTestId('garrison-summary').props['style']).flexDirection).toBe(direction);
+    });
+
+    it.each([
       ['a phone', 360, 800],
       ['a phone on its side', 915, 412],
     ])('is one reading column on %s', async (_name, width, height) => {
       await openOn(width, height);
       expect(maxWidth()).toBe(576);
       expect(powerSize()).toBe(32);
-      expect(guard()).toMatchObject({ width: 64, height: 96 });
+      expect(guard()).toMatchObject(
+        height > width ? { width: 96, height: 144 } : { width: 64, height: 96 },
+      );
       expect(screen.queryByTestId('garrison-columns')).toBeNull();
     });
 

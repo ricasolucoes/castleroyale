@@ -29,10 +29,21 @@ export function Garrison({ military }: { military: MilitaryData }) {
   const theme = useTheme();
   const { t, locale } = useTranslation();
   const isTablet = useIsTablet();
-  const hasLargeText = useWindowDimensions().fontScale > 1;
+  const { width, height, fontScale } = useWindowDimensions();
+  const hasLargeText = fontScale > 1;
+  const guardScale = height >= 700 && height > width && width >= 360 && !hasLargeText ? 3 : 2;
   const display = theme.typography.display;
+  const power = formatInteger(military.total_power, locale);
+  const guardWidth = theme.spacing['2xl'] * guardScale;
+  const copyWidth = width - 2 * (theme.spacing.lg + theme.spacing.md + 1) - theme.spacing.lg - guardWidth;
+  // Reserve room for wide digits and grouping separators before the guard takes a column.
+  const fullWidth = !isTablet && (hasLargeText || power.length * display.size * 0.6 > copyWidth);
   const styles = StyleSheet.create({
-    summary: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.lg },
+    summary: {
+      flexDirection: fullWidth ? 'column-reverse' : 'row',
+      alignItems: 'center',
+      gap: fullWidth ? theme.spacing.sm : theme.spacing.lg,
+    },
     columns: { flexDirection: 'row', gap: theme.spacing.lg },
     column: { flex: 1, gap: theme.spacing.sm },
     stacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
@@ -43,9 +54,11 @@ export function Garrison({ military }: { military: MilitaryData }) {
       ? { fontSize: display.size * 1.5, lineHeight: display.lineHeight * 1.5 }
       : {},
     supporting: { fontWeight: theme.typography.label.weight },
-    copy: { flex: 1, gap: theme.spacing.xs },
+    copy: fullWidth
+      ? { alignItems: 'center', alignSelf: 'stretch', gap: theme.spacing.xs }
+      : { flex: 1, gap: theme.spacing.xs },
     // The artwork is 2:3.
-    guard: { width: theme.spacing['2xl'] * 2, height: theme.spacing['3xl'] * 2 },
+    guard: { width: guardWidth, height: theme.spacing['3xl'] * guardScale },
     section: { gap: theme.spacing.sm },
     unit: {
       gap: isTablet ? theme.spacing.md : theme.spacing.xs,
@@ -54,10 +67,10 @@ export function Garrison({ military }: { military: MilitaryData }) {
       paddingVertical: isTablet ? theme.spacing.lg : theme.spacing.md,
     },
     // Stacked on a tablet, where the list has half the width.
-    unitLine: isTablet
+    unitLine: isTablet || hasLargeText
       ? { gap: theme.spacing.xs }
       : { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.md },
-    unitLabel: isTablet ? {} : { flex: 1 },
+    unitLabel: isTablet || hasLargeText ? {} : { flex: 1 },
   });
 
   const number = (value: number) => formatInteger(value, locale);
@@ -74,7 +87,9 @@ export function Garrison({ military }: { military: MilitaryData }) {
   const smallVariant = isTablet ? 'heading' : 'label';
   const powerValue = (
     <>
-      <Text variant="display" style={styles.power}>{number(military.total_power)}</Text>
+      <Text variant="display" color={theme.color.accent.bronze} style={styles.power}>
+        {power}
+      </Text>
       <Text variant={smallVariant} color={theme.color.text.secondary} style={styles.supporting}>
         {t('military.garrison', { city })}
       </Text>
@@ -133,10 +148,10 @@ export function Garrison({ military }: { military: MilitaryData }) {
               {/* Label and count side by side on a phone; on a tablet, one pair under the other. */}
               <View style={styles.unitLine}>
                 {nameText}
-                {isTablet ? classText : quantityText}
+                {isTablet || hasLargeText ? classText : quantityText}
               </View>
               <View style={styles.unitLine}>
-                {isTablet ? quantityText : classText}
+                {isTablet || hasLargeText ? quantityText : classText}
                 {powerText}
               </View>
             </View>
@@ -159,7 +174,7 @@ export function Garrison({ military }: { military: MilitaryData }) {
   if (!isTablet) {
     return (
       <>
-        <Card style={styles.summary}>
+        <Card testID="garrison-summary" style={styles.summary}>
           <View accessible style={styles.copy}>
             <Text variant="label" color={theme.color.text.secondary} style={styles.supporting}>
               {t('military.power')}
