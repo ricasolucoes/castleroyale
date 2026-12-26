@@ -581,7 +581,7 @@ export function CitySlot({
                       <PlotTimer
                         targetTimestamp={constructionFinishTimestamp}
                         isLarge={isTablet}
-                        color={ink}
+                        color={isSelected ? ink : theme.color.accent.bronze}
                       />
                     </View>
                   </View>

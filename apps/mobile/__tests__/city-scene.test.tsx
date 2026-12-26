@@ -1192,6 +1192,8 @@ describe('CitySlot selection', () => {
       view.getByTestId('city-slot-plate').props['style'],
     );
     const { color } = StyleSheet.flatten(view.getByText(/^\d\d:\d\d:\d\d$/).props['style']);
+    const level = StyleSheet.flatten(view.getByTestId('city-slot-level').props['style']);
+    expect(color === level.color).toBe(isSelected);
     expect(contrast(color as string, backgroundColor as string)).toBeGreaterThanOrEqual(4.5);
   });
 
