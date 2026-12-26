@@ -179,6 +179,8 @@ it('shows neither the city nor the name of a deleted account', function (): void
 });
 
 it('reads the map in the same number of queries however many cities it shows', function (): void {
+    // Keep Sanctum from updating last_used_at when the two reads cross a second boundary.
+    $this->freezeSecond();
     $viewer = mapViewer();
     $count = function () use ($viewer): int {
         DB::flushQueryLog();
