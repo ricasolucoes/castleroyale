@@ -1,9 +1,10 @@
 import type { ComponentProps } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ActiveResearch, Technology } from '@castleroyale/contracts';
 
 import { ProgressEdge } from '@/shared/components/ProgressEdge';
+import { Text } from '@/shared/components/Text';
 import { Timer } from '@/shared/components/Timer';
 import { progressPercent, useTickingNow } from '@/shared/utils/serverProgress';
 import { spokenDuration, useMinutesLeft } from '@/shared/utils/spokenDuration';
@@ -40,6 +41,10 @@ export function ActiveResearchRow({
   const nowMs = useTickingNow(true);
 
   const finishTimestamp = Date.parse(research.finishes_at) + clockSkewMs;
+  const percent = progressPercent(research.started_at, research.finishes_at, nowMs, clockSkewMs);
+  const progress = nowMs < finishTimestamp && Date.parse(research.started_at) < Date.parse(research.finishes_at)
+    ? `${Math.floor(percent)}%`
+    : undefined;
   const minutesLeft = useMinutesLeft(finishTimestamp);
   const target = {
     technology: technology ? t(technology.name_key) : research.technology_code,
@@ -50,6 +55,7 @@ export function ActiveResearchRow({
     <Pressable
       ref={ref}
       testID="active-research"
+      accessibilityValue={progress ? { text: progress } : undefined}
       accessibilityRole="button"
       // Its time can be up before the server says so.
       accessibilityLabel={[
@@ -65,18 +71,23 @@ export function ActiveResearchRow({
         <ResearchBand
           style={{ opacity: pressed ? 0.75 : 1 }}
           icon={
-            <MaterialCommunityIcons
-              name="progress-clock"
-              size={theme.spacing.xl}
-              color={theme.color.text.secondary}
-            />
+            <View style={{ alignItems: 'center' }}>
+              <MaterialCommunityIcons
+                name="progress-clock"
+                size={progress ? theme.spacing.lg : theme.spacing.xl}
+                color={theme.color.text.secondary}
+              />
+              {progress && (
+                <Text variant="caption" color={theme.color.accent.bronze} style={{ fontVariant: ['tabular-nums'] }}>
+                  {progress}
+                </Text>
+              )}
+            </View>
           }
           text={t('technology.research_target', target)}
         >
           <Timer targetTimestamp={finishTimestamp} isLarge={isTablet} />
-          <ProgressEdge
-            percent={progressPercent(research.started_at, research.finishes_at, nowMs, clockSkewMs)}
-          />
+          <ProgressEdge percent={percent} />
         </ResearchBand>
       )}
     </Pressable>

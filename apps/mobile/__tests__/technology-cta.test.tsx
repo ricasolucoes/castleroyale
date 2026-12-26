@@ -396,11 +396,13 @@ describe('technology research CTA', () => {
       ).toBeTruthy();
       expect(getByText('technology.queue_free_in')).toBeTruthy();
       expect(getByText('00:01:30')).toBeTruthy();
+      expect(getByText('0%')).toBeTruthy();
 
       act(() => {
         jest.advanceTimersByTime(10_000);
       });
       expect(getByText('00:01:20')).toBeTruthy();
+      expect(getByText('11%')).toBeTruthy();
     } finally {
       jest.useRealTimers();
     }

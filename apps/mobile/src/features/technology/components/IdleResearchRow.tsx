@@ -55,7 +55,7 @@ export function IdleResearchRow({
         aria-hidden
         name={HINT_ICONS[hint]}
         size={theme.spacing.xl}
-        color={theme.color.text.secondary}
+        color={hint === 'cannot_afford' ? theme.color.warning : theme.color.text.secondary}
       />
     );
 

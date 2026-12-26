@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Animated, Pressable, ScrollView, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Text } from '@/shared/components/Text';
@@ -134,9 +134,16 @@ export function CategoryJumpStrip({ current, cardsShown, onSelect }: CategoryJum
     }
   }, [current, cardsShown, chips, stripWidth, edge]);
 
-  return (
+  const [scrollX] = useState(() => new Animated.Value(0));
+  const lastChip = chips[chips.length - 1];
+  const contentWidth = lastChip ? lastChip.x + lastChip.width + edge : 0;
+  const overflow = contentWidth - stripWidth;
+  const trackWidth = Math.max(0, stripWidth - 2 * edge);
+  const strip = (
     <ScrollView
       ref={stripRef}
+      onScroll={(event) => scrollX.setValue(event.nativeEvent.contentOffset.x)}
+      scrollEventThrottle={16}
       horizontal
       showsHorizontalScrollIndicator={false}
       onLayout={(event) => setStripWidth(event.nativeEvent.layout.width)}
@@ -197,5 +204,37 @@ export function CategoryJumpStrip({ current, cardsShown, onSelect }: CategoryJum
         );
       })}
     </ScrollView>
+  );
+  const thumbWidth = trackWidth * stripWidth / Math.max(1, contentWidth);
+  return (
+    <View style={{ flexShrink: 0 }}>
+      {strip}
+      {overflow > 1 && trackWidth > 0 && (
+        <View
+          testID="category-scroll-track"
+          aria-hidden
+          pointerEvents="none"
+          style={{
+            position: 'absolute', bottom: 2, left: edge, right: edge,
+            height: theme.spacing.xs, borderRadius: theme.radius.md,
+            backgroundColor: theme.color.border.subtle,
+          }}
+        >
+          <Animated.View
+            style={{
+              width: thumbWidth, height: '100%', borderRadius: theme.radius.md,
+              backgroundColor: theme.color.text.secondary,
+              transform: [{
+                translateX: scrollX.interpolate({
+                  inputRange: [0, overflow],
+                  outputRange: [0, trackWidth - thumbWidth],
+                  extrapolate: 'clamp',
+                }),
+              }],
+            }}
+          />
+        </View>
+      )}
+    </View>
   );
 }

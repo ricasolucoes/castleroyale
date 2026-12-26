@@ -12,6 +12,7 @@ import { Button } from '@/shared/components/Button';
 import { DetailRow } from '@/shared/components/DetailRow';
 import { LabelledTimer } from '@/shared/components/LabelledTimer';
 import { OrderButton } from '@/shared/components/OrderButton';
+import { OrderProgress } from '@/shared/components/OrderProgress';
 import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
 import { researchState } from '@/features/technology/researchState';
@@ -189,6 +190,11 @@ export function TechnologyDetailSheet({
                         {t('technology.researching_to', { level: activeResearch.target_level })}
                       </SheetText>
                       <LabelledTimer label={t('technology.finishes_in')} targetTimestamp={finishTimestamp} />
+                      <OrderProgress
+                        order={activeResearch}
+                        skew={clockSkewMs}
+                        label={t('technology.researching_to', { level: activeResearch.target_level })}
+                      />
                     </View>
                   )}
 
@@ -240,6 +246,11 @@ export function TechnologyDetailSheet({
                       <LabelledTimer
                         label={t('technology.queue_free_in')}
                         targetTimestamp={finishTimestamp}
+                      />
+                      <OrderProgress
+                        order={activeResearch}
+                        skew={clockSkewMs}
+                        label={activeTechnology ? t(activeTechnology.name_key) : activeResearch.technology_code}
                       />
                     </View>
                   )}

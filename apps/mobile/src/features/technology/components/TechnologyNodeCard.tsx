@@ -145,6 +145,8 @@ export function TechnologyNodeCard({
   ].join('. ');
 
   const level = `${technology.level}/${technology.max_level}`;
+  // Keep the fraction alone when individual steps would be too small to distinguish.
+  const showSteps = technology.max_level > 1 && technology.max_level <= 5;
   const cornerSize = isLarge ? theme.spacing.xl : 20;
   const cornerIconSize = isLarge ? theme.spacing.lg : 12;
   const requirement = {
@@ -188,6 +190,31 @@ export function TechnologyNodeCard({
         textVariant={isLarge ? 'heading' : undefined}
         style={{ alignSelf: 'center' }}
       />
+      {showSteps && (
+        <View
+          aria-hidden
+          pointerEvents="none"
+          style={{ alignSelf: 'stretch', flexDirection: 'row', gap: theme.spacing.xs / 2 }}
+        >
+          {Array.from({ length: technology.max_level }, (_, index) => (
+            <View
+              key={index}
+              testID={index < technology.level ? 'technology-level-earned' : 'technology-level-empty'}
+              style={{
+                flex: 1,
+                height: theme.spacing.xs,
+                borderRadius: theme.radius.full,
+                backgroundColor:
+                  index >= technology.level
+                    ? theme.color.border.strong
+                    : technology.state === 'completed'
+                      ? theme.color.success
+                      : theme.color.accent.bronze,
+              }}
+            />
+          ))}
+        </View>
+      )}
       {offersResearch && (
         // An icon's own line is taller than its glyph, and could grow the row.
         <View

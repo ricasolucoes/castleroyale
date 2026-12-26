@@ -280,6 +280,28 @@ describe('TechnologyTreeScreen', () => {
     expect(style.height).toBeUndefined();
   });
 
+  it.each([
+    [0, 3, 0, 3],
+    [2, 3, 2, 1],
+    [3, 3, 3, 0],
+    [2, 5, 2, 3],
+    [6, 10, 0, 0],
+  ])('shows earned steps beside the %i/%i fraction', (level, max, earned, empty) => {
+    mockTechnologyQueryState.data = {
+      ...buildTreeData(),
+      research: null,
+      technologies: [
+        buildTechnology({ level, max_level: max, state: level === max ? 'completed' : 'available' }),
+      ],
+    };
+    const view = render(<TechnologyTreeScreen />);
+    const tree = within(view.getByTestId('technology-tree'));
+    expect(tree.getByText(`${level}/${max}`)).toBeTruthy();
+    const options = { includeHiddenElements: true };
+    expect(tree.queryAllByTestId('technology-level-earned', options)).toHaveLength(earned);
+    expect(tree.queryAllByTestId('technology-level-empty', options)).toHaveLength(empty);
+  });
+
   it('lays every category out two to a row, in tier order, without a lane that scrolls', () => {
     const tiers = [2, 0, 1];
     mockTechnologyQueryState.data = {
@@ -560,6 +582,8 @@ describe('the research in progress', () => {
   it('is one row above the tree that opens its technology', () => {
     const { getByTestId, getByText } = render(<TechnologyTreeScreen />);
     const row = getByTestId('active-research');
+    const progress = within(row).getByText(/^\d{1,2}%$/);
+    expect(row.props['accessibilityValue']).toEqual({ text: progress.props['children'] });
 
     expect(
       getByText('technology.research_target {"technology":"technologies.defense_tech","level":1}'),
@@ -701,7 +725,11 @@ describe('what can be researched now', () => {
     // "Missing" never ends a line without the first number.
     const pair = within(within(note).getByTestId('shortfall-first'));
     expect(pair.getByText('progression.missing')).toBeTruthy();
-    expect(pair.getByText('1.200')).toBeTruthy();
+    const deficit = pair.getByText('1.200');
+    expect(deficit).toHaveStyle({ fontVariant: ['tabular-nums'] });
+    expect(deficit).toHaveStyle({
+      color: StyleSheet.flatten(pair.getByText('progression.missing').props['style']).color,
+    });
 
     // One thing for a screen reader, as tall as a finger needs.
     expect(band.props['accessibilityRole']).toBe('button');
@@ -1034,10 +1062,14 @@ describe('the current category', () => {
     fireEvent(strip, 'layout', layout(360));
     await act(async () => undefined);
     expect(scrollTo.mock.calls).toEqual([[{ x: 0, animated: false }]]);
+    const track = () => view.queryByTestId('category-scroll-track', { includeHiddenElements: true });
+    expect(track()).toBeTruthy();
 
     fireEvent.press(view.getAllByText('technology.category_siege')[0]!);
     await act(async () => undefined);
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ animated: true }));
+    fireEvent(strip, 'layout', layout(1200));
+    expect(track()).toBeNull();
   });
 
   it('leaves the chips alone when they all fit', () => {
