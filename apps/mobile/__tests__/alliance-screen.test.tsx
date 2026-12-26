@@ -389,19 +389,59 @@ describe('the alliance on a tablet', () => {
     expect(box.maxHeight).toBeCloseTo((328 * (1039 - 245)) / (1062 - 90) + 8 * 2);
   });
 
+  /** What the column of the tab and the members in it measure. */
+  const measure = (column: number, members: number) => {
+    for (const [id, height] of [['alliance-column', column], ['alliance-members', members]] as const)
+      fireEvent(screen.getByTestId(id), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 328, height } },
+      });
+  };
+  const isBeside = () => {
+    // One embassy, wherever it is, and only for the eye.
+    expect(screen.queryByTestId('alliance-art')).toBeNull();
+    expect(screen.getAllByTestId('alliance-art', HIDDEN_ART)).toHaveLength(1);
+    const heading = screen.queryByTestId('alliance-heading');
+    if (heading) within(heading).getByTestId('alliance-art', HIDDEN_ART);
+    return heading !== null;
+  };
+
+  it('puts the embassy beside the name only while the members leave no band for it', async () => {
+    showOn(360, 800);
+    request.mockResolvedValue(withMembers(7));
+    open();
+    await screen.findByText('Membros');
+    expect(isBeside()).toBe(false);
+
+    // The band of 144 over the 60 of the name and the count, and the gap of 16.
+    measure(348 + 16 + 204, 348);
+    expect(isBeside()).toBe(false);
+    // The notice of a lost connection takes its height from the column.
+    measure(348 + 16 + 203, 348);
+    expect(isBeside()).toBe(true);
+    expect(screen.getByText('[AUR] Guardiões')).toBeTruthy();
+    // The name on two lines changes neither height, nor the choice.
+    measure(348 + 16 + 203, 348);
+    expect(isBeside()).toBe(true);
+    measure(348 + 16 + 204, 348);
+    expect(isBeside()).toBe(false);
+  });
+
   it.each([
-    ['an upright phone', 360, 800, 1, 144],
-    ['a phone with larger text', 360, 800, 2, undefined],
-    ['a phone on its side', 800, 360, 1, undefined],
-    ['a tablet', 820, 1180, 1, undefined],
-  ])('over a full roster, on %s, keeps this height for the embassy', async (_name, width, height, fontScale, expected) => {
+    ['an upright phone', 360, 800, 1, true],
+    ['a phone with larger text', 360, 800, 2, false],
+    ['a phone on its side', 800, 360, 1, false],
+    ['a tablet', 820, 1180, 1, false],
+  ])('over a full roster, on %s, places the embassy where it fits', async (_name, width, height, fontScale, beside) => {
     const size = { width, height, scale: 1, fontScale };
     Dimensions.set({ window: size, screen: size });
     request.mockResolvedValue(withMembers(50));
     open();
     await screen.findByText('Membros');
-    const art = StyleSheet.flatten(screen.getByTestId('alliance-art', HIDDEN_ART).props['style']);
-    expect(art.minHeight).toBe(expected);
+    // From the first frame, and still once the list that scrolls is measured.
+    expect(isBeside()).toBe(beside);
+    measure(2400 + 16 + 92, 2400);
+    expect(isBeside()).toBe(beside);
+    expect(screen.getByText('[AUR] Guardiões').props['numberOfLines']).toBeUndefined();
   });
 
   it('gives a lone member half the width and says in the other why nobody else is there', async () => {

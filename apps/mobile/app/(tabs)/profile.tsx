@@ -226,7 +226,10 @@ export default function ProfileScreen() {
     playerCard: { gap: theme.spacing.xs },
     identityCard: { flexDirection: 'row', gap: theme.spacing.md },
     identity: { flex: 1, gap: theme.spacing.sm },
-    artBeside: { flex: 1, justifyContent: 'center' },
+    // Close to each other and apart from the place, whose first label is as grey as the rank.
+    nameBeside: { marginBottom: theme.spacing.sm },
+    // The palace throws its shadow to the right, past the drawing: the card must not cut it.
+    artBeside: { flex: 1, justifyContent: 'center', paddingRight: theme.spacing.sm },
     accountHeader: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -320,7 +323,7 @@ export default function ProfileScreen() {
                 ) : (
                   <Card style={styles.identityCard}>
                     <View style={styles.identity}>
-                      <View style={styles.playerCard}>{playerName(profile)}</View>
+                      <View testID="profile-name" style={styles.nameBeside}>{playerName(profile)}</View>
                       {place(profile)}
                     </View>
                     {hasArtBeside && (

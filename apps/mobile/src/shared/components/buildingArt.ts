@@ -23,5 +23,5 @@ export const REALM_ART: Artwork = {
   source: require('../../../assets/onboarding/realm.png'),
   width: 1152,
   height: 720,
-  drawing: { left: 9, top: 11, right: 1143, bottom: 710 },
+  drawing: { left: 9, top: 7, right: 1143, bottom: 710 },
 };

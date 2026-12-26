@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { AllianceData } from '@castleroyale/contracts';
@@ -24,6 +25,9 @@ type AllianceRosterProps = {
  * On a tablet the members go down two columns, so a name stays close to its rank
  * and a full alliance takes half the scroll. A single member takes one of them, and
  * the other says why there is nobody else.
+ *
+ * On an upright phone the embassy has a band of its own while the members leave room for
+ * it. Otherwise it stands small beside the name, so the list keeps the first screen.
  */
 export function AllianceRoster({ alliance, members, playerId }: AllianceRosterProps) {
   const theme = useTheme();
@@ -37,17 +41,31 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
   const isAlone = isTablet && members.length === 1;
   const { width, height, fontScale } = useWindowDimensions();
   const hasLargeText = fontScale > 1;
-  const display = theme.typography.display;
+  const { display, title, body } = theme.typography;
+  // Neither height depends on where the embassy is, so the choice cannot undo itself:
+  // the whole column is as tall as the screen leaves it, and the members as their rows.
+  const [columnHeight, setColumnHeight] = useState(0);
+  const [membersHeight, setMembersHeight] = useState(0);
+  const isMeasured = columnHeight > 0 && membersHeight > 0;
+  const roomAboveMembers = columnHeight - membersHeight - theme.spacing.lg;
+  // A readable drawing over a name and a count of one line each.
+  const bandHeight = theme.spacing['3xl'] * 3 + title.lineHeight + theme.spacing.xs + body.lineHeight;
+  const hasArtBeside =
+    !isTablet &&
+    !hasLargeText &&
+    height > width &&
+    (isMeasured ? roomAboveMembers < bandHeight : members.length * theme.minTouchTarget > height);
   const styles = StyleSheet.create({
+    screen: { flexGrow: 1, gap: theme.spacing.lg },
+    heading: { flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.md },
+    identityBeside: { flex: 1, justifyContent: 'center' },
+    artBeside: { width: theme.spacing['3xl'] * 2, justifyContent: 'center' },
     // The height the embassy cannot use is shared above it, and above and below the name.
     identity: { gap: theme.spacing.xs, ...(isRoomy && { marginVertical: 'auto' }) },
     // The size of the military power, unless the system already enlarges the text.
     allianceName: isRoomy && !hasLargeText
       ? { fontSize: display.size * 1.5, lineHeight: display.lineHeight * 1.5 }
       : {},
-    // An upright phone keeps room for the embassy even over a list that scrolls. Larger
-    // text needs that room more.
-    art: !isTablet && !hasLargeText && height > width ? { minHeight: theme.spacing['3xl'] * 3 } : {},
     section: { gap: theme.spacing.sm },
     columns: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.lg },
     column: { flex: 1 },
@@ -117,29 +135,51 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
     );
   };
 
+  const art = (
+    <FittedArt
+      testID="alliance-art"
+      art={EMBASSY_ART}
+      isFeatured={isRoomy}
+      isCompact={!isTablet}
+    />
+  );
+  const identity = (
+    <View accessible style={[styles.identity, hasArtBeside && styles.identityBeside]}>
+      <Text variant="title" style={styles.allianceName}>
+        [{alliance.tag}] {alliance.name}
+      </Text>
+      <Text variant={textVariant} color={theme.color.text.secondary} style={textStyle}>
+        {t('alliance.member_count', {
+          count: formatInteger(alliance.member_count, locale),
+          max: formatInteger(alliance.max_members, locale),
+        })}
+      </Text>
+    </View>
+  );
+
   return (
-    <>
-      <FittedArt
-        testID="alliance-art"
-        art={EMBASSY_ART}
-        isFeatured={isRoomy}
-        isCompact={!isTablet}
-        style={styles.art}
-      />
+    <View
+      testID="alliance-column"
+      onLayout={({ nativeEvent }) => setColumnHeight(nativeEvent.layout.height)}
+      style={styles.screen}
+    >
+      {hasArtBeside ? (
+        <View testID="alliance-heading" style={styles.heading}>
+          {identity}
+          <View style={styles.artBeside}>{art}</View>
+        </View>
+      ) : (
+        <>
+          {art}
+          {identity}
+        </>
+      )}
 
-      <View accessible style={styles.identity}>
-        <Text variant="title" style={styles.allianceName}>
-          [{alliance.tag}] {alliance.name}
-        </Text>
-        <Text variant={textVariant} color={theme.color.text.secondary} style={textStyle}>
-          {t('alliance.member_count', {
-            count: formatInteger(alliance.member_count, locale),
-            max: formatInteger(alliance.max_members, locale),
-          })}
-        </Text>
-      </View>
-
-      <View style={styles.section}>
+      <View
+        testID="alliance-members"
+        onLayout={({ nativeEvent }) => setMembersHeight(nativeEvent.layout.height)}
+        style={styles.section}
+      >
         <Text accessibilityRole="header" variant={isTablet ? 'title' : 'heading'}>
           {t('alliance.roster')}
         </Text>
@@ -166,6 +206,6 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
           </Text>
         )}
       </View>
-    </>
+    </View>
   );
 }

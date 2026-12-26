@@ -312,6 +312,9 @@ describe('the width of the profile', () => {
     expect(maxWidth()).toBe(576);
     expect(sizeOf('Governador')).toBe(12);
     expect(sizeOf('Sair da conta')).toBe(14);
+    // The rank is farther from the label under it than the two are from their own group.
+    const name = StyleSheet.flatten(screen.getByTestId('profile-name').props['style']);
+    expect(name).toEqual({ marginBottom: 8 });
     // An illustration, so only for the eye.
     expect(screen.queryByTestId('profile-art')).toBeNull();
     expect(screen.getByTestId('profile-art', { includeHiddenElements: true })).toBeTruthy();
