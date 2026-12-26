@@ -8,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  type LayoutRectangle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -21,13 +20,6 @@ import { useReduceMotion } from '@/shared/utils/useReduceMotion';
 import { ThemeScope, useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 
-/** A cutout on a transparent canvas, in the file's own pixels. */
-type Figure = {
-  canvas: { width: number; height: number };
-  /** The box around what is drawn, without the empty margin. */
-  bounds: { left: number; top: number; width: number; height: number };
-};
-
 type StoryChapter = {
   id: number;
   titleKey: string;
@@ -35,8 +27,6 @@ type StoryChapter = {
   bodyKey: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   artwork: any;
-  /** Set when the art is an object to show whole, not a scene that fills the screen. */
-  figure?: Figure;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   videoSource?: any;
 };
@@ -48,7 +38,7 @@ const CHAPTERS: StoryChapter[] = [
     subtitleKey: 'intro.chapter1_subtitle',
     bodyKey: 'intro.chapter1_body',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    artwork: require('../../../../assets/game/castle-hero.jpg'),
+    artwork: require('../../../../assets/story/fallen-empire.jpg'),
   },
   {
     id: 2,
@@ -56,7 +46,7 @@ const CHAPTERS: StoryChapter[] = [
     subtitleKey: 'intro.chapter2_subtitle',
     bodyKey: 'intro.chapter2_body',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    artwork: require('../../../../assets/game/village-house.jpg'),
+    artwork: require('../../../../assets/story/misty-citadel.jpg'),
   },
   {
     id: 3,
@@ -64,11 +54,7 @@ const CHAPTERS: StoryChapter[] = [
     subtitleKey: 'intro.chapter3_subtitle',
     bodyKey: 'intro.chapter3_body',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    artwork: require('../../../../assets/game/royal-guard.png'),
-    figure: {
-      canvas: { width: 1024, height: 1536 },
-      bounds: { left: 98, top: 17, width: 868, height: 1496 },
-    },
+    artwork: require('../../../../assets/story/royal-guard.jpg'),
   },
   {
     id: 4,
@@ -76,46 +62,74 @@ const CHAPTERS: StoryChapter[] = [
     subtitleKey: 'intro.chapter4_subtitle',
     bodyKey: 'intro.chapter4_body',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    artwork: require('../../../../assets/game/legendary-sword.png'),
-    figure: {
-      canvas: { width: 1254, height: 1254 },
-      bounds: { left: 91, top: 37, width: 1122, height: 1175 },
-    },
+    artwork: require('../../../../assets/story/open-realm.jpg'),
   },
 ];
 
 const ZOOM_END = 1.08;
 
-/** Centres the object in `stage`, as large as it can be and still fit once fully zoomed. */
-function fitFigure({ canvas, bounds }: Figure, stage: LayoutRectangle, margin: number) {
-  const room = (length: number) => Math.max(0, length - margin * 2) / ZOOM_END;
-  const scale = Math.min(room(stage.width) / bounds.width, room(stage.height) / bounds.height);
-  const width = bounds.width * scale;
-  const height = bounds.height * scale;
-  return {
-    // The zoom grows from the centre of this box, so it has to be the object's own.
-    object: {
-      position: 'absolute',
-      left: stage.x + (stage.width - width) / 2,
-      top: stage.y + (stage.height - height) / 2,
-      width,
-      height,
-    },
-    image: {
-      position: 'absolute',
-      left: -bounds.left * scale,
-      top: -bounds.top * scale,
-      width: canvas.width * scale,
-      height: canvas.height * scale,
-    },
-  } as const;
+/** One showing of a chapter's art. Coming back to a chapter is another showing. */
+type Showing = {
+  id: number;
+  chapter: StoryChapter;
+  opacity: Animated.Value;
+  /** Set once replaced: the height it had, as the next text may leave another. */
+  heldHeight?: number;
+};
+
+type SceneProps = {
+  showing: Showing;
+  reduceMotion: boolean | null;
+  label?: string;
+  onLoadEnd?: () => void;
+};
+
+/** Slowly zooms, from the moment it shows until it is gone. */
+function Scene({ showing, reduceMotion, label, onLoadEnd }: SceneProps) {
+  const zoom = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    zoom.setValue(1);
+    if (reduceMotion !== false) return;
+
+    const animation = Animated.timing(zoom, {
+      toValue: ZOOM_END,
+      duration: 8000,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [reduceMotion, zoom]);
+
+  return (
+    <Animated.View
+      testID={`intro-scene-${showing.chapter.id}`}
+      aria-hidden={!label}
+      importantForAccessibility={label ? 'auto' : 'no-hide-descendants'}
+      style={[
+        StyleSheet.absoluteFill,
+        showing.heldHeight !== undefined && { bottom: 'auto', height: showing.heldHeight },
+        { opacity: showing.opacity, transform: [{ scale: zoom }] },
+      ]}
+    >
+      <Image
+        source={showing.chapter.artwork}
+        style={{ width: '100%', height: '100%' }}
+        resizeMode="cover"
+        // Android has its own fade, which would run on top of this one.
+        fadeDuration={0}
+        onLoadEnd={onLoadEnd}
+        accessibilityLabel={label}
+      />
+    </Animated.View>
+  );
 }
 
 export type IntroCinematicScreenProps = {
   onComplete?: () => void;
 };
 
-/** The backdrop is darkened art in both themes, so the whole screen stays dark. */
+/** A film between two dark plates in both themes. */
 export function IntroCinematicScreen(props: IntroCinematicScreenProps) {
   return (
     <ThemeScope value="dark">
@@ -130,8 +144,12 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
   const { t } = useTranslation();
   const reduceMotion = useReduceMotion();
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
-  // What the header and the text panel leave free, in the screen's coordinates.
-  const [stage, setStage] = useState<LayoutRectangle | null>(null);
+  // The current one first, under the one it replaces: that one fades away, so where the
+  // new scene is taller there is art already, not the bare screen.
+  const [[showing, replaced], setShowings] = useState<[Showing, Showing?]>(() => [
+    { id: 0, chapter: CHAPTERS[0]!, opacity: new Animated.Value(0) },
+  ]);
+  const stageHeight = useRef<number | undefined>(undefined);
 
   const scroll = useRef<ScrollView>(null);
   const reading = useRef({ content: 0, viewport: 0, offset: 0 });
@@ -139,13 +157,9 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
   const heading = useRef<View>(null);
   const announcedChapter = useRef(0);
 
-  // Ken Burns subtle pan/zoom
-  const zoomAnim = useRef(new Animated.Value(1)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const currentChapter = CHAPTERS[currentChapterIndex]!;
-  const { figure } = currentChapter;
-  const fitted = figure && stage && fitFigure(figure, stage, theme.spacing.sm);
   const isLastChapter = currentChapterIndex === CHAPTERS.length - 1;
   const chapterCount = t('intro.chapter_count', {
     current: currentChapterIndex + 1,
@@ -170,19 +184,6 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
     });
   }, [currentChapterIndex, fadeAnim, theme.motion.base]);
 
-  useEffect(() => {
-    zoomAnim.setValue(1);
-    if (reduceMotion !== false) return;
-
-    const zoom = Animated.timing(zoomAnim, {
-      toValue: ZOOM_END,
-      duration: 8000,
-      useNativeDriver: true,
-    });
-    zoom.start();
-    return () => zoom.stop();
-  }, [currentChapterIndex, reduceMotion, zoomAnim]);
-
   function updateReading(change: Partial<typeof reading.current>) {
     const { content, viewport, offset } = Object.assign(reading.current, change);
     setHasMoreText(content - viewport - offset > 1);
@@ -201,19 +202,38 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
     }
   }
 
+  function goTo(index: number) {
+    const heldHeight = stageHeight.current;
+    setShowings([
+      { id: showing.id + 1, chapter: CHAPTERS[index]!, opacity: new Animated.Value(1) },
+      heldHeight === undefined ? showing : { ...showing, heldHeight },
+    ]);
+    setCurrentChapterIndex(index);
+  }
+
+  /** Not before the art is loaded, or an empty frame would show. */
+  function revealScene() {
+    const [opacity, toValue] = replaced ? [replaced.opacity, 0] : [showing.opacity, 1];
+    Animated.timing(opacity, {
+      toValue,
+      duration: theme.motion.base,
+      useNativeDriver: true,
+    }).start();
+  }
+
   function handleNext() {
     selectionFeedback();
     if (isLastChapter) {
       handleFinish();
     } else {
-      setCurrentChapterIndex((prev) => Math.min(prev + 1, CHAPTERS.length - 1));
+      goTo(currentChapterIndex + 1);
     }
   }
 
   function handlePrevious() {
     if (currentChapterIndex > 0) {
       selectionFeedback();
-      setCurrentChapterIndex((prev) => prev - 1);
+      goTo(currentChapterIndex - 1);
     }
   }
 
@@ -222,20 +242,7 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
       flex: 1,
       backgroundColor: theme.color.bg.base,
     },
-    artworkContainer: {
-      ...StyleSheet.absoluteFill,
-      overflow: 'hidden',
-    },
-    artwork: {
-      width: '100%',
-      height: '100%',
-    },
-    vignetteOverlay: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: theme.color.bg.base,
-      opacity: 0.45,
-    },
-    // Text never sits on the art itself: the sky of chapter 1 is nearly white.
+    // Text never sits on the art itself, so the art needs no veil.
     header: {
       paddingHorizontal: theme.spacing.lg,
       paddingTop: theme.spacing.md,
@@ -281,10 +288,15 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
       justifyContent: 'center',
       paddingLeft: theme.spacing.sm,
     },
-    touchSteppingArea: {
+    // What the header and the text panel leave free.
+    stage: {
       flex: 1,
       // Large text takes the rest: the art keeps a strip, the buttons all they need.
       minHeight: theme.spacing['3xl'],
+      overflow: 'hidden',
+    },
+    touchSteppingArea: {
+      flex: 1,
       flexDirection: 'row',
     },
     touchStepLeft: {
@@ -335,29 +347,6 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
 
   return (
     <View style={styles.container} testID="intro-cinematic-screen">
-      {/* Visual Background with Zoom */}
-      <View style={styles.artworkContainer}>
-        <Animated.View
-          style={[
-            figure ? fitted?.object : StyleSheet.absoluteFill,
-            {
-              transform: [{ scale: zoomAnim }],
-              opacity: fadeAnim,
-            },
-          ]}
-        >
-          {(!figure || fitted) && (
-            <Image
-              source={currentChapter.artwork}
-              style={fitted ? fitted.image : styles.artwork}
-              resizeMode={figure ? 'contain' : 'cover'}
-              accessibilityLabel={t(currentChapter.titleKey)}
-            />
-          )}
-        </Animated.View>
-        <View style={styles.vignetteOverlay} />
-      </View>
-
       {/* Progress Bar & Skip */}
       <SafeAreaView testID="intro-header" edges={['top', 'left', 'right']} style={styles.header}>
         <View
@@ -394,26 +383,47 @@ function IntroChapters({ onComplete }: IntroCinematicScreenProps) {
         </View>
       </SafeAreaView>
 
-      {/* Tap areas for navigation: a shortcut to the buttons below, which screen readers use. */}
       <View
         testID="intro-stage"
-        aria-hidden
-        importantForAccessibility="no-hide-descendants"
-        style={styles.touchSteppingArea}
-        onLayout={(event) => setStage(event.nativeEvent.layout)}
+        style={styles.stage}
+        onLayout={({ nativeEvent }) => {
+          stageHeight.current = nativeEvent.layout.height;
+        }}
       >
-        <Pressable
-          style={styles.touchStepLeft}
-          testID="intro-tap-previous"
-          tabIndex={-1}
-          onPress={handlePrevious}
-        />
-        <Pressable
-          style={styles.touchStepRight}
-          testID="intro-tap-next"
-          tabIndex={-1}
-          onPress={handleNext}
-        />
+        {[showing, replaced].map(
+          (scene) =>
+            scene && (
+              <Scene
+                key={scene.id}
+                showing={scene}
+                reduceMotion={reduceMotion}
+                {...(scene === showing && {
+                  label: t(currentChapter.titleKey),
+                  onLoadEnd: revealScene,
+                })}
+              />
+            ),
+        )}
+
+        {/* Tap areas for navigation: a shortcut to the buttons below, which screen readers use. */}
+        <View
+          aria-hidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.touchSteppingArea}
+        >
+          <Pressable
+            style={styles.touchStepLeft}
+            testID="intro-tap-previous"
+            tabIndex={-1}
+            onPress={handlePrevious}
+          />
+          <Pressable
+            style={styles.touchStepRight}
+            testID="intro-tap-next"
+            tabIndex={-1}
+            onPress={handleNext}
+          />
+        </View>
       </View>
 
       {/* Narrative Content */}

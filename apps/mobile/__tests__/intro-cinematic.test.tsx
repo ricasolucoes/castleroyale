@@ -94,65 +94,89 @@ describe('IntroCinematicScreen', () => {
 });
 
 describe('Intro artwork', () => {
-  type Box = { left: number; top: number; width: number; height: number };
-  const boxOf = (node: { props: Record<string, unknown> }) =>
-    StyleSheet.flatten(node.props['style'] as object) as unknown as Box;
-
   function openChapter(chapter: number) {
     render(<IntroCinematicScreen />);
     for (let step = 1; step < chapter; step += 1) fireEvent.press(screen.getByText('intro.next'));
   }
-  const measure = (stage: { x: number; y: number; width: number; height: number }) =>
-    fireEvent(screen.getByTestId('intro-stage', HIDDEN), 'layout', { nativeEvent: { layout: stage } });
+  const styleOf = (node: { props: Record<string, unknown> }) =>
+    StyleSheet.flatten(node.props['style'] as object) as Record<string, unknown>;
+  const measure = (height: number) =>
+    fireEvent(screen.getByTestId('intro-stage'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 70, width: 360, height } },
+    });
   const artwork = (chapter: number) => screen.getByLabelText(`intro.chapter${chapter}_title`);
+  const scene = (chapter: number) => screen.getByTestId(`intro-scene-${chapter}`, HIDDEN);
 
-  // The drawn part of each file, without its transparent margin.
-  const objects = [
-    [3, { canvas: 1024, left: 98, top: 17, width: 868, height: 1496 }],
-    [4, { canvas: 1254, left: 91, top: 37, width: 1122, height: 1175 }],
-  ] as const;
-  const stages = [
-    { x: 0, y: 70, width: 360, height: 250 },
-    { x: 0, y: 70, width: 412, height: 420 },
-    { x: 0, y: 70, width: 820, height: 780 },
-  ];
-
-  it.each(objects.flatMap(([chapter, drawn]) => stages.map((stage) => [chapter, stage, drawn] as const)))(
-    'shows the whole object of chapter %i, as large as fits, at the end of the zoom in %j',
-    (chapter, stage, drawn) => {
+  it.each([1, 2, 3, 4])(
+    'covers with chapter %i the space the header and the text leave, and no more',
+    (chapter) => {
       openChapter(chapter);
-      measure(stage);
 
-      const image = boxOf(artwork(chapter));
-      const object = boxOf(artwork(chapter).parent!.parent!);
-      const scale = image.width / drawn.canvas;
-      // The box that zooms holds exactly the drawn part.
-      expect(object.width).toBeCloseTo(drawn.width * scale);
-      expect(object.height).toBeCloseTo(drawn.height * scale);
-      expect(image.left).toBeCloseTo(-drawn.left * scale);
-      expect(image.top).toBeCloseTo(-drawn.top * scale);
-
-      const centre = [object.left + object.width / 2, object.top + object.height / 2] as const;
-      expect(centre[0]).toBeCloseTo(stage.x + stage.width / 2);
-      expect(centre[1]).toBeCloseTo(stage.y + stage.height / 2);
-
-      const zoomed = [(object.width * 1.08) / stage.width, (object.height * 1.08) / stage.height];
-      expect(Math.max(...zoomed)).toBeLessThanOrEqual(1);
-      expect(Math.max(...zoomed)).toBeGreaterThan(0.93);
+      expect(artwork(chapter).props['resizeMode']).toBe('cover');
+      expect(styleOf(artwork(chapter))).toMatchObject({ width: '100%', height: '100%' });
+      // Follows the stage by layout alone, whatever the height of the text.
+      expect(styleOf(scene(chapter))).toMatchObject({ position: 'absolute', top: 0, bottom: 0 });
+      const stage = screen.getByTestId('intro-stage');
+      expect(within(stage).getByLabelText(`intro.chapter${chapter}_title`)).toBeTruthy();
+      expect(styleOf(stage)).toMatchObject({ flex: 1, overflow: 'hidden' });
     },
   );
 
-  it.each([1, 2])('keeps the scene of chapter %i covering the screen', (chapter) => {
-    openChapter(chapter);
-    measure(stages[0]!);
+  it('gives each chapter its own scene', () => {
+    const sources = [1, 2, 3, 4].map((chapter) => {
+      openChapter(chapter);
+      const { source } = artwork(chapter).props as { source: unknown };
+      screen.unmount();
+      return JSON.stringify(source);
+    });
+    expect(new Set(sources).size).toBe(4);
+  });
 
-    expect(artwork(chapter).props['resizeMode']).toBe('cover');
-    expect(boxOf(artwork(chapter))).toMatchObject({ width: '100%', height: '100%' });
+  it('keeps the last scene still over the new one, out of the screen reader', () => {
+    openChapter(1);
+    measure(350);
+    fireEvent.press(screen.getByText('intro.next'));
+    measure(300);
+
+    expect(styleOf(scene(1))).toMatchObject({ height: 350, bottom: 'auto' });
+    expect(screen.queryByLabelText('intro.chapter1_title')).toBeNull();
+    expect(styleOf(scene(2))['height']).toBeUndefined();
+
+    fireEvent.press(screen.getByText('intro.next'));
+    expect(screen.queryByTestId('intro-scene-1', HIDDEN)).toBeNull();
+    expect(styleOf(scene(2))['height']).toBe(300);
+  });
+
+  it('fades the first scene in only once it is loaded, so none shows empty', () => {
+    openChapter(1);
+    expect(styleOf(scene(1))['opacity']).toBe(0);
+
+    const timing = jest.spyOn(Animated, 'timing');
+    fireEvent(artwork(1), 'loadEnd');
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing.mock.calls[0]![1]).toMatchObject({ toValue: 1 });
+    timing.mockRestore();
+  });
+
+  it('puts the next scene whole under the last one, which leaves once the next is loaded', () => {
+    openChapter(1);
+    fireEvent(artwork(1), 'loadEnd');
+    const timing = jest.spyOn(Animated, 'timing');
+    fireEvent.press(screen.getByText('intro.next'));
+
+    const order = screen.getAllByTestId(/^intro-scene-/, HIDDEN).map((node) => node.props['testID']);
+    expect([...new Set(order)]).toEqual(['intro-scene-2', 'intro-scene-1']);
+    // Nothing of the screen behind shows where the new scene is taller.
+    expect(styleOf(scene(2))['opacity']).toBe(1);
+    expect(timing.mock.calls.filter(([, config]) => config.toValue === 0)).toHaveLength(0);
+
+    fireEvent(artwork(2), 'loadEnd');
+    expect(timing.mock.calls.filter(([, config]) => config.toValue === 0)).toHaveLength(1);
+    timing.mockRestore();
   });
 
   it('steps through the chapters by touching either side of the art', () => {
     openChapter(3);
-    measure(stages[0]!);
 
     fireEvent.press(screen.getByTestId('intro-tap-next', HIDDEN));
     expect(screen.getByText('intro.chapter4_title')).toBeTruthy();
