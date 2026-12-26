@@ -11,5 +11,5 @@ Casa de pedra de um andar, empena em degraus, telhado íngreme de telha ameixa e
 - **Saída:** 1152x1152 RGBA, renderizado em 2304x2304 e reduzido; sombra no alfa
 - **Tempo do render:** 332.2 s
 - **Pós-processamento:** renomeado e regravado sem perda com Pillow (`optimize=True`); as cores seguem em 8 bits por canal
-- **Sombra:** `render_alfa` apagava a sombra da casa numa faixa vertical perto da borda direita. Um script com Pillow e NumPy, sem render novo, desfez essa atenuação e a trocou por outra em elipse, de centro (900; 655) e raios 215 e 190 px, que volta à original entre y 685 e 735. Só mudou o alfa de pixels de sombra
+- **Sombra:** um script com Pillow e NumPy, a partir do render original e do alfa do objeto (segunda passada de `render_alfa`), refez só o alfa da sombra, sem render novo da imagem. O resíduo abaixo de alfa 8 foi a zero, com transição até 30. A sombra da casa, que `render_alfa` cortava numa faixa vertical, foi desfocada (gaussiano de 10 px) e some até zero numa elipse de centro (885; 705) e raios 240 e 172 px. A sombra de contato da guia some entre x 1050 e 1100. Os pixels opacos são os do render
 - **Uso:** ilustração da aba Aliança; mesmo modelo, câmera e luz de `../buildings/embassy-level-1.png`, em resolução maior
