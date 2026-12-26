@@ -149,13 +149,14 @@ def _curva(pts, passo=.12):
     return s + [pts[-1]]
 
 
-def rua(semente, caminhos, larg, alt):
+def rua(semente, caminhos, larg, alt, calcada=False):
     """Trilha de terra com pedras esparsas e capim na beira. Caminhos em (coluna 0..1, linha 0..1 de cima para baixo, meia largura)."""
     m = Malha(semente)
     _materiais()
     R = m.r
     X, Y = larg / 2, alt / SEN_ELEV / 2
-    C = np.array([p for c in caminhos for p in _curva([((u - .5) * 2 * X, (.5 - t) * 2 * Y, w) for u, t, w in c])])
+    fator = 1.68 if calcada else 1.
+    C = np.array([p for c in caminhos for p in _curva([((u - .5) * 2 * X, (.5 - t) * 2 * Y, w * fator) for u, t, w in c])])
     fase = [R.uniform(0, 6.28) for _ in range(4)]
 
     def dist(x, y):                          # distância à borda da rua, negativa por dentro
@@ -181,6 +182,16 @@ def rua(semente, caminhos, larg, alt):
     for (c, P), a in zip(Q, dist(q[:, 0], q[:, 1])):
         # trilha de terra com pedras em grupos, no meio: a rua toda calçada virava uma grade cinza sobre a cidade
         grupo = math.sin(.62 * c[0] + fase[0]) + math.sin(.55 * c[1] + fase[1]) + .6 * math.sin(1.3 * c[0] - 1.1 * c[1] + fase[2])
+        if calcada:
+            # Guia alta nas duas margens e paralelepípedos assentados em terra.
+            # Desgaste em manchas, mantendo a via legível na escala do telefone.
+            if a > .08 or (a < -.38 and grupo + R.uniform(-.6, .6) < -1.25):
+                continue
+            guia = a > -.24
+            pedra_plana(m, "rua_guia" if guia else "rua_pedra", P,
+                        gap=.025 if guia else .035, z=(.135 if guia else .08) + R.uniform(-.018, .018),
+                        ch=.045, tom=R.uniform(.45, .94) if guia else R.uniform(.13, .85))
+            continue
         if a > -.22 or grupo + R.uniform(-.7, .7) < .35:
             continue
         pedra_plana(m, "rua_pedra", P, gap=.07, z=.05 + R.uniform(-.015, .015))
@@ -194,7 +205,7 @@ def rua(semente, caminhos, larg, alt):
 MEIA = .56               # meia largura das ruas; a célula tem 10
 
 
-def _faixa_de_rua(semente, acima, voltas):
+def _faixa_de_rua(semente, acima, voltas, calcada=False):
     """O app repete as voltas em rendering/folk.ts, para os moradores andarem na rua.
     acima = colunas dos lotes de cima. voltas = linha da rua a cada meia coluna, de 0 a 4: sobe no
     vão entre os lotes de cima e desce sob eles, cada volta com a sua medida, e sai da tela dos dois lados."""
@@ -212,7 +223,7 @@ def _faixa_de_rua(semente, acima, voltas):
         C.append([(u / 4, 0, .34), (u / 4, t(v) * .5, .34), (v / 4, t(v), .44)])
     y = 0 if len(acima) == 4 else 1          # avenida do portão, no vão do meio da fileira de quatro
     C.append([(.5, y, MEIA), (.5, y + (t(2) - y) * .5, MEIA), (.5, t(2), MEIA)])
-    return rua(semente, C, 4 * CELULA, CELULA)
+    return rua(semente, C, 4 * CELULA, CELULA, calcada)
 
 
 QUATRO, TRES = (.5, 1.5, 2.5, 3.5), (1, 2, 3)
@@ -226,6 +237,16 @@ def rua_a():
 def rua_b():
     """Rua de pedra entre uma fileira de três lotes, em cima, e uma de quatro, com acesso aos lotes de cima; plana, para esticar na vertical."""
     return _faixa_de_rua(3002, TRES, (.52, .41, .59, .47, .56, .45, .62, .40, .50))
+
+
+def via_alta():
+    """Via da praça alta, quatro acessos, guias de granito e trechos de terra batida."""
+    return _faixa_de_rua(3001, QUATRO, (.50, .58, .39, .54, .44, .61, .42, .55, .47), True)
+
+
+def via_baixa():
+    """Via dos mercadores, três acessos, guias de granito e trechos de terra batida."""
+    return _faixa_de_rua(3002, TRES, (.52, .41, .59, .47, .56, .45, .62, .40, .50), True)
 
 
 def rua_do_portao():
@@ -428,6 +449,8 @@ PECAS = {
     "lot_grove": dict(modelo=arvoredo, px=(512, 512), larg=CELULA, base=BASE, rot=-45),
     "edge_grove_a": dict(modelo=beira_a, px=(256, 512), larg=CELULA / 2, base=BASE),
     "edge_grove_b": dict(modelo=beira_b, px=(256, 512), larg=CELULA / 2, base=BASE),
+    "via_alta": dict(modelo=via_alta, px=(1280, 320), larg=4 * CELULA, base=CELULA / 2, lados=False),
+    "via_baixa": dict(modelo=via_baixa, px=(1280, 320), larg=4 * CELULA, base=CELULA / 2, lados=False),
     "city_street_a": dict(modelo=rua_a, px=(1640, 410), larg=4 * CELULA, base=CELULA / 2, lados=False, paleta=True),
     "city_street_b": dict(modelo=rua_b, px=(1640, 410), larg=4 * CELULA, base=CELULA / 2, lados=False, paleta=True),
     "city_gate_road": dict(modelo=rua_do_portao, px=(410, 410), larg=CELULA, base=CELULA / 2, lados=False, paleta=True),

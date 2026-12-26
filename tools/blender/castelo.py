@@ -1306,9 +1306,22 @@ def render_predio(nome, a):
     return render_alfa(nome, a, PREDIOS[nome], (a.res, a.res), CELULA, BASE, -45, ESCALA.get(nome, 1))
 
 
+def suave(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def esvair(x, y, larg, base):
+    """1 junto do modelo, 0 antes da borda: a sombra cai para a direita e para o alto e se desfaz em curva. x e y
+    em unidades, a partir da origem do modelo; só as últimas 4,9 unidades da largura contam, para a ponte longa se repetir igual."""
+    rx = min(4.9, larg / 2 - .1)
+    r = np.hypot(np.maximum(x - (larg / 2 - .1 - rx), 0) / rx, np.where(y > 0, .9, .5) * y / base)
+    return 1 - suave((r - .35) / .65)
+
+
 def render_alfa(nome, a, modelo, px, larg, base, rot, escala, lados=True, plana=False):
     """PNG transparente com sombra no alfa. larg = unidades na largura; base = altura, na imagem, da
-    origem do modelo; lados=False não atenua a sombra nas laterais (peça que vai de borda a borda);
+    origem do modelo; a sombra se desfaz aos poucos (esvair), menos com lados=False (peça que vai de borda a borda);
     plana=True não tem sombra, que escureceria a beira de uma mancha feita para se sobrepor a outras."""
     k = a.super
     alt = larg * px[1] / px[0]
@@ -1341,12 +1354,16 @@ def render_alfa(nome, a, modelo, px, larg, base, rot, escala, lados=True, plana=
     f = np.clip((d - .15) / 1.2, 0, 1)
     f = f * f * (3 - 2 * f)
     ao = O[..., 3]
-    alfa = np.maximum(ao, ao + (np.maximum(T[..., 3], ao) - ao) * f * .82)
+    sombra = np.maximum(T[..., 3], ao) - ao
+    esvai = lados and not plana
+    if esvai:
+        f *= esvair(x, y, larg, base) * suave((sombra * f * .82 * 255 - 2) / 10)   # o resíduo tênue some sem degrau
+    alfa = np.maximum(ao, ao + sombra * f * .82)
     P = T[..., :3] * T[..., 3:4]                     # pré-multiplicado
     if k > 1:
         r = lambda q: q.reshape(h // k, k, w // k, k, -1).mean((1, 3))
         P, alfa = r(P), r(alfa)[..., 0]
-    alfa[alfa < 2.5 / 255] = 0
+    alfa[alfa < (1 if esvai else 2.5) / 255] = 0
     s = np.zeros((*alfa.shape, 4), np.float32)
     s[..., :3] = np.clip(P / np.maximum(alfa, 1e-4)[..., None], 0, 1) * (alfa > 0)[..., None]
     s[..., 3] = alfa
