@@ -109,7 +109,7 @@ export function FittedArt({
         style,
       ]}
     >
-      {isReadable && backdrop != null && (
+      {isReadable && backdrop !== undefined && (
         <Image
           testID={testID && `${testID}-backdrop`}
           source={backdrop}
