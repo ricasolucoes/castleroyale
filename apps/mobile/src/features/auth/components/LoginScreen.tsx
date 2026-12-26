@@ -98,51 +98,68 @@ function FailedRequest({ failure }: { failure: Failure }) {
   );
 }
 
-/** In the file's own pixels. Above `skyBottom` it is all dark: measure again if it changes. */
-const ART = { width: 1640, height: 2360, skyBottom: 0.3 };
+/**
+ * In the file's own pixels. Above `skyBottom`, a share of the height, no pixel takes light
+ * text under 4.5:1, so there is no veil. Measure again if the file changes.
+ */
+const ART = { width: 1640, height: 2360, skyBottom: 0.28 };
 
-/** The least that keeps light text at 4.5:1 over the brightest pixel of that sky. */
-const VEIL_OPACITY = 0.25;
+/** How much taller than the screen the art may get for the sky to reach under the link. */
+const MAX_STRETCH = 1.25;
 
 type Size = Pick<LayoutRectangle, 'width' | 'height'>;
 
-/** How far down the sky goes in `frame`, which the art covers from its centre. */
-function skyHeight(frame: Size): number {
-  const height = ART.height * Math.max(frame.width / ART.width, frame.height / ART.height);
-  return (frame.height - height) / 2 + height * ART.skyBottom;
+/** Where the sky ends in a frame this big, which the art covers from its centre. */
+function skyHeight({ width, height }: Size): number {
+  const artHeight = Math.max((ART.height * width) / ART.width, height);
+  return (height - artHeight) / 2 + artHeight * ART.skyBottom;
 }
 
+/** The height for the art, and whether text down to `textBottom` then has only sky behind. */
+function placeArt(screen: Size, textBottom: number) {
+  // What shows below the screen is cut: the castle comes lower and a little larger.
+  const height = Math.max(screen.height, textBottom / ART.skyBottom);
+  const isOnSky =
+    height <= screen.height * MAX_STRETCH && textBottom <= skyHeight({ ...screen, height }) + 1;
+  return { height: isOnSky ? height : screen.height, isOnSky };
+}
+
+type BackdropProps = {
+  /** Unknown until the screen is measured. */
+  height: number | undefined;
+  onResize: (screen: Size) => void;
+};
+
 /** The dusk is dark in both themes, before it loads too. */
-function Backdrop({ onResize }: { onResize: (frame: Size) => void }) {
+function Backdrop({ height, onResize }: BackdropProps) {
   const theme = useTheme();
-  const { base } = theme.color.bg;
   return (
-    <ImageBackground
-      accessibilityElementsHidden
-      importantForAccessibility="no"
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      source={require('../../../../assets/story/gate.jpg')}
-      resizeMode="cover"
+    <View
+      testID="login-backdrop"
       onLayout={({ nativeEvent }) => onResize(nativeEvent.layout)}
-      // On web an image takes its own size as a default, which beats the insets.
       style={{
         ...StyleSheet.absoluteFill,
-        width: '100%',
-        height: '100%',
-        backgroundColor: base,
+        overflow: 'hidden',
+        backgroundColor: theme.color.bg.base,
       }}
     >
-      <View
-        testID="login-veil"
-        style={{ ...StyleSheet.absoluteFill, backgroundColor: base, opacity: VEIL_OPACITY }}
+      <ImageBackground
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        source={require('../../../../assets/story/gate.jpg')}
+        resizeMode="cover"
+        // On web an image takes its own size as a default.
+        style={{ width: '100%', height: height ?? '100%' }}
       />
-    </ImageBackground>
+    </View>
   );
 }
 
 type IdentityProps = {
-  /** Where the sky behind it ends, once known. */
-  skyBottom: number | null;
+  hasPlate: boolean;
+  /** How far its last line ends from its top. */
+  onTextHeight: (height: number) => void;
   isDisabled: boolean;
 };
 
@@ -150,11 +167,13 @@ type IdentityProps = {
  * Light text on the sky. In large text or a low window it would reach the castle, which
  * is as light as the text: then it gets a plate. Scrolling only takes it further up.
  */
-function Identity({ skyBottom, isDisabled }: IdentityProps) {
+function Identity({ hasPlate, onTextHeight, isDisabled }: IdentityProps) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const [bottom, setBottom] = useState(0);
-  const isOverCastle = skyBottom !== null && bottom > skyBottom;
+  const [height, setHeight] = useState(0);
+  // The link is centred in its touch target, so this is also the room under it.
+  const [linkTop, setLinkTop] = useState(0);
+  useEffect(() => onTextHeight(height - linkTop), [height, linkTop, onTextHeight]);
   const styles = StyleSheet.create({
     identity: { alignItems: 'center' },
     // Behind the block, not around it: the block keeps its size, which decides on the plate.
@@ -188,9 +207,9 @@ function Identity({ skyBottom, isDisabled }: IdentityProps) {
     <View
       testID="login-identity"
       style={styles.identity}
-      onLayout={({ nativeEvent: { layout } }) => setBottom(layout.y + layout.height)}
+      onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
     >
-      {isOverCastle && <View testID="login-plate" style={styles.plate} />}
+      {hasPlate && <View testID="login-plate" style={styles.plate} />}
       <View style={styles.emblem}>
         <Image
           accessibilityLabel={t('auth.logo_accessibility')}
@@ -209,7 +228,11 @@ function Identity({ skyBottom, isDisabled }: IdentityProps) {
         onPress={() => router.push('/intro')}
         style={styles.story}
       >
-        <Text variant="label" style={styles.storyText}>
+        <Text
+          variant="label"
+          style={styles.storyText}
+          onLayout={({ nativeEvent }) => setLinkTop(nativeEvent.layout.y)}
+        >
           {t('intro.lore_banner')}
         </Text>
       </Pressable>
@@ -255,7 +278,11 @@ export function LoginScreen() {
   const confirmationCount = useRef(0);
   const [confirmation, setConfirmation] = useState<number | null>(null);
   const [replaceCopy, setReplaceCopy] = useState('auth.replace_copy');
-  const [skyBottom, setSkyBottom] = useState<number | null>(null);
+  const [screen, setScreen] = useState<Size | null>(null);
+  const [identityHeight, setIdentityHeight] = useState(0);
+  // Not the measured position: on web a block that only moves is not measured again.
+  const identityTop = insets.top + theme.spacing.xl;
+  const art = screen && placeArt(screen, identityTop + identityHeight);
   const isPending = pending !== null;
   const isFormInUse =
     email.trim() !== '' || password !== '' || Boolean(fieldErrors.email ?? fieldErrors.password);
@@ -274,7 +301,7 @@ export function LoginScreen() {
       alignSelf: 'center',
       gap: theme.spacing.lg,
       paddingHorizontal: theme.spacing.lg,
-      paddingTop: insets.top + theme.spacing.xl,
+      paddingTop: identityTop,
       paddingBottom: insets.bottom + theme.spacing.lg,
     },
     card: { gap: theme.spacing.md },
@@ -419,12 +446,16 @@ export function LoginScreen() {
     >
       <StatusBar style="light" />
       <ThemeScope value="dark">
-        <Backdrop onResize={(frame) => setSkyBottom(skyHeight(frame))} />
+        <Backdrop height={art?.height} onResize={setScreen} />
       </ThemeScope>
       <BehindSheet style={styles.form}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <ThemeScope value="dark">
-            <Identity skyBottom={skyBottom} isDisabled={isPending} />
+            <Identity
+              hasPlate={art?.isOnSky === false}
+              onTextHeight={setIdentityHeight}
+              isDisabled={isPending}
+            />
           </ThemeScope>
           <Card style={styles.card}>
             {hasAccount && (

@@ -22,8 +22,9 @@ const mockAccountKind = jest.fn<Promise<string | null>, []>(async () => null);
 
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'pt-BR' }] }));
 jest.mock('expo-router', () => ({ router: { replace: jest.fn(), push: jest.fn() } }));
+let mockTopInset = 0;
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  useSafeAreaInsets: () => ({ top: mockTopInset, right: 0, bottom: 0, left: 0 }),
 }));
 jest.mock('@expo/vector-icons', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -164,7 +165,7 @@ const texts = () =>
   screen.getAllByText(/./).map((node) => ([] as unknown[]).concat(node.props['children']).join(''));
 
 /** The brightest pixel of `gate.jpg` above the line where the plate comes in. */
-const BRIGHTEST_SKY = '#525252';
+const BRIGHTEST_SKY = '#53434E';
 
 describe.each(['light', 'dark'] as const)('the art behind the title in the %s theme', (theme) => {
   beforeEach(() => {
@@ -173,6 +174,7 @@ describe.each(['light', 'dark'] as const)('the art behind the title in the %s th
   });
   afterEach(() => {
     mockScheme = 'light';
+    mockTopInset = 0;
   });
 
   const channels = (hex: string) =>
@@ -199,31 +201,33 @@ describe.each(['light', 'dark'] as const)('the art behind the title in the %s th
     expect(colorOf('Já tem conta?')).toBe(palette[theme].text.secondary);
   });
 
-  it('has AA over the brightest pixel of the sky with a thin veil', () => {
-    const veil = styleOf(screen.getByTestId('login-veil', HIDDEN));
-    const opacity = veil['opacity'] as number;
-    expect(veil['backgroundColor']).toBe(palette.dark.bg.base);
-    expect(opacity).toBeLessThanOrEqual(0.25);
-
-    const base = channels(palette.dark.bg.base);
-    const behind = channels(BRIGHTEST_SKY).map(
-      (value, index) => value * (1 - opacity) + base[index]! * opacity,
-    );
+  it('has AA over the brightest pixel of the sky, with nothing over the art', () => {
     for (const text of IDENTITY) {
-      expect(ratio(channels(colorOf(text)), behind)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(channels(colorOf(text)), channels(BRIGHTEST_SKY))).toBeGreaterThanOrEqual(4.5);
     }
+    expect(screen.UNSAFE_getByType(ImageBackground).props['children']).toBeUndefined();
+    // The same dark shows before the art loads.
+    expect(styleOf(screen.getByTestId('login-backdrop', HIDDEN))['backgroundColor']).toBe(
+      palette.dark.bg.base,
+    );
   });
 
+  // The link has 14 of room on each side in its touch target. `art` is the height it gets.
   it.each([
-    ['fits on the sky', { width: 360, height: 800 }, 200, false],
-    ['in a tablet', { width: 820, height: 1180 }, 200, false],
-    ['in large text', { width: 360, height: 800 }, 330, true],
-    ['in a low window', { width: 800, height: 360 }, 200, true],
-  ])('puts a plate behind the title only over the castle: %s', (_case, frame, bottom, hasPlate) => {
+    ['fits as it is', { width: 360, height: 800 }, 0, 188, 800, false],
+    ['fits in a tablet', { width: 820, height: 1180 }, 0, 188, 1180, false],
+    ['is pushed down by a status bar', { width: 360, height: 800 }, 54, 188, 900, false],
+    ['is in large text', { width: 360, height: 800 }, 0, 306, 800, true],
+    ['is in a low window', { width: 800, height: 360 }, 0, 188, 360, true],
+  ])('keeps the castle from behind the title when it %s', (_case, frame, inset, height, art, hasPlate) => {
+    mockTopInset = inset;
+    screen.rerender(<LoginScreen />);
     const layout = (box: object) => ({ nativeEvent: { layout: { x: 0, y: 0, ...box } } });
-    fireEvent(screen.UNSAFE_getAllByType(ImageBackground)[0]!, 'layout', layout(frame));
-    fireEvent(screen.getByTestId('login-identity'), 'layout', layout({ height: bottom }));
+    fireEvent(screen.getByTestId('login-backdrop', HIDDEN), 'layout', layout(frame));
+    fireEvent(screen.getByTestId('login-identity'), 'layout', layout({ height }));
+    fireEvent(screen.getByText('Ver a história do reino'), 'layout', layout({ y: 14 }));
 
+    expect(styleOf(screen.UNSAFE_getByType(ImageBackground))['height']).toBeCloseTo(art);
     const plate = screen.queryByTestId('login-plate');
     expect(Boolean(plate)).toBe(hasPlate);
     if (plate) {
