@@ -86,9 +86,9 @@ export const resourceColors: Record<ThemeName, Record<ResourceKey, string>> = {
   },
   dark: {
     food: '#7A9A4F',
-    wood: '#8A6236',
+    wood: '#C58757',
     stone: '#8C8C87',
-    iron: '#6E7B8B',
+    iron: '#91A8C4',
     gold: '#C08A2E',
   },
 };

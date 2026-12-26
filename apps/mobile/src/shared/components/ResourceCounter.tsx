@@ -221,8 +221,8 @@ export function ResourceCounter({
       variant={signal}
       numberOfLines={1}
       adjustsFontSizeToFit
-      color={theme.color.text.secondary}
-      style={{ flexShrink: 1 }}
+      color={theme.color.warning}
+      style={{ flexShrink: 1, fontWeight: theme.typography.numeric.weight }}
     >
       {fullLabel}
     </Text>
@@ -280,7 +280,7 @@ export function ResourceCounter({
               <MaterialCommunityIcons
                 name={STORAGE_FULL_ICON}
                 size={12}
-                color={theme.color.text.secondary}
+                color={theme.color.warning}
               />
             )}
             {signalText}

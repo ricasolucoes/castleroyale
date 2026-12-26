@@ -44,15 +44,14 @@ glance:
 | Resource | Light | Dark |
 |----------|-------|------|
 | `food` | `#60793E` | `#7A9A4F` |
-| `wood` | `#8A6236` | `#8A6236` |
+| `wood` | `#8A6236` | `#C58757` |
 | `stone` | `#71716D` | `#8C8C87` |
-| `iron` | `#667281` | `#6E7B8B` |
+| `iron` | `#667281` | `#91A8C4` |
 | `gold` | `#936923` | `#C08A2E` |
 
-They colour the icon and the capacity meter only. Amounts use `text.primary`: on
-`surface.raised` the dark `wood` stops at 3.20:1, enough for an icon and not for
-text. Against the meter's `border.subtle` track the light fills reach 3.1:1 or
-better; the dark `wood` stops at 2.64:1.
+They colour the icon and the capacity meter only. Amounts use `text.primary`.
+All five fills reach at least 3:1 against the meter's `border.subtle` track
+in both themes. In the dark theme, wood reaches 4.74:1 and iron reaches 5.84:1.
 
 Rarity colours (`common`, `uncommon`, `rare`, `epic`, `legendary`) likewise — and
 rarity is **never communicated by colour alone**, always with a shape or label too

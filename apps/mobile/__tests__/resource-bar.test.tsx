@@ -234,12 +234,14 @@ describe('ResourceBar', () => {
     expect(toJSON()).toBeNull();
   });
 
-  it('keeps the numerals and the full signal in text colours in both themes', () => {
-    // Resource colours stop at 3.2:1 on the dark surface: fine for an icon, not for text.
+  it.each(['light', 'dark'] as const)('distinguishes full storage from amounts in %s mode', (scheme) => {
+    mockScheme = scheme;
+    // Keep amounts legible independently of each resource's icon colour.
     for (const theme of ['light', 'dark'] as const) {
       const colors = palette[theme];
       expect(contrast(colors.text.primary, colors.surface.raised)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(colors.text.secondary, colors.surface.raised)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colors.warning, colors.surface.raised)).toBeGreaterThanOrEqual(4.5);
       for (const color of Object.values(resourceColors[theme])) {
         expect(contrast(color, colors.surface.raised)).toBeGreaterThanOrEqual(3);
       }
@@ -251,18 +253,19 @@ describe('ResourceBar', () => {
     mockQueryResult({ data: buildCityData({ current: full, capacity: full }), isSuccess: true });
     const { getByText, getAllByText } = render(<ResourceBar />);
 
-    const textColors = Object.values(palette).flatMap((colors) => Object.values(colors.text));
     const signals = getAllByText('resources.storage_full_short');
     expect(signals).toHaveLength(5);
-    for (const node of [...['1.2M', '865.3K', '512.4K', '128K', '245.6K'].map((a) => getByText(a)), ...signals]) {
-      expect(textColors).toContain(flattenStyle(node.props['style'])['color']);
+    for (const node of signals) {
+      expect(flattenStyle(node.props['style'])['color']).toBe(palette[scheme].warning);
+    }
+    for (const amount of ['1.2M', '865.3K', '512.4K', '128K', '245.6K']) {
+      expect(getByText(amount)).toHaveStyle({ color: palette[scheme].text.primary });
     }
   });
 
-  // The dark theme's wood stops at 2.64:1, so only its other four are held to 3:1.
   it.each([
     ['light', ['food', 'wood', 'stone', 'iron', 'gold']],
-    ['dark', ['food', 'stone', 'iron', 'gold']],
+    ['dark', ['food', 'wood', 'stone', 'iron', 'gold']],
   ] as const)('draws the %s meter fill at 3:1 or better on its track', (theme, resources) => {
     mockScheme = theme;
     jest.useFakeTimers();
