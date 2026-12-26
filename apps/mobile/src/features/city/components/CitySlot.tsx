@@ -237,7 +237,7 @@ export function CitySlotArt({
       style={{ position: 'absolute', ...picture, opacity: isPressed ? 0.75 : 1 }}
     >
       {/* Low, diffuse contact under the baked sunlight. Keep the kerb above it. */}
-      {artwork != null && (
+      {artwork !== null && (
         <View
           pointerEvents="none"
           style={{
