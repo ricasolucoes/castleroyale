@@ -487,8 +487,8 @@ def quartel_2():
                 m.janela(.32, .52)
             with m.em(0, 0, 2.78):
                 armas(m, .33)
-        with m.em(0, -.6):
-            bandeira(m, 3.62)
+        with m.em(0, -.95):
+            bandeira(m, 3.62, 1.05)
     boneco(m, .35, -1.50, 35, 1.05, True)
     boneco(m, 1.55, -1.30, 55, 1.05)
     lancas(m, 1.45, .55, 0, 8)

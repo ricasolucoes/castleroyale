@@ -11,7 +11,7 @@ COR = {
     "tav_telha": (.150, .040, .026),
     "tav_cume": (.105, .034, .024),
     "tav_viga": (.070, .034, .018),
-    "tav_reboco": (.66, .54, .37),
+    "tav_reboco": (.74, .62, .43),
     "tav_estanho": (.42, .40, .36),
     "tav_espuma": (.84, .78, .64),
     "tav_barril": (.27, .125, .055),
@@ -161,8 +161,9 @@ def terreo(m, W, D, h):
 
 
 def placa(m, e=1., comp=.98):
-    """Placa de tábuas com caneca entalhada, em correntes, num braço de ferro que sai da parede ao longo de +X; face -Y."""
+    """Placa de tábuas com caneca entalhada, em correntes, num braço de ferro que sai da parede ao longo de -X; face -Y."""
     with m.em(0, 0, 0, 0, e):
+        m.M = m.M @ Matrix.Diagonal((-1, 1, 1, 1))       # desenhada para +X; de -X fica recortada contra a grama
         m.caixa("ferro", (.02, 0, -.46), (.05, .11, .62), .01)
         m.viga("ferro", (0, 0, 0), (comp, 0, 0), .050)
         q = [(.03, -.42), (.20, -.36), (.36, -.24), (.46, -.10), (.48, -.01)]
@@ -252,7 +253,7 @@ def taverna_1():
             lanterna(m, -.62, .72)
         with m.em(W / 2, .30, .45, 90):
             janela(m, .34, .40)
-        with m.em(W / 2 + j, -D / 2 - .06, 1.98):
+        with m.em(-W / 2 - j, -D / 2 - .06, 1.98):
             placa(m, 1.12)
     lajes(m, -1.55, -.45, -2.98, -.75)
     lajes(m, .75, 2.65, -2.35, -.35)
@@ -297,7 +298,7 @@ def taverna_2():
         with m.em(W / 2 + .02, -.35, 2.52, 90):
             trapeira(m)
         chamine(m, .55, 1.35, 3.0, 4.75, .46)
-        with m.em(W / 2 + j, -D / 2 - .06, 2.32):
+        with m.em(-W / 2 - j, -D / 2 - .06, 2.32):
             placa(m, 1.22)
     lajes(m, -1.7, -.5, -2.98, -1.45)
     lajes(m, .55, 2.75, -2.6, .1)
@@ -359,7 +360,7 @@ def taverna_3():
         with m.em(W / 2, -.95, .52, 90):
             janela(m, .36, .46)
         chamine(m, .55, 1.30, 4.0, 5.75, .46)
-        with m.em(W2 / 2, -D2 / 2 - .06, 2.25):
+        with m.em(-W2 / 2, -D2 / 2 - .06, 2.25):
             placa(m, 1.28)
     lajes(m, -1.75, -.5, -2.98, -1.4)
     lajes(m, .5, 2.78, -2.75, .5)

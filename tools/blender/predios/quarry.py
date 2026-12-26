@@ -194,12 +194,12 @@ def rocha(m, mat, partes, voxel=.05, s=1, cam=.36, mergulho=(0., 0.), amp=.06, b
     corte = np.maximum(junta * .75, racha)
     miudo = ruido(V * 6.5, s + 5, 3) - .5
     d = amp * (hk - .5) * 2 * lado + amp * 1.1 * (quem - .5) * 2 * (.35 + .65 * lado) + rugas * 2 * miudo - fenda * corte * (.35 + .65 * lado)
-    tom = .5 + .34 * (hk - .5) + .42 * (quem - .5) + .25 * miudo - .42 * corte
+    tom = .5 + .62 * (hk - .5) + .46 * (quem - .5) + .25 * miudo - .42 * corte
     if broca:
         u = np.where(np.abs(N[:, 1]) > np.abs(N[:, 0]), V[:, 0], V[:, 1])
         cana = (1 - np.abs(np.sin(np.pi * u / .15))) ** 1.5 * lado * (quem > .38)
         d -= broca * cana
-        tom -= .30 * cana
+        tom -= .42 * cana
     V = V + N * d[:, None]
     if livre is not None:
         fora = livre(V)
@@ -265,22 +265,22 @@ def materiais():
     material_relva()
 
 
-def pedra_lavrada(m, x, y, z, s, rot=0, broca=.022):
+def pedra_lavrada(m, x, y, z, s, rot=0, broca=.03):
     """Bloco tirado da frente: arestas lascadas, meias-canas da broca e face áspera."""
     a, b, c = s
     n = m.r.randrange(999)
-    P = [cubo(0, 0, 0, a, b, c, m.r, .035)]
+    P = [cubo(0, 0, 0, a, b, c, m.r, .02)]
     V, F, N = solido(P, .034)
     lado = 1 - N[:, 2] ** 2
     u = np.where(np.abs(N[:, 1]) > np.abs(N[:, 0]), V[:, 0], V[:, 1])
     cana = (1 - np.abs(np.sin(np.pi * u / .125))) ** 1.5 * lado * (V[:, 2] > c * .35)
     aresta = (np.abs(V[:, 0]) > a / 2 - .09).astype(int) + (np.abs(V[:, 1]) > b / 2 - .09) + (V[:, 2] > c - .09)
-    lasca = np.where(aresta >= 2, np.clip(ruido(V * 4.5, n, 2) - .45, 0, 1), 0)
+    lasca = np.where(aresta >= 2, np.clip(ruido(V * 4.5, n, 2) - .52, 0, 1), 0)
     miudo = ruido(V * 8, n + 3, 3) - .5
     largo = ruido(V * 2.2, n + 5, 2) - .5
-    V = V + N * (miudo * .05 + largo * .09 - broca * cana - .22 * lasca)[:, None]
+    V = V + N * (miudo * .035 + largo * .045 - broca * cana - .15 * lasca)[:, None]
     with m.em(x, y, z, rot):
-        por(m, "quarry_talhado", V, F, np.clip(.55 + miudo * .5 + largo * .5 - .30 * cana + m.r.uniform(-.15, .15), 0, 1))
+        por(m, "quarry_talhado", V, F, np.clip(.55 + miudo * .5 + largo * .5 - .45 * cana + m.r.uniform(-.15, .15), 0, 1))
 
 
 def frente(m, pisos, s, topo=()):
@@ -297,14 +297,20 @@ def frente(m, pisos, s, topo=()):
                     h *= R.uniform(.45, .7)
                 la, lb = (a1 - a0) / na, (b1 - b0) / nb
                 P.append(cubo(a0 + (i + .5) * la - 2.8 + R.uniform(0, .07), 2.8 - b0 - (j + .5) * lb - R.uniform(0, .07), z0 - .05, la + .02, lb + .02, h + .05, R, .025))
-    rocha(m, "quarry_calcario", P, .05, s, cam=.42, amp=.035, bloco=(.85, .85, .6), fenda=.055, rugas=.03, broca=.028)
+    rocha(m, "quarry_calcario", P, .05, s, cam=.42, amp=.045, bloco=(.85, .85, .6), fenda=.055, rugas=.028, broca=.045)
     T = []
-    for a, b, la, lb, z in topo:
-        T.append(cubo(a + la / 2 - 2.8, 2.8 - b - lb / 2, z - .1, la, lb, .3, R, .07, .06))
+    for a, b, la, lb, z in topo:                          # torrões desencontrados: a beira da relva sai recortada
+        na, nb = max(1, round(la / .3)), max(1, round(lb / .3))
+        for i in range(na):
+            for j in range(nb):
+                beira = i == na - 1 or j == nb - 1
+                if beira and R.random() < .35:
+                    continue
+                T.append(cubo(a + (i + .5) * la / na - 2.8, 2.8 - b - (j + .5) * lb / nb, z - .14, la / na * 1.25, lb / nb * 1.25, R.uniform(.19, .24) if beira else R.uniform(.24, .34), R, .05, .12))
     if T:
         V, F, N = solido(T, .06, 1)
         onda = ruido(V * 1.7, s + 20, 3) - .5
-        por(m, "quarry_relva", V + N * (onda * .3 + (ruido(V * 7, s, 2) - .5) * .09)[:, None], F, np.full(len(V), .5))
+        por(m, "quarry_relva", V + N * (onda * .22 + (ruido(V * 7, s, 2) - .5) * .09)[:, None], F, np.full(len(V), .5))
         for a, b, la, lb, z in topo:
             for _ in range(int(26 * la * lb) + 4):
                 with m.em(a + R.uniform(.05, la - .05) - 2.8, 2.8 - b - R.uniform(.05, lb - .05), z + .17, 0, R.uniform(1., 1.7)):
@@ -472,9 +478,9 @@ def pedreira_1():
     """Frente baixa de calcário em duas bancadas, tripé de paus roliços com um bloco içado, trenó e cavacos de lavra."""
     m = Malha(71)
     materiais()
-    A = [(0, 4.3, 0, 1.25, 0, 1.0), (0, 1.35, 0, 3.6, 0, .8), (0, 2.6, 0, .75, .95, 1.75), (0, .75, 0, 1.9, .75, 1.5)]
+    A = [(0, 4.3, 0, 1.3, 0, .95), (0, 1.35, 0, 3.7, 0, .8), (1.3, 2.2, 1.25, 1.95, 0, .85), (0, 2.5, 0, .85, .9, 1.65), (0, .85, 0, 2.0, .75, 1.5)]
     chao(m, fora_de(A), ((-1.9, -1.35, .4),))
-    frente(m, A, 11, ((0, 0, 2.4, .5, 1.75), (0, .5, .55, 1.2, 1.5)))
+    frente(m, A, 11, ((0, 0, 2.1, .6, 1.62), (0, .6, .6, 1.2, 1.48), (2.9, 0, 1.2, .55, .95), (0, 2.6, .6, .9, .8)))
     entulho(m, [(-1.2, 1.35, 0, .2), (-.95, 1.2, 0, .13), (1.55, 1.45, 0, .17), (1.8, 1.35, 0, .1), (-1.3, -.7, 0, .16)])
     with m.em(.75, -.25, 0, 45):
         cabrilha(m, 2.45)
@@ -490,9 +496,10 @@ def pedreira_2():
     """Frente de corte com três bancadas altas, guindaste de lança com sarilho e blocos empilhados."""
     m = Malha(72)
     materiais()
-    A = [(0, 4.7, 0, 1.55, 0, 1.15), (0, 1.6, 0, 4.2, 0, 1.0), (0, 3.5, 0, 1.0, 1.1, 2.15), (0, 1.05, 0, 2.9, .95, 1.95), (0, 2.1, 0, .6, 2.1, 3.0), (0, .6, 0, 1.6, 1.9, 2.8)]
+    A = [(0, 4.7, 0, 1.6, 0, 1.1), (0, 1.65, 0, 4.3, 0, 1.0), (1.6, 2.7, 1.55, 2.3, 0, .95), (0, 3.5, 0, 1.1, 1.05, 2.0), (0, 1.15, 0, 3.0, .95, 1.85),
+         (1.1, 1.75, 1.05, 1.75, .95, 1.9), (0, 2.2, 0, .7, 1.95, 2.8), (0, .7, 0, 1.75, 1.8, 2.65)]
     chao(m, fora_de(A, ((1.0, -.5, .5),)), ((-1.5, -1.75, .42),))
-    frente(m, A, 23, ((0, 0, 1.9, .42, 3.0), (0, .4, .45, 1.0, 2.8), (2.35, 0, 1.0, .5, 2.15), (0, 2.05, .6, .7, 1.95)))
+    frente(m, A, 23, ((0, 0, 1.9, .5, 2.76), (0, .5, .5, 1.0, 2.62), (2.4, 0, .95, .6, 1.98), (0, 2.0, .65, .85, 1.83), (3.8, 0, .85, .8, 1.1), (0, 3.3, .8, .9, 1.0)))
     entulho(m, [(-.9, 1.0, 0, .22), (-.65, .85, 0, .14), (1.95, 1.15, 0, .18), (-1.0, -1.0, 0, .17), (-1.55, 1.6, 1.0, .17)])
     with m.em(.75, -.45, 0, 45):
         grua(m, 3.7, 1.95, .24, (.86, .64, .56), 1.15)
@@ -510,10 +517,10 @@ def pedreira_3():
     """Paredão de cinco bancadas com relva no alto, guindaste grande movido por roda de tração e pátio de blocos lavrados."""
     m = Malha(73)
     materiais()
-    A = [(0, 5.0, 0, 1.75, 0, 1.2), (0, 1.8, 0, 4.7, 0, 1.1), (0, 4.1, 0, 1.25, 1.15, 2.3), (0, 1.3, 0, 3.6, 1.05, 2.1),
-         (0, 3.0, 0, .85, 2.25, 3.4), (0, .9, 0, 2.5, 2.05, 3.2), (0, 1.9, 0, .55, 3.35, 4.4), (0, .55, 0, 1.4, 3.15, 4.2)]
+    A = [(0, 5.0, 0, 1.75, 0, 1.15), (0, 1.8, 0, 4.7, 0, 1.05), (1.7, 3.0, 1.7, 2.5, 0, 1.0), (0, 4.1, 0, 1.3, 1.1, 2.15), (0, 1.35, 0, 3.7, 1.0, 2.0),
+         (1.3, 2.2, 1.25, 1.95, 1.0, 2.05), (0, 3.1, 0, .95, 2.1, 3.05), (0, 1.0, 0, 2.7, 1.95, 2.9), (.95, 1.5, .9, 1.45, 1.95, 2.95), (0, 2.0, 0, .62, 3.0, 3.75), (0, .62, 0, 1.6, 2.85, 3.6)]
     chao(m, fora_de(A, ((1.0, -.6, .6),)), ((-1.0, -2.3, .36),))
-    frente(m, A, 37, ((0, 0, 1.7, .4, 4.4), (0, .4, .4, .85, 4.2), (2.05, 0, .85, .45, 3.4), (3.15, 0, .85, .7, 2.3), (0, 1.7, .5, .7, 3.2), (0, 2.75, .7, .75, 2.1)))
+    frente(m, A, 37, ((0, 0, 1.75, .48, 3.72), (0, .48, .48, .95, 3.57), (2.15, 0, .85, .55, 3.03), (3.3, 0, .75, .8, 2.13), (0, 1.75, .6, .85, 2.88), (0, 2.9, .85, .75, 1.98), (4.2, 0, .75, 1.0, 1.15), (0, 3.85, 1.0, .8, 1.05)))
     entulho(m, [(-.7, .85, 0, .24), (-.4, .7, 0, .15), (2.2, .9, 0, .2), (-.85, -1.4, 0, .18), (-1.35, 1.35, 1.1, .2), (.9, 1.75, 1.2, .16)])
     with m.em(.7, -.7, 0, 45):
         grua(m, 4.6, 2.2, .28, (1.0, .74, .62), 1.35, roda=.82)
