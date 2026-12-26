@@ -2,10 +2,16 @@ import React from 'react';
 import { AccessibilityInfo, Dimensions, ImageBackground, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { router } from 'expo-router';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { palette } from '@castleroyale/tooling/design-tokens';
+import { palette, type ThemeName } from '@castleroyale/tooling/design-tokens';
 
 import { ApiError, NetworkError } from '../src/api/client';
 import { LoginScreen } from '../src/features/auth/components/LoginScreen';
+
+let mockScheme: ThemeName = 'light';
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+  __esModule: true,
+  default: () => mockScheme,
+}));
 
 const mockApiRequest = jest.fn();
 const mockSaveTokens = jest.fn();
@@ -156,6 +162,80 @@ const serverError = () =>
 /** Every text on screen, in reading order. */
 const texts = () =>
   screen.getAllByText(/./).map((node) => ([] as unknown[]).concat(node.props['children']).join(''));
+
+/** The brightest pixel of `gate.jpg` above the line where the plate comes in. */
+const BRIGHTEST_SKY = '#525252';
+
+describe.each(['light', 'dark'] as const)('the art behind the title in the %s theme', (theme) => {
+  beforeEach(() => {
+    mockScheme = theme;
+    render(<LoginScreen />);
+  });
+  afterEach(() => {
+    mockScheme = 'light';
+  });
+
+  const channels = (hex: string) =>
+    [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  const luminance = (rgb: number[]) =>
+    rgb.reduce((sum, value, index) => {
+      const channel = value / 255;
+      const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      return sum + [0.2126, 0.7152, 0.0722][index]! * linear;
+    }, 0);
+
+  const ratio = (a: number[], b: number[]) => {
+    const pair = [luminance(a), luminance(b)];
+    return (Math.max(...pair) + 0.05) / (Math.min(...pair) + 0.05);
+  };
+  const styleOf = (node: { props: Record<string, unknown> }) =>
+    StyleSheet.flatten(node.props['style'] as object) as Record<string, unknown>;
+  const colorOf = (text: string) => styleOf(screen.getByText(text))['color'] as string;
+  const IDENTITY = ['Castle Royale', 'Ver a história do reino'];
+  const HIDDEN = { includeHiddenElements: true };
+
+  it('keeps the title and the link light, and the form in the theme of the device', () => {
+    for (const text of IDENTITY) expect(colorOf(text)).toBe(palette.dark.text.primary);
+    expect(colorOf('Já tem conta?')).toBe(palette[theme].text.secondary);
+  });
+
+  it('has AA over the brightest pixel of the sky with a thin veil', () => {
+    const veil = styleOf(screen.getByTestId('login-veil', HIDDEN));
+    const opacity = veil['opacity'] as number;
+    expect(veil['backgroundColor']).toBe(palette.dark.bg.base);
+    expect(opacity).toBeLessThanOrEqual(0.25);
+
+    const base = channels(palette.dark.bg.base);
+    const behind = channels(BRIGHTEST_SKY).map(
+      (value, index) => value * (1 - opacity) + base[index]! * opacity,
+    );
+    for (const text of IDENTITY) {
+      expect(ratio(channels(colorOf(text)), behind)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each([
+    ['fits on the sky', { width: 360, height: 800 }, 200, false],
+    ['in a tablet', { width: 820, height: 1180 }, 200, false],
+    ['in large text', { width: 360, height: 800 }, 330, true],
+    ['in a low window', { width: 800, height: 360 }, 200, true],
+  ])('puts a plate behind the title only over the castle: %s', (_case, frame, bottom, hasPlate) => {
+    const layout = (box: object) => ({ nativeEvent: { layout: { x: 0, y: 0, ...box } } });
+    fireEvent(screen.UNSAFE_getAllByType(ImageBackground)[0]!, 'layout', layout(frame));
+    fireEvent(screen.getByTestId('login-identity'), 'layout', layout({ height: bottom }));
+
+    const plate = screen.queryByTestId('login-plate');
+    expect(Boolean(plate)).toBe(hasPlate);
+    if (plate) {
+      const { backgroundColor, opacity } = styleOf(plate);
+      expect(opacity).toBeUndefined();
+      for (const text of IDENTITY) {
+        const pair = [colorOf(text), backgroundColor as string].map(channels);
+        expect(ratio(pair[0]!, pair[1]!)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});
 
 describe('the login screen', () => {
   beforeEach(() => {

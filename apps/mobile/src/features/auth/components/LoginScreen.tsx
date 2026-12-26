@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import {
   Image,
   ImageBackground,
@@ -10,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  type LayoutRectangle,
   type TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,7 +40,7 @@ import { describeFailure, type Failure } from '@/shared/utils/failure';
 import { useFocusReturn } from '@/shared/utils/useFocusReturn';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useScreenReader } from '@/shared/utils/useScreenReader';
-import { useTheme } from '@/theme';
+import { ThemeScope, useTheme } from '@/theme';
 import { useTranslation } from '@/i18n/useTranslation';
 import { socialProviders, type SocialProvider } from '@/features/auth/firebaseAuth';
 
@@ -96,6 +98,125 @@ function FailedRequest({ failure }: { failure: Failure }) {
   );
 }
 
+/** In the file's own pixels. Above `skyBottom` it is all dark: measure again if it changes. */
+const ART = { width: 1640, height: 2360, skyBottom: 0.3 };
+
+/** The least that keeps light text at 4.5:1 over the brightest pixel of that sky. */
+const VEIL_OPACITY = 0.25;
+
+type Size = Pick<LayoutRectangle, 'width' | 'height'>;
+
+/** How far down the sky goes in `frame`, which the art covers from its centre. */
+function skyHeight(frame: Size): number {
+  const height = ART.height * Math.max(frame.width / ART.width, frame.height / ART.height);
+  return (frame.height - height) / 2 + height * ART.skyBottom;
+}
+
+/** The dusk is dark in both themes, before it loads too. */
+function Backdrop({ onResize }: { onResize: (frame: Size) => void }) {
+  const theme = useTheme();
+  const { base } = theme.color.bg;
+  return (
+    <ImageBackground
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      source={require('../../../../assets/story/gate.jpg')}
+      resizeMode="cover"
+      onLayout={({ nativeEvent }) => onResize(nativeEvent.layout)}
+      // On web an image takes its own size as a default, which beats the insets.
+      style={{
+        ...StyleSheet.absoluteFill,
+        width: '100%',
+        height: '100%',
+        backgroundColor: base,
+      }}
+    >
+      <View
+        testID="login-veil"
+        style={{ ...StyleSheet.absoluteFill, backgroundColor: base, opacity: VEIL_OPACITY }}
+      />
+    </ImageBackground>
+  );
+}
+
+type IdentityProps = {
+  /** Where the sky behind it ends, once known. */
+  skyBottom: number | null;
+  isDisabled: boolean;
+};
+
+/**
+ * Light text on the sky. In large text or a low window it would reach the castle, which
+ * is as light as the text: then it gets a plate. Scrolling only takes it further up.
+ */
+function Identity({ skyBottom, isDisabled }: IdentityProps) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const [bottom, setBottom] = useState(0);
+  const isOverCastle = skyBottom !== null && bottom > skyBottom;
+  const styles = StyleSheet.create({
+    identity: { alignItems: 'center' },
+    // Behind the block, not around it: the block keeps its size, which decides on the plate.
+    plate: {
+      ...StyleSheet.absoluteFill,
+      top: -theme.spacing.md,
+      borderRadius: theme.radius.md,
+      backgroundColor: theme.color.bg.base,
+    },
+    // The art is a square with its own dark ground; the round frame drops the corners.
+    emblem: {
+      width: theme.spacing['3xl'] * 2,
+      height: theme.spacing['3xl'] * 2,
+      marginBottom: theme.spacing.sm,
+      overflow: 'hidden',
+      borderWidth: 2,
+      borderColor: theme.color.accent.bronze,
+      borderRadius: theme.radius.full,
+    },
+    emblemArt: { width: '100%', height: '100%' },
+    title: { textAlign: 'center' },
+    story: {
+      minHeight: theme.minTouchTarget,
+      justifyContent: 'center',
+      paddingHorizontal: theme.spacing.lg,
+    },
+    storyText: { textAlign: 'center', textDecorationLine: 'underline' },
+  });
+
+  return (
+    <View
+      testID="login-identity"
+      style={styles.identity}
+      onLayout={({ nativeEvent: { layout } }) => setBottom(layout.y + layout.height)}
+    >
+      {isOverCastle && <View testID="login-plate" style={styles.plate} />}
+      <View style={styles.emblem}>
+        <Image
+          accessibilityLabel={t('auth.logo_accessibility')}
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          source={require('../../../../assets/logo.png')}
+          resizeMode="cover"
+          style={styles.emblemArt}
+        />
+      </View>
+      <Text variant="display" accessibilityRole="header" style={styles.title}>
+        {t('auth.title')}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        disabled={isDisabled}
+        onPress={() => router.push('/intro')}
+        style={styles.story}
+      >
+        <Text variant="label" style={styles.storyText}>
+          {t('intro.lore_banner')}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 /**
  * A first launch goes in as a guest, so that is the primary action; the email
  * form below it is for who already has an account.
@@ -134,6 +255,7 @@ export function LoginScreen() {
   const confirmationCount = useRef(0);
   const [confirmation, setConfirmation] = useState<number | null>(null);
   const [replaceCopy, setReplaceCopy] = useState('auth.replace_copy');
+  const [skyBottom, setSkyBottom] = useState<number | null>(null);
   const isPending = pending !== null;
   const isFormInUse =
     email.trim() !== '' || password !== '' || Boolean(fieldErrors.email ?? fieldErrors.password);
@@ -155,31 +277,6 @@ export function LoginScreen() {
       paddingTop: insets.top + theme.spacing.xl,
       paddingBottom: insets.bottom + theme.spacing.lg,
     },
-    // On web an image takes its own 1024x1024 as a default size, which beats the insets.
-    hero: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
-    scrim: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: theme.color.bg.base,
-      opacity: 0.72,
-    },
-    identity: { alignItems: 'center' },
-    // The art is a square with its own dark ground; the round frame drops the corners.
-    emblem: {
-      width: theme.spacing['3xl'] * 2,
-      height: theme.spacing['3xl'] * 2,
-      marginBottom: theme.spacing.sm,
-      overflow: 'hidden',
-      borderWidth: 2,
-      borderColor: theme.color.accent.bronze,
-      borderRadius: theme.radius.full,
-    },
-    emblemArt: { width: '100%', height: '100%' },
-    story: {
-      minHeight: theme.minTouchTarget,
-      justifyContent: 'center',
-      paddingHorizontal: theme.spacing.lg,
-    },
-    storyText: { textDecorationLine: 'underline' },
     card: { gap: theme.spacing.md },
     signIn: {
       gap: theme.spacing.md,
@@ -320,42 +417,15 @@ export function LoginScreen() {
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ImageBackground
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        source={require('../../../../assets/game/castle-hero.jpg')}
-        resizeMode="cover"
-        style={styles.hero}
-      >
-        <View style={styles.scrim} />
-      </ImageBackground>
+      <StatusBar style="light" />
+      <ThemeScope value="dark">
+        <Backdrop onResize={(frame) => setSkyBottom(skyHeight(frame))} />
+      </ThemeScope>
       <BehindSheet style={styles.form}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-          <View style={styles.identity}>
-            <View style={styles.emblem}>
-              <Image
-                accessibilityLabel={t('auth.logo_accessibility')}
-                // eslint-disable-next-line @typescript-eslint/no-require-imports
-                source={require('../../../../assets/logo.png')}
-                resizeMode="cover"
-                style={styles.emblemArt}
-              />
-            </View>
-            <Text variant="display" accessibilityRole="header">
-              {t('auth.title')}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              disabled={isPending}
-              onPress={() => router.push('/intro')}
-              style={styles.story}
-            >
-              <Text variant="label" style={styles.storyText}>
-                {t('intro.lore_banner')}
-              </Text>
-            </Pressable>
-          </View>
+          <ThemeScope value="dark">
+            <Identity skyBottom={skyBottom} isDisabled={isPending} />
+          </ThemeScope>
           <Card style={styles.card}>
             {hasAccount && (
               <Button
