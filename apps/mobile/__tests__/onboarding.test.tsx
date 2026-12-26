@@ -1,7 +1,7 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ScrollView } from 'react-native';
+import { Image, ScrollView } from 'react-native';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ErrorCode, WorldOption } from '@castleroyale/contracts';
@@ -313,6 +313,28 @@ describe('onboarding, phone and tablet', () => {
     expect(scrolled().queryByText('Entrar no mundo')).toBeNull();
     expect(screen.getByText('Entrar no mundo')).toHaveStyle({ fontSize: 14 });
     expect(screen.getByLabelText('Nome do governador')).toHaveStyle({ fontSize: 16 });
+  });
+
+  it.each([
+    ['a phone', PHONE, 328],
+    ['a tablet', TABLET, 688],
+  ])('opens %s with the realm, for the eye only, until something else needs the room', async (_name, size, width) => {
+    mockWindow = size;
+    mockApiRequest.mockResolvedValue({ worlds: [world('Aurora')] });
+    open();
+    await screen.findByText('Aurora');
+    expect(screen.queryByTestId('onboarding-art')).toBeNull();
+    const art = screen.getByTestId('onboarding-art', { includeHiddenElements: true });
+    const leave = (height: number) =>
+      fireEvent(art, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height } } });
+
+    leave(1000);
+    const whole = screen.UNSAFE_getByType(Image).props['style'].height;
+    leave(120);
+    expect(screen.UNSAFE_getByType(Image).props['style'].height).toBeLessThan(whole);
+    // The keyboard is open, or the text is large.
+    leave(0);
+    expect(screen.UNSAFE_queryByType(Image)).toBeNull();
   });
 
   it('puts the worlds, what is missing and the button of a tablet in one group', async () => {

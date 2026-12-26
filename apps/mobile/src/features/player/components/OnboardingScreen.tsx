@@ -17,8 +17,10 @@ import type { GameBootstrap, WorldList, WorldOption } from '@castleroyale/contra
 import { ApiError, apiRequest } from '@/api/client';
 import { Badge, type BadgeProps } from '@/shared/components/Badge';
 import { Button } from '@/shared/components/Button';
+import { REALM_ART } from '@/shared/components/buildingArt';
 import { Card } from '@/shared/components/Card';
 import { FailureMessage } from '@/shared/components/FailureMessage';
+import { FittedArt } from '@/shared/components/FittedArt';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { SheetText } from '@/shared/components/SheetContent';
@@ -80,7 +82,10 @@ export function OnboardingScreen() {
       gap: theme.spacing.lg,
       paddingTop: insets.top + theme.spacing.lg,
       paddingBottom: theme.spacing.lg,
-      ...(isTablet && { flexGrow: 1, paddingBottom: insets.bottom + theme.spacing.lg }),
+      // What the illustration cannot use is shared above it and below the worlds.
+      flexGrow: 1,
+      justifyContent: 'center',
+      ...(isTablet && { paddingBottom: insets.bottom + theme.spacing.lg }),
     },
     // On a tablet, content and button are one group, centred in what the screen leaves.
     group: { flexGrow: 1, justifyContent: 'center', gap: theme.spacing.xl },
@@ -194,6 +199,7 @@ export function OnboardingScreen() {
 
   const content = (
     <>
+      <FittedArt testID="onboarding-art" art={REALM_ART} isCompact />
       <View style={styles.heading}>
         <SheetText accessibilityRole="header" variant="display">
           {t('auth.onboarding_title')}

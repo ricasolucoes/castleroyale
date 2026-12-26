@@ -22,6 +22,7 @@ export function FittedArt({
   art,
   isStanding = false,
   isFeatured = false,
+  isCompact = false,
   testID,
   style,
 }: {
@@ -33,6 +34,11 @@ export function FittedArt({
    * over is shared with the `auto` margins around it, instead of two wide empty bands.
    */
   isFeatured?: boolean;
+  /**
+   * For a phone, or the top of a screen: from side to side with only the gap of the column
+   * around it, readable from half the usual height, and never taller than the drawing is.
+   */
+  isCompact?: boolean;
   testID?: string;
   style?: ViewStyle;
 }) {
@@ -42,15 +48,19 @@ export function FittedArt({
   // Air around a drawing that has text above and below it.
   const margin = isStanding
     ? { x: 0, y: 0 }
-    : { x: theme.spacing[isFeatured ? 'lg' : '3xl'], y: theme.spacing['2xl'] };
+    : isCompact
+      ? { x: 0, y: theme.spacing.lg / 2 }
+      : { x: theme.spacing[isFeatured ? 'lg' : '3xl'], y: theme.spacing['2xl'] };
+  // From side to side it may go a quarter past its own pixels, which the eye does not notice.
+  const sharpest = (isCompact ? 1.25 : 1) / PixelRatio.get();
   const scale = Math.min(
-    1 / PixelRatio.get(),
+    sharpest,
     (room.width - margin.x * 2) / (right - left),
     (room.height - margin.y * 2) / (bottom - top),
   );
   const drawnHeight = (bottom - top) * scale;
   const spareHeight = room.height - drawnHeight;
-  const isReadable = drawnHeight >= theme.spacing['3xl'] * 2;
+  const isReadable = drawnHeight >= theme.spacing['3xl'] * (isCompact ? 1 : 2);
 
   return (
     <View
@@ -73,7 +83,16 @@ export function FittedArt({
                 marginBottom: -theme.spacing.lg / 2,
                 maxHeight: (bottom - top) / PixelRatio.get() + margin.y * 2,
               }
-            : { marginVertical: -theme.spacing.lg / 2 },
+            : {
+                marginVertical: -theme.spacing.lg / 2,
+                // Unknown until the width is measured, which the height never changes.
+                ...(isCompact &&
+                  room.width > 0 && {
+                    maxHeight:
+                      (bottom - top) * Math.min(sharpest, room.width / (right - left)) +
+                      margin.y * 2,
+                  }),
+              },
         style,
       ]}
     >

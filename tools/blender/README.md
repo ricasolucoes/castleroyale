@@ -53,6 +53,18 @@ python3 tools/blender/atlas.py fechar ATLAS apps/mobile/assets/map   # reduz, co
 - O mar só existe no mapa-múndi, como limite do reino; o contrato não tem esse terreno.
 - Mudou a proporção de uma imagem: basta `px`. O app calcula a altura da fileira pelo arquivo.
 
+## Escolha do mundo
+
+`reino.py` faz a ilustração da tela de escolha do mundo com a cena de `atlas.py` e o palácio de nível 1. O desenho está em `REINO`.
+
+```bash
+nice -n 10 $B -b --python-exit-code 1 -P tools/blender/reino.py -- --super 2 --amostras 64 --saida REINO
+python3 tools/blender/reino.py fechar REINO apps/mobile/assets/onboarding   # reduz, comprime, grava o .prompt.md e confere a folga
+```
+
+- `fechar` termina com erro se a cena tocar a borda ou sobrar mais de 2% em algum lado. Quem encosta em cima é o pico da serra: mudou `neve`, `matas` ou `semente`, o sorteio muda e a altura dele também.
+- `montar` tira os tufos de capim perto da água, da estrada e da borda e põe um miolo nos pinheiros, porque o fundo claro aparecia entre as folhas.
+
 ## Pesquisa
 
 `tecnologias.py` faz um objeto por tecnologia de `technologies.json`, com a cena, os materiais e as peças dos prédios. O giro e o modelo de cada código estão em `OBJETOS`.
