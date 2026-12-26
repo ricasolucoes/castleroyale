@@ -439,6 +439,7 @@ describe('CityScene', () => {
   it('names what each queue pip holds, and marks the vacancies without making them buttons', () => {
     const now = Date.now();
     const city = buildCity();
+    city.server_time = new Date(now).toISOString();
     city.constructions = [
       {
         id: 'order-1',
@@ -457,6 +458,8 @@ describe('CityScene', () => {
     const pips = queue.getAllByRole('button');
     expect(pips).toHaveLength(1);
     expect(within(pips[0]!).getByText('buildings.farm')).toBeTruthy();
+    expect(within(pips[0]!).getByText('50%')).toBeTruthy();
+    expect(pips[0]!.props['accessibilityValue']).toEqual({ text: '50%' });
     expect(within(pips[0]!).getByTestId('icon-chevron-right')).toBeTruthy();
     expect(StyleSheet.flatten(pips[0]!.props['style']).minHeight).toBeGreaterThanOrEqual(
       MIN_TOUCH_TARGET,

@@ -123,7 +123,9 @@ export function ShortfallNote({ nameKey, missing }: Pick<Shortfall, 'nameKey' | 
           color={theme.resourceColors[resource]}
         />
       </View>
-      <SheetText variant="label">{formatInteger(missing[resource] ?? 0, locale)}</SheetText>
+      <SheetText variant="label" color={theme.color.warning} style={{ fontVariant: ['tabular-nums'] }}>
+        {formatInteger(missing[resource] ?? 0, locale)}
+      </SheetText>
     </View>
   );
 
@@ -149,7 +151,9 @@ export function ShortfallNote({ nameKey, missing }: Pick<Shortfall, 'nameKey' | 
           maxWidth: '100%',
         }}
       >
-        <SheetText variant="label">{lacksText(missing, t)}</SheetText>
+        <SheetText variant="label" color={theme.color.warning}>
+          {lacksText(missing, t)}
+        </SheetText>
         {first && amount(first)}
       </View>
       {others.map(amount)}
@@ -189,6 +193,8 @@ export function UpgradeDetails({
   // The sum takes a line more, and the sheet covers the screen behind it: the space between
   // the rows makes up for that line.
   const isLacking = missingText !== '';
+  const costs = RESOURCE_KEYS.filter((resource) => (cost[resource] ?? 0) > 0);
+  const paired = costs.length === 4;
   const costIcon = (name: ComponentProps<typeof MaterialCommunityIcons>['name'], color: string) => {
     const icon = <MaterialCommunityIcons name={name} size={iconSize} color={color} />;
     // On a tablet an icon's own line is taller than its glyph, and than the numerals.
@@ -228,23 +234,33 @@ export function UpgradeDetails({
       {/* One sum, with no gap: the cost, what there is of it, what is left to get. */}
       <View>
         <DetailRow label={t('progression.cost')}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.md }}>
-            {RESOURCE_KEYS.filter((resource) => (cost[resource] ?? 0) > 0).map((resource) => (
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              columnGap: paired ? 0 : theme.spacing.md,
+            }}
+          >
+            {costs.map((resource) => (
               <View
                 key={resource}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: theme.spacing.xs,
+                  minWidth: paired ? '50%' : undefined,
+                  maxWidth: '100%',
+                }}
               >
                 {costIcon(RESOURCE_ICONS[resource], theme.resourceColors[resource])}
-                <SheetText variant="numeric">
+                <SheetText variant="numeric" style={{ flexShrink: 1 }}>
                   {formatInteger(cost[resource] ?? 0, locale)}
                 </SheetText>
                 {missing[resource] !== undefined &&
-                  costIcon(COST_SHORTFALL_ICON, theme.color.text.secondary)}
+                  costIcon(COST_SHORTFALL_ICON, theme.color.warning)}
               </View>
             ))}
-            {RESOURCE_KEYS.every((resource) => (cost[resource] ?? 0) === 0) && (
-              <SheetText variant="label">{costText}</SheetText>
-            )}
+            {costs.length === 0 && <SheetText variant="label">{costText}</SheetText>}
           </View>
         </DetailRow>
         {isLacking && (
@@ -253,7 +269,9 @@ export function UpgradeDetails({
               <SheetText variant="label">{ownedText}</SheetText>
             </DetailRow>
             <DetailRow label={lacksText(missing, t)}>
-              <SheetText variant="label">{missingText}</SheetText>
+              <SheetText variant="label" style={{ color: theme.color.warning }}>
+                {missingText}
+              </SheetText>
             </DetailRow>
           </>
         )}

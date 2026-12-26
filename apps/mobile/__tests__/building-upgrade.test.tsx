@@ -383,18 +383,21 @@ describe('building upgrade CTA', () => {
   });
 
   it('says which level is under construction', () => {
-    const { getByText } = renderSheet({
+    const now = Date.now();
+    const { getByText, getByRole } = renderSheet({
       construction: {
         id: 'order-1',
         building_code: 'farm',
         target_level: 2,
-        started_at: new Date().toISOString(),
-        finishes_at: new Date(Date.now() + 20_000).toISOString(),
+        started_at: new Date(now - 60_000).toISOString(),
+        finishes_at: new Date(now + 20_000).toISOString(),
       } as unknown as Construction,
     });
 
     expect(getByText('building.upgrading_to {"level":2}')).toBeTruthy();
     expect(getByText('city.construction_finish')).toBeTruthy();
+    expect(getByText('75%')).toBeTruthy();
+    expect(getByRole('progressbar')).toHaveAccessibilityValue({ min: 0, max: 100, now: 75 });
   });
 
   it('announces a refusal as an alert', () => {

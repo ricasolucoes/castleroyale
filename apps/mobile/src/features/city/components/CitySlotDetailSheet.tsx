@@ -13,6 +13,7 @@ import { BottomSheet } from '@/shared/components/BottomSheet';
 import { Button } from '@/shared/components/Button';
 import { WideDetailLabels } from '@/shared/components/DetailRow';
 import { LabelledTimer } from '@/shared/components/LabelledTimer';
+import { OrderProgress } from '@/shared/components/OrderProgress';
 import { OrderButton } from '@/shared/components/OrderButton';
 import { SheetColumns, SheetContent, SheetText } from '@/shared/components/SheetContent';
 import { missingResources, UpgradeDetails } from '@/shared/components/UpgradeDetails';
@@ -196,6 +197,11 @@ export function CitySlotDetailSheet({
                       label={t('city.construction_finish')}
                       targetTimestamp={Date.parse(construction.finishes_at) + clockSkewMs}
                       onFinish={onConstructionFinish}
+                    />
+                    <OrderProgress
+                      order={construction}
+                      skew={clockSkewMs}
+                      label={t('building.upgrading_to', { level: construction.target_level })}
                     />
                   </View>
                 )}

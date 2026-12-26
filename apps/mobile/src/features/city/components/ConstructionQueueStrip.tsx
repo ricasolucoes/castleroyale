@@ -36,7 +36,7 @@ export type ConstructionQueueStripProps = {
  * Occupancy of the city's build queue at a glance, and a way back to whatever is
  * building. The grid's per-tile `Timer` already gives exact remaining time — the
  * strip's job is "how full is the queue, and take me there", so its pips carry a
- * coarse progress bar rather than a second countdown.
+ * progress bar and a percentage when space permits.
  *
  * An opaque band in the screen's flow: it takes its height from the scene
  * instead of covering plots. The pips share the row's width so a busy one has
@@ -76,7 +76,7 @@ export function ConstructionQueueStrip({
 
   // Re-render at the same 1 Hz cadence, and with the same "plain update, no
   // animated roll" policy, that `Timer.tsx` already uses.
-  const nowMs = useTickingNow(true);
+  const nowMs = useTickingNow(constructions.length > 0);
 
   // Always true today. It guards a future world configured without a build
   // queue rather than assuming one can never exist.
@@ -130,6 +130,8 @@ export function ConstructionQueueStrip({
       return name === null || fits(name, 'heading');
     });
   const pipText = isPipLarge ? 'heading' : smallText;
+  // Reserve a stable width for two digits and the percent sign at any font scale.
+  const showPercent = pipRoom >= iconSize * 2 + theme.typography[smallText].size * fontScale * 3;
   // Larger, never bolder: these are captions, beside a title.
   const pipWeight = { fontWeight: theme.typography.body.weight };
 
@@ -262,6 +264,7 @@ export function ConstructionQueueStrip({
 
           const nameKey = nameKeyForBuildingCode(construction.building_code);
           const name = nameOf(construction.building_code, smallText);
+          const reading = percent >= 0 && percent < 100 ? Math.floor(percent) : null;
 
           return (
             <Pressable
@@ -271,6 +274,7 @@ export function ConstructionQueueStrip({
                 else pips.current.delete(construction.building_code);
               }}
               accessibilityRole="button"
+              accessibilityValue={reading === null ? undefined : { text: `${reading}%` }}
               accessibilityLabel={t('city.queue_slot_accessible', {
                 building: nameKey === null ? construction.building_code : t(nameKey),
               })}
@@ -302,6 +306,11 @@ export function ConstructionQueueStrip({
                   size={iconSize}
                   color={theme.color.text.secondary}
                 />
+                {showPercent && reading !== null && (
+                  <Text variant={smallText} style={{ fontVariant: ['tabular-nums'] }}>
+                    {reading}%
+                  </Text>
+                )}
                 <MaterialCommunityIcons
                   name="chevron-right"
                   size={iconSize}
