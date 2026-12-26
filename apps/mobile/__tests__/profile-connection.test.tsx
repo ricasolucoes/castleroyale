@@ -312,8 +312,23 @@ describe('the width of the profile', () => {
     expect(maxWidth()).toBe(576);
     expect(sizeOf('Governador')).toBe(12);
     expect(sizeOf('Sair da conta')).toBe(14);
-    expect(screen.queryByTestId('profile-art', { includeHiddenElements: true })).toBeNull();
+    // An illustration, so only for the eye.
+    expect(screen.queryByTestId('profile-art')).toBeNull();
+    expect(screen.getByTestId('profile-art', { includeHiddenElements: true })).toBeTruthy();
     expect(await screen.findByRole('header', { name: 'Conta' })).toBeTruthy();
+  });
+
+  it.each([
+    [1, true],
+    [1.3, false],
+    [2, false],
+  ])('with text at %ix on a phone, keeps the palace beside the name: %s', async (fontScale, kept) => {
+    showOn(360, 800, fontScale);
+    open();
+    await screen.findByText('Aureliano');
+    const art = screen.queryByTestId('profile-art', { includeHiddenElements: true });
+    expect(art !== null).toBe(kept);
+    expect(screen.getByText('Coordenadas 1, 2')).toBeTruthy();
   });
 
   it('is two columns from edge to edge on a tablet, with larger text', async () => {

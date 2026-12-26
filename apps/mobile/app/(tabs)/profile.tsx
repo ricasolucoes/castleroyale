@@ -208,6 +208,11 @@ export default function ProfileScreen() {
   const columnWidth = (width - theme.spacing.lg * 3) / 2;
   const isSplit = isTablet && columnWidth >= theme.spacing['3xl'] * 6 * fontScale;
 
+  // On a phone the palace stands beside the name and the place, in the half their short
+  // lines leave empty, while a line of coordinates still fits the other half.
+  const cardHalf = (Math.min(width, theme.spacing['3xl'] * 12) - theme.spacing.lg * 2 - theme.spacing.md * 3) / 2;
+  const hasArtBeside = !isTablet && cardHalf >= theme.spacing['3xl'] * 2.5 * fontScale;
+
   const styles = StyleSheet.create({
     // Side by side on a tablet; on a phone, one column in the same order.
     columns: { flexDirection: isSplit ? 'row' : 'column', gap: theme.spacing.lg },
@@ -219,26 +224,24 @@ export default function ProfileScreen() {
       ...(isSplit && { flexGrow: 1, justifyContent: 'space-evenly' }),
     },
     playerCard: { gap: theme.spacing.xs },
+    identityCard: { flexDirection: 'row', gap: theme.spacing.md },
+    identity: { flex: 1, gap: theme.spacing.sm },
+    artBeside: { flex: 1, justifyContent: 'center' },
     accountHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: theme.spacing.md,
     },
-    // The label over its value on a tablet, which has the height for it.
-    row: isTablet
-      ? {}
-      : { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.md },
-    rowLabel: { ...textStyle, ...(!isTablet && { minWidth: theme.spacing['3xl'] + theme.spacing.lg }) },
-    rowValue: { gap: theme.spacing.xs, ...(!isTablet && { flex: 1 }) },
+    rowValue: { gap: theme.spacing.xs },
   });
 
   // With the confirmation open, its button is the one that was pressed.
   const isLeavingHere = logout.isPending && confirmation === null;
   const openLink = () => router.push('/auth/upgrade');
   const placeRow = (label: string, value: string, detail?: string) => (
-    <View style={styles.row}>
-      <Text variant={textVariant} color={theme.color.text.secondary} style={styles.rowLabel}>
+    <View>
+      <Text variant={smallVariant} color={theme.color.text.secondary} style={textStyle}>
         {label}
       </Text>
       <View style={styles.rowValue}>
@@ -256,6 +259,25 @@ export default function ProfileScreen() {
         )}
       </View>
     </View>
+  );
+
+  const playerName = ({ player }: GameBootstrap) => (
+    <>
+      <Text variant={isTablet ? 'display' : 'heading'}>{player.name}</Text>
+      <Text variant={smallVariant} color={theme.color.text.secondary} style={textStyle}>
+        {t('profile.player')}
+      </Text>
+    </>
+  );
+  const place = ({ world, city }: GameBootstrap) => (
+    <>
+      {placeRow(t('profile.world'), world.name)}
+      {placeRow(
+        t('profile.city'),
+        t(city.name_key),
+        t('world.coordinates', { x: city.x, y: city.y }),
+      )}
+    </>
   );
 
   const wayOut = (
@@ -290,23 +312,24 @@ export default function ProfileScreen() {
             <>
               {isTablet && <FittedArt testID="profile-art" art={PALACE_ART} />}
               <View testID="profile-columns" style={styles.columns}>
-                <View style={styles.column}>
-                  <Card style={styles.playerCard}>
-                    <Text variant={isTablet ? 'display' : 'heading'}>{profile.player.name}</Text>
-                    <Text variant={smallVariant} color={theme.color.text.secondary} style={textStyle}>
-                      {t('profile.player')}
-                    </Text>
-                  </Card>
-
-                  <Card style={styles.placeCard}>
-                    {placeRow(t('profile.world'), profile.world.name)}
-                    {placeRow(
-                      t('profile.city'),
-                      t(profile.city.name_key),
-                      t('world.coordinates', { x: profile.city.x, y: profile.city.y }),
+                {isTablet ? (
+                  <View style={styles.column}>
+                    <Card style={styles.playerCard}>{playerName(profile)}</Card>
+                    <Card style={styles.placeCard}>{place(profile)}</Card>
+                  </View>
+                ) : (
+                  <Card style={styles.identityCard}>
+                    <View style={styles.identity}>
+                      <View style={styles.playerCard}>{playerName(profile)}</View>
+                      {place(profile)}
+                    </View>
+                    {hasArtBeside && (
+                      <View style={styles.artBeside}>
+                        <FittedArt testID="profile-art" art={PALACE_ART} isCompact />
+                      </View>
                     )}
                   </Card>
-                </View>
+                )}
 
                 <View style={styles.column}>
                   {account && (
