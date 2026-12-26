@@ -1,6 +1,7 @@
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { MilitaryData } from '@castleroyale/contracts';
 
+import { BARRACKS_ART } from '@/shared/components/buildingArt';
 import { Card } from '@/shared/components/Card';
 import { FittedArt, type Artwork } from '@/shared/components/FittedArt';
 import { RowList } from '@/shared/components/RowList';
@@ -40,6 +41,7 @@ export function Garrison({ military }: { military: MilitaryData }) {
   const fullWidth = !isTablet && (hasLargeText || power.length * display.size * 0.6 > copyWidth);
   const styles = StyleSheet.create({
     summary: {
+      overflow: 'hidden',
       flexDirection: fullWidth ? 'column-reverse' : 'row',
       alignItems: 'center',
       gap: fullWidth ? theme.spacing.sm : theme.spacing.lg,
@@ -59,6 +61,14 @@ export function Garrison({ military }: { military: MilitaryData }) {
       : { flex: 1, gap: theme.spacing.xs },
     // The artwork is 2:3.
     guard: { width: guardWidth, height: theme.spacing['3xl'] * guardScale },
+    barracks: {
+      position: 'absolute',
+      width: guardWidth * 2.5,
+      height: guardWidth * 2.5,
+      top: theme.spacing.md - guardWidth * 0.65,
+      ...(fullWidth ? { alignSelf: 'center' } : { right: theme.spacing.md - guardWidth * 0.75 }),
+      opacity: fullWidth ? 0.55 : 0.28,
+    },
     section: { gap: theme.spacing.sm },
     unit: {
       gap: isTablet ? theme.spacing.md : theme.spacing.xs,
@@ -80,7 +90,17 @@ export function Garrison({ military }: { military: MilitaryData }) {
   const noTraining = t('military.no_training');
 
   if (units.length === 0) {
-    return <SceneMessage tone="empty" title={t('military.empty', { city })} detail={noTraining} />;
+    return (
+      // The message brings its own margins, as over the tab's other messages.
+      <View style={{ flex: 1, marginHorizontal: -theme.spacing.lg }}>
+        <SceneMessage
+          tone="empty"
+          title={t('military.empty', { city })}
+          detail={noTraining}
+          art={BARRACKS_ART}
+        />
+      </View>
+    );
   }
 
   // One size up on a tablet, but still the weight of supporting text.
@@ -175,6 +195,13 @@ export function Garrison({ military }: { military: MilitaryData }) {
     return (
       <>
         <Card testID="garrison-summary" style={styles.summary}>
+          <Image
+            testID="garrison-barracks"
+            aria-hidden
+            source={BARRACKS_ART.source}
+            resizeMode="contain"
+            style={styles.barracks}
+          />
           <View accessible style={styles.copy}>
             <Text variant="label" color={theme.color.text.secondary} style={styles.supporting}>
               {t('military.power')}
@@ -193,7 +220,14 @@ export function Garrison({ military }: { military: MilitaryData }) {
 
   return (
     <>
-      <FittedArt testID="garrison-guard" art={GUARD} isStanding />
+      <FittedArt
+        testID="garrison-guard"
+        art={GUARD}
+        isStanding
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        backdrop={require('../../../../assets/game/castle-hero.jpg')}
+        style={{ borderRadius: theme.radius.md }}
+      />
       <View style={styles.section}>
         <View
           testID="garrison-columns"

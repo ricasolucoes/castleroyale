@@ -104,7 +104,8 @@ describe('military screen', () => {
     };
     const flat = (style: unknown) => StyleSheet.flatten(style as TextStyle);
     const powerSize = () => flat(screen.getByText('6.800').props['style']).fontSize;
-    const guard = () => flat(screen.UNSAFE_getByType(Image).props['style']);
+    const guard = () => flat(screen.UNSAFE_getAllByType(Image)
+      .find((image) => !image.props['testID'])!.props['style']);
     const HIDDEN = { includeHiddenElements: true };
     const giveRoom = (width: number, height: number) =>
       fireEvent(screen.getByTestId('garrison-guard', HIDDEN), 'layout', {
@@ -126,6 +127,9 @@ describe('military screen', () => {
       open();
       await screen.findByText(power);
       expect(flat(screen.getByTestId('garrison-summary').props['style']).flexDirection).toBe(direction);
+      const backdrop = screen.getByTestId('garrison-barracks', HIDDEN);
+      expect(backdrop.props['aria-hidden']).toBe(true);
+      expect(flat(backdrop.props['style']).position).toBe('absolute');
     });
 
     it.each([
@@ -183,6 +187,9 @@ describe('military screen', () => {
     it('stands the guard on the end of the room it is given', async () => {
       await openOn(820, 1180);
       giveRoom(424, 780);
+      const scenery = screen.getByTestId('garrison-guard-backdrop', HIDDEN);
+      expect(scenery.props['resizeMode']).toBe('cover');
+      expect(flat(scenery.props['style']).position).toBe('absolute');
       const { top, height, width } = guard() as Record<string, number>;
       // The drawing, without the file's margins, takes the whole width.
       expect(width! * ((974 - 94) / 1024)).toBeCloseTo(424);

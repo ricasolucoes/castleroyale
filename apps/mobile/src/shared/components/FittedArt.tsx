@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Image, PixelRatio, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/theme';
@@ -20,6 +20,7 @@ export type Artwork = {
  */
 export function FittedArt({
   art,
+  backdrop,
   isStanding = false,
   isFeatured = false,
   isCompact = false,
@@ -27,6 +28,8 @@ export function FittedArt({
   style,
 }: {
   art: Artwork;
+  /** Decorative scenery disappears with the figure when the text needs the room. */
+  backdrop?: ImageSourcePropType;
   /** On the bottom edge, for a figure with nothing under it, instead of in the middle. */
   isStanding?: boolean;
   /**
@@ -44,6 +47,15 @@ export function FittedArt({
 }) {
   const theme = useTheme();
   const [room, setRoom] = useState({ width: 0, height: 0 });
+  const box = useRef<View>(null);
+  // `onLayout` comes after the first frame, which would show the text without the drawing,
+  // and out of its place. It still answers for a screen that changes size later.
+  useLayoutEffect(() => {
+    const element = box.current as unknown as Partial<HTMLElement> | null;
+    const { offsetWidth: width, offsetHeight: height } = element ?? {};
+    if (width === undefined || height === undefined) return;
+    if (width !== room.width || height !== room.height) setRoom({ width, height });
+  }, [room]);
   const { left, top, right, bottom } = art.drawing;
   // Air around a drawing that has text above and below it.
   const margin = isStanding
@@ -64,6 +76,7 @@ export function FittedArt({
 
   return (
     <View
+      ref={box}
       aria-hidden
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -96,6 +109,15 @@ export function FittedArt({
         style,
       ]}
     >
+      {isReadable && backdrop != null && (
+        <Image
+          testID={testID && `${testID}-backdrop`}
+          source={backdrop}
+          resizeMode="cover"
+          blurRadius={2}
+          style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.38 }}
+        />
+      )}
       {isReadable && (
         <Image
           source={art.source}
