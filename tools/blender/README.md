@@ -65,6 +65,20 @@ python3 tools/blender/reino.py fechar REINO apps/mobile/assets/onboarding   # re
 - `fechar` termina com erro se a cena tocar a borda ou sobrar mais de 2% em algum lado. Quem encosta em cima é o pico da serra: mudou `neve`, `matas` ou `semente`, o sorteio muda e a altura dele também.
 - `montar` tira os tufos de capim perto da água, da estrada e da borda e põe um miolo nos pinheiros, porque o fundo claro aparecia entre as folhas.
 
+## Introdução e entrada
+
+`historia.py` faz as quatro cenas da introdução e a da entrada, em `apps/mobile/assets/story/`, com o terreno de `atlas.py`, o Palácio e as peças dos prédios. A câmera é em perspectiva e baixa; luz, céu, neblina e terreno de cada cena estão em `CENAS`.
+
+```bash
+nice -n 10 $B -b --python-exit-code 1 -P tools/blender/historia.py -- tudo --escala 1 --amostras 72 --saida HISTORIA
+python3 tools/blender/historia.py fechar HISTORIA apps/mobile/assets/story          # JPEG, .prompt.md e conferência
+python3 tools/blender/historia.py cortes apps/mobile/assets/story CORTES.png        # os cortes do app e a miniatura de 128 px
+```
+
+- Teste rápido: `--escala .5 --amostras 16`, uns 30 s por cena.
+- `fechar` termina com erro se faltar uma cena, se o tamanho ou o peso saírem do limite ou se o céu da entrada passar da luminância 0,08 nos 45% de cima, onde fica o título. A área do castelo não conta: mudou a câmera da entrada, mude a máscara em `conferir`.
+- A neblina entra no fim de cada material (`enevoar`), na cor do horizonte, e só a câmera a vê. Material novo com transparência própria precisa de `mat["sem_nevoa"] = 1`.
+
 ## Pesquisa
 
 `tecnologias.py` faz um objeto por tecnologia de `technologies.json`, com a cena, os materiais e as peças dos prédios. O giro e o modelo de cada código estão em `OBJETOS`.

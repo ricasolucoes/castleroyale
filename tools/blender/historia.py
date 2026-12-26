@@ -254,7 +254,7 @@ def paisagem(c):
     tipo = ruido(gx * .09, gy * .09, L0["semente"] + 60) + 1.6 * suave(g["serra"], 0, .2) + L0.get("pinhal", 0.)
     pe = (g["serra"] > .03) & (g["serra"] < L0.get("subida", .36)) & (S.random(gx.shape) < .6)
     cheio = livre(g) & fora(gx, gy) & (((g["mata"] > 0) & (g["serra"] < .3)) | pe)
-    for a, b, zz, q in zip(gx[cheio], gy[cheio], g["z"][cheio], tipo[cheio]):
+    for a, b, zz, q in zip(gx[cheio], gy[cheio], g["z"][cheio] - 1.1 * suave(g["serra"][cheio], .05, .3), tipo[cheio]):      # na encosta o tronco entra na rocha
         (R.choice(pinhos) if q + R.gauss(0, .16) > .12 else R.choice(copas)).em(a, b, zz - .15, R.uniform(0, 360), k * R.uniform(.78, 1.2))
 
     def espalhar(n, ate, grupo, onde, faz, solto=1.5):
@@ -670,7 +670,7 @@ def faz_citadela(sc, c):
     toco = um(lambda m: (m.cil("madeira", (0, 0, -.1), .30, .25, .45, 12), m.cil("watchtower_lenha", (0, 0, .35), .24, .24, .01, 12)), 8, "toco")
     import cidade
     gente = [Carimbo(cidade.PECAS[f"folk_{q}"]["modelo"](), "gente" + q) for q in "abcd"]
-    for i, x, y, g in ((2, .5, -12.8, 95), (3, -.7, -14.6, 84), (0, .9, -16.3, 92), (1, 3.4, -14.6, -25), (3, 6.6, -14.6, 200), (1, -.5, -19.2, 88)):
+    for i, x, y, g in ((2, .5, -12.8, 95), (3, -.7, -14.6, 84), (0, .9, -16.3, 92), (1, 3.4, -14.6, -25), (0, 6.6, -14.6, 200), (1, -.5, -19.2, 88)):
         gente[i].em(x, y, chao(c, x, y), g, 1.45)
     for x, y in ((-10.2, -17.5), (-13, -11), (12.8, -16.5), (3.2, -20), (-6.2, -20.5), (15, -9.5)):
         toco.em(x, y, chao(c, x, y), x * 31, 1.5)
@@ -685,7 +685,7 @@ def forja(m):
     """Forja de pedra: boca alta em arco e chaminé baixa na ponta, fora da silhueta da espada."""
     W, alto, topo = 3.7, 4.55, 5.44                         # boca, com o fecho do arco e o alto da parede
     for s_ in (-1, 1):
-        m.caixa("pedra", (3.0 + s_ * (W / 2 + .575), 0, 0), (1.15, 1.5, topo), .04)
+        m.caixa("pedra", (3.0 + s_ * (W / 2 + .575), 0, 0), (1.15, 1.5, topo), .002)     # quase sem chanfro: a emenda com o arco aparecia
         for i in range(12):
             m.caixa("bloco", (3.0 + s_ * (W / 2 + 1.15 - (.28 if i % 2 else .2)), -.72, i * .45), (.56 if i % 2 else .40, .2, .43), .03)
     arco = [(3.0 + W / 2 * math.cos(math.pi * i / 16), alto - W / 2 + W / 2 * math.sin(math.pi * i / 16)) for i in range(17)]
@@ -746,17 +746,49 @@ def lamina(m, comp=4.1):
     m.bola("azul", (0, -.13, -1.38), (.105, .055, .105), 20, .9)
 
 
+def _ferro():
+    """Ferro de oficina: manchas de carepa e de ferrugem, brilho desigual, riscos, mossas e a quina clara de tanto uso."""
+    for nome, cor, gasto in (("hist_ferro", (.185, .195, .215), .0), ("hist_ferro_gasto", (.36, .37, .40), .35)):
+        if nome in bpy.data.materials:
+            continue
+        mat = bpy.data.materials.new(nome)
+        mat.use_nodes = True
+        N = Nos(mat)
+        pos = N.n("TexCoord").outputs["Object"]
+        r = lambda e, d=5., v=pos: N.n("TexNoise", Vector=v, Scale=e, Detail=d, Roughness=.62).outputs[0]
+        risco = lambda s, giro: N.faixa(r(1., 2., N.n("Mapping", i0=pos, Rotation=(0., giro, .3), Scale=s).outputs[0]), .655, .70)
+        c = N.mistura(N.faixa(r(2.1), .36, .66), esc(cor, .55), esc(cor, 1.5))
+        c = N.mistura(N.faixa(r(3.7, 6.), .56, .72, 0., .55 - gasto), c, (.115, .050, .022))
+        riscos = N.conta("MAXIMUM", risco((2.2, 2.2, 48.), .62), risco((2.6, 2.6, 60.), .25))
+        c = N.mistura(N.conta("MULTIPLY", riscos, .28), c, (.42, .43, .45))
+        geo = N.n("NewGeometry").outputs["Normal"]
+        viva = N.n("VectorMath", {"operation": "DOT_PRODUCT"}, i0=N.n("Bevel", {"samples": 8}, Radius=.055).outputs[0], i1=geo).outputs["Value"]
+        quina = N.conta("MULTIPLY", N.faixa(viva, .985, .90), N.faixa(r(5.), .34, .58, .25, 1.))
+        c = N.mistura(quina, c, (.66, .67, .70))
+        mossa = N.faixa(N.n("TexVoronoi", Vector=pos, Scale=4.6, Randomness=1.).outputs[0], .0, .30)
+        alto = N.conta("ADD", N.conta("MULTIPLY", mossa, .5), N.conta("SUBTRACT", N.conta("MULTIPLY", r(9.), .8), N.conta("MULTIPLY", riscos, .15)))
+        rug = N.conta("SUBTRACT", N.faixa(r(4.4), .34, .66, .34, .74), N.conta("MULTIPLY", quina, .14))
+        b = N.n("BsdfPrincipled", Base_Color=c, Metallic=.55, Roughness=rug, Normal=N.n("Bump", Strength=.45, Distance=.05, Height=alto).outputs[0])
+        N.n("OutputMaterial", i0=b.outputs[0])
+
+
 def bigorna(m):
     """Bigorna sobre cepo, com a espada de pé, a ponta cravada no aço."""
     m.cil(tec.V, (0, 0, 0), 1.36, 1.22, 1.0, 32, tom=.5)
-    m.cil("tec_aco_claro", (0, 0, .28), 1.36, 1.33, .2, 32, False)
-    m.cil("tec_aco_claro", (0, 0, .72), 1.30, 1.27, .16, 32, False)
-    A = "tec_aco"
+    A = "hist_ferro"
+    for z, r0, r1, h in ((.28, 1.365, 1.335, .2), (.72, 1.305, 1.275, .16)):             # aros, com a emenda rebitada
+        m.cil(A, (0, 0, z), r0, r1, h, 48, False)
+        for g in (-101, -95, -62, -20, 25, 160, 205):
+            r = math.radians(g)
+            m.bola(A, (r1 * 1.012 * math.cos(r), r1 * 1.012 * math.sin(r), z + h / 2), .036, 10)
     m.caixa(A, (0, 0, 1.0), (2.1, 1.35, .36), .08)
-    m.prisma(A, [(-.8, 1.34), (.8, 1.34), (.52, 1.75), (.8, 2.12), (-.8, 2.12), (-.52, 1.75)], -.45, .45)
-    m.caixa(A, (-.15, 0, 2.05), (2.7, 1.25, .62), .07)
-    m.caixa("tec_aco_claro", (-.15, 0, 2.62), (2.6, 1.15, .08), .02, .9)
-    tec.deitado(m, A, (1.15, 0, 2.38), (2.75, 0, 2.5), .46, .05, 22)
+    m.prisma(A, [(-.8, 1.34), (.8, 1.34), (.62, 1.48), (.52, 1.75), (.62, 1.98), (.8, 2.12), (-.8, 2.12), (-.62, 1.98), (-.52, 1.75), (-.62, 1.48)], -.45, .45)
+    m.caixa(A, (-.15, 0, 2.05), (2.7, 1.25, .58), .07)
+    m.caixa("hist_ferro_gasto", (-.15, 0, 2.60), (2.64, 1.19, .10), .03)                 # a mesa, polida pelo martelo
+    C = ((1.12, 2.33, .43), (1.35, 2.35, .40), (1.58, 2.39, .32), (1.80, 2.45, .21), (1.96, 2.51, .10), (2.02, 2.535, .035))
+    n = 40                                                                               # chifre curto, numa malha só: não alcança o escudo
+    P = [(x, r * math.cos(6.28318 * i / n), z + r * math.sin(6.28318 * i / n)) for x, z, r in C for i in range(n)]
+    m.faces(A, P, [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(C) - 1) for i in range(n)] + [tuple((len(C) - 1) * n + i for i in range(n))], tom=.5)
     m.caixa("hist_carvao", (-.1, 0, 2.66), (.62, .24, .05), .01)     # a fenda que a lâmina abriu
     antes = m.M
     m.M = antes @ Matrix.Translation((-.1, 0, 6.75)) @ Matrix.Rotation(math.pi, 4, "Y") @ Matrix.Scale(1.16, 4)
@@ -787,6 +819,7 @@ def faz_guarda(sc, c):
     chao = Malha(2)
     chao.faces("calcada", [(-40, -30, 0), (40, -30, 0), (40, 14, 0), (-40, 14, 0)], [(0, 1, 2, 3)])
     castelo.criar(chao)
+    _ferro()
     liso(um(bigorna, 5, "bigorna")).em(0, 0, 0, -10, 1.)
     um(forja, 6, "forja").em(-3.0, 5.6, 0)
 
@@ -810,7 +843,7 @@ def faz_guarda(sc, c):
         sc.collection.objects.link(ob)
     esc_ = liso(um(escudo_no_cavalete, 9, "escudo"))
     esc_.em(-3.35, .7, 0, 17, .94)
-    esc_.em(3.45, .7, 0, -17, .94)
+    esc_.em(3.85, .9, 0, -17, .94)
     fogo = um(lambda m: watchtower.braseiro(m, .8, 1.75), 10, "braseiro")
     pe = um(lambda m: (m.caixa("bloco_escuro", (0, 0, 0), (1.5, 1.5, .3), .06), m.caixa("pedra", (0, 0, .3), (1.05, 1.05, 1.5), .05), m.caixa("bloco", (0, 0, 1.8), (1.35, 1.35, .22), .05)), 11, "pe")
     for x in (-5.6, 5.6):
@@ -856,13 +889,13 @@ def faz_reino(sc, c):
 def faz_entrada(sc, c):
     """Janelas acesas, braseiros no portão e o último claro do dia só sobre o castelo: a serra e o céu ficam escuros."""
     watchtower._materiais()
-    for nome, forca in (("vidro", 1.5),):
+    for nome, forca in (("vidro", 1.15),):
         mat = bpy.data.materials.get(nome)
         if mat:
             no = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
             for elo in list(no.inputs["Emission Color"].links):
                 mat.node_tree.links.remove(elo)
-            no.inputs["Emission Color"].default_value, no.inputs["Emission Strength"].default_value = (1., .40, .05, 1), forca
+            no.inputs["Emission Color"].default_value, no.inputs["Emission Strength"].default_value = (1., .30, .022, 1), forca
     k, g = c["terreno"]["predio"], math.radians(c["terreno"]["giros"][0])
     lugar = lambda x, y: (k * (x * math.cos(g) - y * math.sin(g)), k * (x * math.sin(g) + y * math.cos(g)))
     fogo = um(lambda m: watchtower.braseiro(m, .8, 1.7), 10, "braseiro")
@@ -924,8 +957,8 @@ CENAS = {
     "gate": dict(
         descricao="A entrada: o Palácio do jogo inteiro no começo da noite, com as janelas acesas e braseiros no portão, no fim da estrada, com mata dos lados, a serra ao fundo e o céu azul escuro, limpo, onde ficam o logo e o título.",
         px=ENTRADA, camera=(0, -74, 10.5), alvo=(0, 0, 5.6), fov=34, alcance=(14, 520), faz=faz_entrada, exposicao=.12, ceu_escuro=(.45, .08),
-        sol=(-.70, -.50, .60), sol_forca=.34, sol_cor=(.56, .70, 1.), sol_mole=4,
-        horizonte=(.016, .032, .085), brilho=(.21, .080, .034), brilho_em=(.12, 1, -.02), brilho_foco=30, brilho_forca=.8, topo=(.0040, .011, .040), topo_em=.26,
+        sol=(-.70, -.50, .60), sol_forca=.24, sol_cor=(.56, .70, 1.), sol_mole=4,
+        horizonte=(.016, .032, .085), brilho=(.18, .070, .031), brilho_em=(.12, 1, -.02), brilho_foco=30, brilho_forca=.8, topo=(.0040, .011, .040), topo_em=.26,
         nuvens=(.50, .76), nuvem_sombra=(.006, .012, .034), nuvem_luz=(.012, .020, .046), nuvem_forca=.3, nuvem_escala=.8,
         luz_baixa=(.30, .30, .42), luz_alta=(.22, .34, .72), luz=.20, nevoa=(.0060, .004, 7., 84),
         terreno=dict(semente=15, predio=2.45, castelos=[("player", 0, 0)], giros=[-24], clareira=5.4, estrada=1.7, neve=26, mata_ate=230, soltas=0, moitas=90, pedras=40, tufos=3000, copa=2.3, arvore=1.35,
@@ -995,7 +1028,8 @@ def conferir(destino):
             v = np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4) @ (.2126, .7152, .0722)
             h, w = v.shape
             ceu_ = v[:int(h * parte)].copy()
-            ceu_[int(h * .27):, int(w * .20):int(w * .80)] = 0      # o castelo
+            ceu_[int(h * .27):, int(w * .37):int(w * .63)] = 0      # a torre e a bandeira
+            ceu_[int(h * .42):, int(w * .32):int(w * .67)] = 0      # os remates das torres dos lados
             print(f"{nome}: luminância do céu até {ceu_.max():.3f}, p99,9 {np.quantile(ceu_, .999):.3f}")
             if ceu_.max() > limite:
                 erros.append(f"{nome}: céu com luminância {ceu_.max():.3f}, limite {limite}")
