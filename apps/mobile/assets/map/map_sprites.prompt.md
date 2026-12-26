@@ -23,6 +23,18 @@ Peças do Mundo numa folha só; posições em `map_sprites.json`. Alvos `mapa` d
 - `hills_b`: Colinas de grama seca, com pedras e moitas.
 - `mountains_a`: Montanhas de rocha com neve no cume e pinheiros no pé.
 - `mountains_b`: Montanhas de rocha com neve no cume e pinheiros no pé.
+- `range_a`: Trecho de serra: cumeadas de rocha que descem até sumir no chão, para se emendar com as vizinhas.
+- `range_b`: Trecho de serra: cumeadas de rocha que descem até sumir no chão, para se emendar com as vizinhas.
+- `range_c`: Trecho de serra: cumeadas de rocha que descem até sumir no chão, para se emendar com as vizinhas.
+- `crag_a`: Trecho de serra: cumeadas de rocha que descem até sumir no chão, para se emendar com as vizinhas.
+- `crag_b`: Trecho de serra: cumeadas de rocha que descem até sumir no chão, para se emendar com as vizinhas.
+- `spur_a`: Trecho de serra: cumeadas de rocha que descem até sumir no chão, para se emendar com as vizinhas.
+- `spur_b`: Trecho de serra: cumeadas de rocha que descem até sumir no chão, para se emendar com as vizinhas.
+- `downs_a`: Colinas largas e baixas, que somem na grama e se emendam com as vizinhas.
+- `downs_b`: Colinas largas e baixas, que somem na grama e se emendam com as vizinhas.
+- `downs_c`: Colinas largas e baixas, que somem na grama e se emendam com as vizinhas.
+- `knoll_a`: Colinas largas e baixas, que somem na grama e se emendam com as vizinhas.
+- `knoll_b`: Colinas largas e baixas, que somem na grama e se emendam com as vizinhas.
 - `trees`: Duas árvores e uma moita no campo.
 - `rocks`: Pedras e moitas floridas no campo.
 - `bridge_we`: Ponte de pedra e tábuas, estrada oeste-leste, uma casa.
@@ -45,4 +57,5 @@ Peças do Mundo numa folha só; posições em `map_sprites.json`. Alvos `mapa` d
 - **Data:** 2026-12-25
 - **Pontes, à parte:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `5e10760e9be34f76`), `CastleRoyale/tools/blender/mapa.py` (SHA-256 começa em `85270099c6431a13`); `8281674` mais alterações ainda não commitadas nesses scripts; vale o SHA-256; 5.2.1 LTS, Cycles na GPU, denoise OpenImageDenoise; `map_bridge_we --super 2 --amostras 24 --saida PASTA`
 - **Beira da mata e do rio, à parte:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `5e10760e9be34f76`), `CastleRoyale/tools/blender/mapa.py` (SHA-256 começa em `b8cd9c3699c5fce4`); `50bc7cb` mais alterações ainda não commitadas nesses scripts; vale o SHA-256; 5.2.1 LTS, Cycles na GPU, denoise OpenImageDenoise; `map_grove_a --super 2 --amostras 24 --saida PASTA`
+- **Serra e colinas em bloco, à parte:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `5e10760e9be34f76`), `CastleRoyale/tools/blender/mapa.py` (SHA-256 começa em `ad718f240ef836c5`); `fbadc95` mais alterações ainda não commitadas nesses scripts; vale o SHA-256; 5.2.1 LTS, Cycles na CPU, 4 threads, denoise OpenImageDenoise; `map_range_a --super 2 --amostras 24 --cpu --saida PASTA`
 - **Pós-processamento:** `tools/blender/montagem.py mapa`, paleta de 256 cores RGBA

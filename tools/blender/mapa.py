@@ -26,8 +26,10 @@ AREIA = (.30, .235, .13)
 ESTRADA = (.27, .195, .11)
 
 
-def _pintar(nome, cores, escalas, rel=.4, rug=.9, some=None, neve=False):
-    """Material de chão: a primeira cor, com manchas das outras. some = (dentro, fora, ondas) do contorno."""
+def _pintar(nome, cores, escalas, rel=.4, rug=.9, some=None, neve=False, pe=None, encosta=(.28, .5), chao=None):
+    """Material de chão: a primeira cor, com manchas das outras. some = (dentro, fora, ondas, achatado) do contorno.
+
+    neve = altura em que ela começa; pe = alturas entre as quais a rocha vira grama."""
     if nome in bpy.data.materials:
         return
     mat = bpy.data.materials.new(nome)
@@ -44,12 +46,12 @@ def _pintar(nome, cores, escalas, rel=.4, rug=.9, some=None, neve=False):
         z = N.n("SeparateXYZ", i0=pos).outputs[2]
         n = N.n("SeparateXYZ", i0=geo.outputs["Normal"]).outputs[2]
         alto = N.faixa(N.conta("ADD", z, N.conta("MULTIPLY", ruido(1.1), 2.2)), neve, neve + .5)
-        c = N.mistura(N.conta("MULTIPLY", alto, N.faixa(n, .28, .5)), c, (.80, .84, .90))
-        c = N.mistura(N.faixa(z, 1.1, .1, 0, .85), c, esc(PRADO, .9))
+        c = N.mistura(N.conta("MULTIPLY", alto, N.faixa(n, *encosta)), c, (.80, .84, .90))
+        c = N.mistura(N.faixa(z, *(pe or (1.1, .1)), 0, .85), c, chao or esc(PRADO, .9))
     b = N.n("BsdfPrincipled", Base_Color=c, Roughness=rug, Normal=N.n("Bump", Strength=rel, Distance=.12, Height=ruido(2.6)).outputs[0])
     N.n("OutputMaterial", i0=b.outputs[0])
     if some:
-        desfazer(mat, *some[:2], ondas=some[2], achatado=SEN_ELEV if some[3] else 1., quadrado=False)
+        desfazer(mat, *some[:2], ondas=some[2], achatado=SEN_ELEV if some[3] is True else some[3] or 1., quadrado=False)
 
 
 def _materiais():
@@ -62,6 +64,14 @@ def _materiais():
     _pintar("mapa_estrada", (ESTRADA, esc(ESTRADA, 1.3), esc(ESTRADA, .65)), (1.2, 2.2), .5, some=(.9, 1.9, .35, True))
     _pintar("relevo_colina", ((.135, .160, .042), esc(PRADO, 1.2), COLINA, (.24, .19, .085)), (.5, .8, 1.3), .5, some=(3.9, 4.7, .5, False))
     _pintar("relevo_rocha", ((.165, .175, .20), (.24, .245, .26), (.085, .09, .105)), (.6, 1.3), 1., some=(4.1, 4.9, .5, False), neve=3.3)
+    cascalho = (.115, .118, .075)              # entre a rocha e a grama, como a mancha do chão
+    rocha = ((.165, .175, .20), (.24, .245, .26), (.085, .09, .105))
+    _pintar("relevo_serra", rocha, (.42, 1.), 1., some=(7.8, 10.2, 1., .9), neve=5.7, pe=(1.6, 0), encosta=(.2, .4), chao=cascalho)
+    _pintar("relevo_penhasco", rocha, (.55, 1.2), 1., some=(5.2, 6.7, .8, .9), neve=6., pe=(1.3, 0), encosta=(.2, .4), chao=cascalho)
+    _pintar("relevo_pedreira", rocha, (.7, 1.4), 1., some=(3., 4., .6, .9), neve=9., pe=(.9, 0), chao=cascalho)
+    campo = ((.135, .160, .042), esc(PRADO, 1.2), COLINA, (.20, .175, .07))
+    _pintar("relevo_lomba", campo, (.35, .6, 1.), .5, some=(8.4, 11., 1.1, 1.25))
+    _pintar("relevo_outeiro", campo, (.45, .7, 1.2), .5, some=(4.6, 6.4, .8, 1.1))
 
 
 def _plano(mat, meia):
@@ -144,6 +154,77 @@ def montanhas(semente, picos):
             x, y = 4.0 * math.cos(a) + m.r.gauss(0, .3), 4.0 * math.sin(a) + m.r.gauss(0, .3)
             m.cipreste(x, y, m.r.uniform(1.3, 2.1), m.r.uniform(.32, .42), h(x, y) - .1)
         _pedras(m, 14, 3.4, 4.5, (.25, .65))
+        return m
+    return modelo
+
+
+def _longe(x, y, a, b):
+    """Distância de (x, y) ao trecho a-b, e a que parte dele fica o ponto mais perto."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = min(1, max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy or 1)))
+    return math.hypot(x - a[0] - t * dx, y - a[1] - t * dy), t
+
+
+def serra(mat, semente, cristas, meia, passo, pinheiros=(), blocos=0):
+    """cristas = linhas de cumeada, cada uma ((x, y, altura, meia-largura), ...)."""
+    def modelo():
+        """Trecho de serra: cumeadas de rocha que descem até sumir no chão, para se emendar com as vizinhas."""
+        m = Malha(semente)
+        _materiais()
+
+        def h(x, y):
+            u = x + 1.3 * noise.noise(Vector((x * .22, y * .22, semente + 7.)))
+            v = y + 1.3 * noise.noise(Vector((x * .22, y * .22, semente + 19.)))
+            sulco = noise.ridged_multi_fractal(Vector((x * passo, y * passo, semente)), .8, 2.2, 6, 1., 2.)
+            z = 0
+            for linha in cristas:
+                for a, b in zip(linha, linha[1:] or linha):
+                    d, t = _longe(u, v, a, b)
+                    s = a[3] + (b[3] - a[3]) * t
+                    if d < s:
+                        z = max(z, (a[2] + (b[2] - a[2]) * t) * (1 - d / s) * (.4 + .46 * sulco))
+            z += .3 * noise.fractal(Vector((x * 1.2, y * 1.2, semente)), .8, 2.1, 4) * min(1, z)
+            r = math.hypot(x, y) + 1.6 * noise.noise(Vector((x * .3, y * .3, semente + 31.)))
+            return max(0, z * min(1, max(0, (meia * .97 - r) / (meia * .3))))
+        _relevo(m, mat, h, round(24 * meia), meia)
+        for x, y, n in pinheiros:                # grupos na encosta, nunca em roda
+            for _ in range(n):
+                px, py = x + m.r.gauss(0, .8), y + m.r.gauss(0, .8)
+                m.cipreste(px, py, m.r.uniform(1.5, 2.6), m.r.uniform(.36, .5), h(px, py) - .15)
+        for _ in range(blocos):
+            a, d, q = m.r.uniform(0, 6.283), meia * m.r.uniform(.5, .8), m.r.uniform(.3, .8)
+            x, y = d * math.cos(a), d * math.sin(a)
+            m.caixa("bloco_escuro", (x, y, h(x, y) - .1), (q, q * .8, q * .7), q * .25, torto=3)
+        return m
+    return modelo
+
+
+def lombas(mat, semente, dorsos, meia, moitas=6, blocos=4):
+    """dorsos = trechos de lomba (x0, y0, x1, y1, altura, meia-largura)."""
+    def modelo():
+        """Colinas largas e baixas, que somem na grama e se emendam com as vizinhas."""
+        m = Malha(semente)
+        _materiais()
+
+        def h(x, y):
+            soma = 0.
+            for x0, y0, x1, y1, a, s in dorsos:
+                d, _ = _longe(x, y, (x0, y0), (x1, y1))
+                soma += (a * math.exp(-d * d / (2 * s * s))) ** 3
+            z = soma ** (1 / 3)
+            z += .3 * noise.fractal(Vector((x * .4, y * .4, semente)), 1., 2., 4) * min(1, z)
+            return max(0, z * min(1, max(0, (meia - math.hypot(x, y * 1.15)) / (meia * .4))))
+        _relevo(m, mat, h, round(17 * meia), meia)
+        for _ in range(moitas):
+            a, d = m.r.uniform(0, 6.283), meia * .72 * m.r.random() ** .5
+            x, y = d * math.cos(a), d * math.sin(a) / 1.15
+            for _ in range(m.r.randint(1, 3)):
+                u, v = x + m.r.gauss(0, .5), y + m.r.gauss(0, .5)
+                m.arbusto(u, v, m.r.uniform(.3, .55), m.r.choice(["folha", "folha_escura"]), z=h(u, v) - .05)
+        for _ in range(blocos):
+            a, d, q = m.r.uniform(0, 6.283), meia * m.r.uniform(.2, .7), m.r.uniform(.25, .55)
+            x, y = d * math.cos(a), d * math.sin(a) / 1.15
+            m.caixa("bloco_escuro", (x, y, h(x, y) - .06), (q, q * .8, q * .7), q * .25, torto=3)
         return m
     return modelo
 
@@ -352,6 +433,8 @@ def _chao():
 
 
 ALTO, LARGO = dict(px=(320, 384), larg=12.5, base=4.3), dict(px=(448, 448), larg=17.5)
+SERRA, PENHASCO, ESPORAO = dict(px=(448, 448), larg=25., base=8.4), dict(px=(288, 288), larg=16., base=5.6), dict(px=(192, 160), larg=10., base=3.6)
+LOMBA, OUTEIRO = dict(px=(448, 288), larg=25., base=7.4), dict(px=(256, 192), larg=14.5, base=4.6)
 PLANO = dict(px=(448, 448), larg=17.5, base=8.75, plana=True)
 PECAS = {
     "map_ground": dict(modelo=_chao, px=(1280, 1280), larg=50., base=0, opaca=True, qualidade=95),
@@ -371,6 +454,18 @@ PECAS = {
     "map_hills_b": dict(modelo=colinas(4302, ((1.2, 1.1, 3.8, 1.5), (-1.7, -.5, 2.8, 1.25), (.7, -2.1, 1.5, 1.))), **ALTO),
     "map_mountains_a": dict(modelo=montanhas(4401, ((-.5, .5, 7.2, 4.4), (2.2, -.8, 4.3, 2.8), (-2.6, -1.2, 3.6, 2.4))), **ALTO),
     "map_mountains_b": dict(modelo=montanhas(4402, ((1.0, .6, 6.8, 4.2), (-2.0, .1, 5.4, 3.0), (.2, -2.2, 2.8, 2.2))), **ALTO),
+    "map_range_a": dict(modelo=serra("relevo_serra", 4411, (((-8, 3.5, 4.7, 4.0), (-3.5, 1.5, 13.3, 6.8), (0, 2.8, 7.0, 4.6), (3.2, 1.6, 10.1, 5.5), (8.5, 3, 3.9, 3.5)), ((-3.5, 1.5, 10.1, 4.4), (-5.5, -6.5, 2.7, 3.3)), ((3.2, 1.6, 7.8, 4.0), (2.4, -3, 5.1, 3.5), (4, -7.5, 2.0, 3.1)), ((-8.5, -1.5, 3.9, 3.3), (-7.5, -3.5, 2.3, 2.9))), 10.8, .24, ((-6.5, -4, 5), (6, -6, 6), (0, -7.5, 4))), **SERRA),
+    "map_range_b": dict(modelo=serra("relevo_serra", 4412, (((-8.5, 0.5, 5.5, 4.2), (-4.5, 2.5, 8.6, 5.1), (-1, 3.5, 6.2, 4.4), (3.6, 2.2, 14.0, 7.0), (8.5, 1, 5.5, 4.0)), ((3.6, 2.2, 10.1, 4.4), (5.6, -2.5, 5.5, 3.7), (4.5, -7.5, 2.3, 3.3)), ((-4.5, 2.5, 6.2, 4.0), (-2.5, -3.5, 4.7, 3.5), (-3.5, -7.5, 2.0, 2.9))), 10.8, .24, ((-7, -5.5, 5), (2, -7, 5), (8, -3.5, 4))), **SERRA),
+    "map_range_c": dict(modelo=serra("relevo_serra", 4413, (((-6.5, 4, 10.1, 5.5), (-2, 2.8, 7.0, 4.4), (2, 0.6, 12.1, 6.4), (6, 1.8, 6.2, 4.4), (9, 0, 3.9, 3.3)), ((-6.5, 4, 7.8, 4.2), (-7, -2.5, 4.7, 3.7), (-5.5, -7, 2.0, 3.1)), ((2, 0.6, 8.6, 4.2), (-0.5, -4.5, 4.7, 3.5), (0.5, -8, 2.0, 2.9)), ((6, 1.8, 4.7, 3.5), (6.8, -5, 2.7, 3.3))), 10.8, .24, ((-8, -1, 3), (6, -5.5, 7), (-1, -5.5, 3))), **SERRA),
+    "map_crag_a": dict(modelo=serra("relevo_penhasco", 4421, (((-4.2, 1.8, 3.9, 3.1), (-1, 0.8, 8.2, 4.6), (3, 0.4, 5.1, 3.5)), ((-1, 0.8, 5.5, 3.1), (-2.4, -4.2, 2.0, 2.4)), ((3, 0.4, 3.9, 2.6), (2.6, -3.8, 1.9, 2.4))), 6.8, .33, ((3, -4, 4),), 5), **PENHASCO),
+    "map_crag_b": dict(modelo=serra("relevo_penhasco", 4422, (((-3.8, -0.4, 5.5, 3.5), (-0.6, 1.8, 4.3, 3.3), (2.4, 1.2, 7.8, 4.4)), ((2.4, 1.2, 5.1, 3.1), (1.4, -4.2, 2.0, 2.5)), ((-3.8, -0.4, 3.5, 2.6), (-3.2, -4, 1.6, 2.2))), 6.8, .33, ((-3.8, -4, 4), (4.6, -2.6, 2)), 5), **PENHASCO),
+    "map_spur_a": dict(modelo=serra("relevo_pedreira", 4431, (((-2, .4, 2.6, 2.2), (.3, .2, 4.2, 2.7), (2, -.8, 2.2, 1.9)),), 4.2, .5, ((-1.6, -2, 3), (2.4, .4, 2)), 8), **ESPORAO),
+    "map_spur_b": dict(modelo=serra("relevo_pedreira", 4432, (((-1.7, -.8, 3.4, 2.4), (.8, .9, 3.2, 2.4)), ((1.8, -1, 2, 1.6), (2.2, -.8, 2, 1.6))), 4.2, .5, ((.4, -2.2, 4), (-2.6, .8, 2)), 8), **ESPORAO),
+    "map_downs_a": dict(modelo=lombas("relevo_lomba", 4311, ((-7, 2.6, -3.4, 3.4, 3.6, 1.7), (-.4, 1.2, 3.4, 2.4, 5., 1.9), (6.2, .4, 8, 1.2, 3., 1.5), (-5., -2.6, -1.6, -3.4, 3.2, 1.6), (3., -4., 5.4, -3.4, 2.2, 1.4)), 11.2), **LOMBA),
+    "map_downs_b": dict(modelo=lombas("relevo_lomba", 4312, ((-7.2, .4, -4.4, 1.4, 4.8, 1.9), (.4, 3.8, 4.4, 3.2, 3.8, 1.7), (5.6, -.8, 7.4, -.2, 3.4, 1.6), (-1.4, -2.4, 2., -2., 3.4, 1.7), (-6., -4., -4.8, -4.2, 1.8, 1.3)), 11.2), **LOMBA),
+    "map_downs_c": dict(modelo=lombas("relevo_lomba", 4313, ((-4.6, 2.8, -.6, 3.6, 4.2, 1.8), (3.4, .6, 6.8, 1.8, 4.6, 1.8), (-7.4, -1.4, -5.6, -1., 2.8, 1.5), (-1.8, -2., 1.4, -2.8, 3.6, 1.7), (5.2, -3.8, 6.2, -3.6, 1.8, 1.3)), 11.2), **LOMBA),
+    "map_knoll_a": dict(modelo=lombas("relevo_outeiro", 4321, ((-2.4, .8, -.6, 1.4, 3.5, 1.4), (2.4, .2, 3.4, .4, 2.4, 1.2), (-.2, -2., .8, -2., 1.7, 1.1)), 6.6, 4, 3), **OUTEIRO),
+    "map_knoll_b": dict(modelo=lombas("relevo_outeiro", 4322, ((.8, 1., 2.6, .8, 3.8, 1.5), (-3., .4, -2.2, .2, 2.4, 1.2), (-.8, -2., -.2, -2.1, 1.5, 1.)), 6.6, 4, 3), **OUTEIRO),
     "map_trees": dict(modelo=arvores_soltas, px=(192, 192), larg=7.5, base=2.4),
     "map_rocks": dict(modelo=pedras_do_campo, px=(192, 192), larg=7.5, base=2.4),
     "map_bridge_we": dict(modelo=ponte("we"), px=(384, 256), larg=15., base=4.),

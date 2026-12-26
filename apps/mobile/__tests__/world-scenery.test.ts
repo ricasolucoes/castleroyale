@@ -74,7 +74,11 @@ describe('the scenery of the map', () => {
       ['hills', 2.5, 1.5],
       ['mountains', 4.5, 2.5],
     ] as const) {
-      expect(only(ground, `patch_${name}`)).toEqual([{ sprite: `patch_${name}`, x, y }]);
+      const patches = only(ground, `patch_${name}`);
+      expect(patches.length).toBeGreaterThan(0);
+      for (const patch of patches) {
+        expect(Math.max(Math.abs(patch.x - x), Math.abs(patch.y - y))).toBeLessThan(0.55);
+      }
       const [stands, ...others] = only(standing, name);
       expect(others).toHaveLength(0);
       expect(Math.abs(stands!.x - x)).toBeLessThan(0.25);
@@ -130,6 +134,61 @@ describe('the scenery of the map', () => {
           tree.y > castle.y &&
           Math.abs(spot[0] - castle.x) < 0.5 &&
           spot[1] < castle.y + 0.2;
+        expect(covers).toBe(false);
+      }
+    }
+  });
+
+  const isRelief = ({ sprite }: Placement) =>
+    /^(range|crag|spur|downs|knoll|hills|mountains)/.test(sprite);
+
+  it.each([
+    ['mountains', 'm', /^range/],
+    ['hills', 'h', /^downs/],
+  ] as const)('raises a block of %s in the middle, out of line and in many sizes', (_, letter, tall) => {
+    const row = letter.repeat(5);
+    const { standing } = build(land(row, row, row, row, row));
+    const relief = standing.filter(isRelief);
+    expect(relief.some(({ sprite }) => tall.test(sprite))).toBe(true);
+    // Every tile has something to touch.
+    for (let x = 0.5; x < 5; x += 1) {
+      for (let y = 0.5; y < 5; y += 1) {
+        const near = relief.some((one) => Math.abs(one.x - x) < 0.75 && Math.abs(one.y - y) < 0.95);
+        expect([x, y, near]).toEqual([x, y, true]);
+      }
+    }
+    expect(new Set(relief.map(({ scale }) => scale)).size).toBeGreaterThan(10);
+    const lines = relief.map(({ y }) => y % 1).sort((a, b) => a - b);
+    expect(lines.at(-1)! - lines[0]!).toBeGreaterThan(0.7);
+  });
+
+  it('keeps the tallest mountains off the edge of a block', () => {
+    const { standing } = build(land('.....', '.mmm.', '.mmm.', '.mmm.', '.....'));
+    const ranges = only(standing, 'range');
+    expect(ranges.length).toBeGreaterThan(0);
+    for (const { x, y } of ranges) {
+      expect(Math.abs(x - 2.5)).toBeLessThan(0.5);
+      expect(y).toBeGreaterThan(2);
+    }
+  });
+
+  it('keeps hills and mountains off the water, the road and the foot of a castle', () => {
+    for (const [a, b] of [['m', 'h'], ['h', 'm']] as const) {
+      const rows = ['aa~bb', 'aa~~b', 'aaa~b', '=====', 'aabbb'];
+      const tiles = land(...rows.map((row) => row.replaceAll('a', a).replaceAll('b', b)));
+      const { ground, standing } = build(tiles, [{ x: 11, y: 21, is_player_city: false }]);
+      const castle = only(standing, 'castle')[0]!;
+      for (const one of standing.filter(isRelief)) {
+        // The body of the smallest pictures, which fit in a tile.
+        const up = 0.2 * (one.scale ?? 1);
+        for (const spot of [[one.x, one.y], [one.x, one.y - up]] as const) {
+          expect(isWater(ground, ...spot)).toBe(false);
+          expect(
+            only(ground, 'road').some(({ x, y }) => Math.hypot(x - spot[0], y - spot[1]) < 0.12),
+          ).toBe(false);
+        }
+        const covers =
+          one.y > castle.y && Math.abs(one.x - castle.x) < 0.5 && one.y - up < castle.y + 0.2;
         expect(covers).toBe(false);
       }
     }
@@ -198,7 +257,7 @@ describe('the scenery of the map', () => {
     const across = water.map(({ x }) => x);
     expect(Math.max(...across) - Math.min(...across)).toBeGreaterThan(0.15);
     const widths = water.map(({ scale = 1 }) => scale);
-    expect(Math.max(...widths) - Math.min(...widths)).toBeGreaterThan(0.08);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeGreaterThan(0.1);
     water.slice(1).forEach(({ x, y }, index) => {
       expect(Math.hypot(x - water[index]!.x, y - water[index]!.y)).toBeLessThan(0.25);
     });
@@ -216,9 +275,45 @@ describe('the scenery of the map', () => {
   it('meets the next tile of road in the middle of the edge', () => {
     const road = only(build(land('.=...', '.=...', '.....', '.....', '.....')).ground, 'road');
     const onEdge = road.filter(({ y }) => Math.abs(y - 1) < 0.001);
-    expect(onEdge).toHaveLength(2);
-    expect(onEdge[0]!.x).toBeCloseTo(onEdge[1]!.x);
+    expect(onEdge).toHaveLength(1);
+    for (const side of [-1, 1]) {
+      const beside = road.filter(({ y }) => (y - 1) * side > 0.001 && (y - 1) * side < 0.13);
+      expect(beside.length).toBeGreaterThan(0);
+      for (const { x } of beside) expect(Math.abs(x - onEdge[0]!.x)).toBeLessThan(0.05);
+    }
     expect(Math.abs(onEdge[0]!.x - 1.5)).toBeLessThan(0.2);
+  });
+
+  it('bends a long road slowly, and rounds its turns', () => {
+    const long = { minX: 10, maxX: 40, minY: 20, maxY: 22 };
+    const tiles = Array.from({ length: 31 }, (_, right) => ({
+      id: `${right}`,
+      region_id: 'r',
+      x: 10 + right,
+      y: 21,
+      terrain: 'road' as const,
+    }));
+    const road = buildScenery({ tiles, cities: [], bounds: long }).ground.sort((a, b) => a.x - b.x);
+    const across = road.map(({ y }) => y);
+    expect(Math.max(...across) - Math.min(...across)).toBeGreaterThan(0.2);
+    const turns = across.filter(
+      (y, index) =>
+        index > 0 &&
+        index < across.length - 1 &&
+        (y - across[index - 1]!) * (across[index + 1]! - y) < 0,
+    );
+    expect(turns.length).toBeLessThan(16);
+
+    const corner = build(land('.=...', '.===.', '.....', '.....', '.....')).ground.filter(
+      ({ x, y }) => x < 1.99 && y > 1.01,
+    );
+    expect(corner.length).toBeGreaterThan(8);
+    const headings = corner
+      .slice(1)
+      .map(({ x, y }, index) => Math.atan2(y - corner[index]!.y, x - corner[index]!.x));
+    headings.slice(1).forEach((heading, index) => {
+      expect(Math.abs(heading - headings[index]!)).toBeLessThan(0.5);
+    });
   });
 
   it('fills a wide river, with no bank where its tiles meet', () => {
@@ -226,6 +321,58 @@ describe('the scenery of the map', () => {
     for (let x = 0; x <= 5; x += 0.1) {
       for (let y = 1.5; y <= 3.5; y += 0.1) expect([x, y, isWater(ground, x, y)]).toEqual([x, y, true]);
     }
+  });
+
+  it('wears the ground of a block of hills away at its edge, never in a line', () => {
+    const { ground } = build(land('.....', '.hhh.', '.hhh.', '.hhh.', '.....'));
+    /** How far to the north the ground is still solid, in each column. */
+    const reach = [1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3, 3.3, 3.6, 3.9].map((x) => {
+      let y = 2.5;
+      const isSolid = ({ x: atX, y: atY, scale = 1 }: Placement) =>
+        Math.hypot(atX - x, atY - y) < 0.5 * scale;
+      while (only(ground, 'patch').some(isSolid)) y -= 0.02;
+      return y;
+    });
+    expect(Math.max(...reach) - Math.min(...reach)).toBeGreaterThan(0.2);
+    expect(only(ground, 'patch').some(({ x, y }) => x === 2.5 && y === 2.5)).toBe(true);
+  });
+
+  it('gives a long shore coves and points, without taking the next tile', () => {
+    const long = { minX: 10, maxX: 29, minY: 20, maxY: 26 };
+    const tiles = Array.from({ length: 140 }, (_, index) => ({
+      id: `${index}`,
+      region_id: 'r',
+      x: 10 + (index % 20),
+      y: 20 + Math.floor(index / 20),
+      terrain: (index < 40 ? 'plains' : 'river') as WorldTile['terrain'],
+    }));
+    const { ground } = buildScenery({ tiles, cities: [], bounds: long });
+    const shore: number[] = [];
+    for (let x = 0.5; x < 19.5; x += 0.25) {
+      let y = 3.5;
+      while (isWater(ground, x, y)) y -= 0.02;
+      shore.push(y);
+    }
+    expect(Math.min(...shore)).toBeGreaterThan(1.65);
+    expect(Math.max(...shore)).toBeLessThan(2.5);
+    // In any three tiles in a row it comes and goes.
+    for (let start = 0; start + 12 < shore.length; start += 1) {
+      const span = shore.slice(start, start + 13);
+      expect(Math.max(...span) - Math.min(...span)).toBeGreaterThan(0.1);
+    }
+  });
+
+  it('opens a road where another joins it, and makes a trail of a lone tile', () => {
+    const road = (...rows: string[]) => only(build(land(...rows)).ground, 'road');
+    const beside = (stamps: Placement[]) =>
+      stamps.filter(({ x, y }) => x > 1.7 && x < 2.3 && y > 2.7 && y < 3).length;
+    expect(beside(road('.....', '.....', '=====', '..=..', '..=..'))).toBeGreaterThan(
+      beside(road('.....', '.....', '..=..', '..=..', '..=..')),
+    );
+    const trail = road('.....', '.....', '..=..', '.....', '.....');
+    const across = trail.map(({ x }) => x);
+    expect(Math.max(...across) - Math.min(...across)).toBeGreaterThan(0.6);
+    expect(trail.at(-1)!.scale).toBeLessThan(0.5);
   });
 
   it('leaves no island in a lake of any shape', () => {

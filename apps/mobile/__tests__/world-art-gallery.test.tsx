@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Image, StyleSheet } from 'react-native';
+import { CATALOGUES } from '@castleroyale/localization';
 import { configure, fireEvent, render, within } from '@testing-library/react-native';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,6 +14,16 @@ const PHONE = { width: 360, height: 800, scale: 2, fontScale: 1 };
 const TABLET = { width: 820, height: 1180, scale: 2, fontScale: 1 };
 let mockWindow = PHONE;
 let mockScheme: 'light' | 'dark' = 'dark';
+const LOCALES = ['pt-BR', 'en', 'es'] as const;
+let mockLocale: (typeof LOCALES)[number] = 'pt-BR';
+
+function mockText(key: string): string {
+  const [group, name] = key.split('.') as [string, string];
+  const groups = CATALOGUES[mockLocale] as unknown as Record<string, Record<string, string>>;
+  const text = groups[group]?.[name];
+  if (text === undefined) throw new Error(`${key} is not in ${mockLocale}`);
+  return text;
+}
 
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
   __esModule: true,
@@ -25,7 +36,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
 }));
 
 jest.mock('../src/i18n/useTranslation', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => mockText(key) }),
 }));
 
 jest.mock('@expo/vector-icons', () => {
@@ -83,65 +94,148 @@ jest.mock('../assets/map/marker-atlas-cutout.png', () => mockArt('marker-atlas-c
 jest.mock('../assets/map/terrain-atlas-cutout.png', () => mockArt('terrain-atlas-cutout.png'));
 
 const ART = [
-  ['world.art_world_overview', 'world-overview.jpg'],
-  ['world.art_marker_atlas', 'marker-atlas-cutout.png'],
-  ['world.art_region_detail', 'region-detail.jpg'],
-  ['world.art_terrain_atlas', 'terrain-atlas-cutout.png'],
+  ['art-world', 'world-overview.jpg'],
+  ['art-castles', 'marker-atlas-cutout.png'],
+  ['art-region', 'region-detail.jpg'],
+  ['art-terrains', 'terrain-atlas-cutout.png'],
 ] as const;
+
+const CAPTIONS = ['world.art_world_overview', 'world.art_region_detail'];
+/** From left to right in the picture. */
+const CASTLES = ['world.art_ally_city', 'world.your_city', 'world.other_city'];
+/** By row of the picture. */
+const TERRAINS = ['plains', 'forest', 'hills', 'mountains', 'river', 'road'].map(
+  (terrain) => `world.terrain_name_${terrain}`,
+);
+
+const renderAtlas = () => render(<WorldArtGallery open onClose={jest.fn()} />);
+type Atlas = ReturnType<typeof renderAtlas>;
+const imagesOf = (view: Atlas, id: string) =>
+  within(view.getByTestId(id)).UNSAFE_getAllByType(Image);
+const styleOf = (node: { props: Record<string, unknown> }) =>
+  StyleSheet.flatten(node.props['style'] as object) as Record<string, unknown>;
+
+const terrainCells = (view: Atlas) => {
+  const cells = view.getAllByTestId('terrain').map(styleOf);
+  expect(cells).toHaveLength(6);
+  return cells;
+};
 
 describe('the atlas', () => {
   beforeEach(() => {
     mockWindow = PHONE;
     mockScheme = 'dark';
+    mockLocale = 'pt-BR';
   });
 
   it.each([
     ['a phone', PHONE],
     ['a tablet', TABLET],
-  ])('gives every illustration the shape of its own file on %s', (_device, window) => {
+  ])('gives every whole illustration the shape of its own file on %s', (_device, window) => {
     mockWindow = window;
-    const { getByLabelText, getByText } = render(<WorldArtGallery open onClose={jest.fn()} />);
+    const view = renderAtlas();
 
-    for (const [label, file] of ART) {
+    for (const [id, file] of ART.slice(0, 3)) {
       const { width, height } = mockArt(file);
+      const [art] = imagesOf(view, id);
       // Without the explicit height the file's own, over 900pt, wins over the ratio.
-      expect(getByLabelText(label)).toHaveStyle({
+      expect(styleOf(art!)).toMatchObject({
         width: '100%',
         height: 'auto',
         aspectRatio: width / height,
       });
-      expect(getByText(label)).toBeTruthy();
     }
+    for (const key of CAPTIONS) expect(view.getByText(mockText(key))).toBeTruthy();
   });
 
   it('leaves the square illustration for third, so a phone cuts it at the bottom edge', () => {
-    const { getAllByLabelText } = render(<WorldArtGallery open onClose={jest.fn()} />);
-
-    const labels = getAllByLabelText(/^world\.art_/).map((art) => art.props['accessibilityLabel']);
-    expect(labels).toEqual(ART.map(([label]) => label));
+    const ids = renderAtlas()
+      .getAllByTestId(/^art-/)
+      .map((art) => art.props['testID']);
+    expect(ids).toEqual(ART.map(([id]) => id));
   });
 
-  it('puts no frame around an illustration', () => {
-    const { getByLabelText } = render(<WorldArtGallery open onClose={jest.fn()} />);
+  describe.each(LOCALES)('in %s', (locale) => {
+    beforeEach(() => {
+      mockLocale = locale;
+    });
 
-    for (const [label] of ART) {
-      const art = getByLabelText(label);
-      for (const node of [art, art.parent!.parent!]) {
-        const style = StyleSheet.flatten(node.props['style']);
-        for (const key of ['borderWidth', 'padding', 'borderRadius']) {
-          expect(style).not.toHaveProperty(key);
-        }
+    it('names every castle and every terrain once, in the order of the picture', () => {
+      const view = renderAtlas();
+      for (const [id, keys] of [
+        ['art-castles', CASTLES],
+        ['art-terrains', TERRAINS],
+      ] as const) {
+        const names = within(view.getByTestId(id)).getAllByText(/./);
+        expect(names.map((name) => name.props['children'])).toEqual(keys.map(mockText));
       }
+    });
+
+    it.each([
+      ['360', PHONE],
+      ['412', { ...PHONE, width: 412, height: 915 }],
+      ['820', TABLET],
+    ])('puts each name under its own figure at %s', (_width, window) => {
+      mockWindow = window;
+      const view = renderAtlas();
+      expect(imagesOf(view, 'art-castles')).toHaveLength(1);
+      expect(view.getByTestId('castle-names')).toHaveStyle({ flexDirection: 'row' });
+      for (const cell of terrainCells(view)) expect(cell['width']).toBe(`${100 / 3}%`);
+    });
+
+    it('gives text at 200% fewer columns, and each name in the list a castle', () => {
+      mockWindow = { ...PHONE, fontScale: 2 };
+      const view = renderAtlas();
+      // The picture, and a castle beside each name.
+      expect(imagesOf(view, 'art-castles')).toHaveLength(1 + CASTLES.length);
+      expect(view.getByTestId('castle-names')).not.toHaveStyle({ flexDirection: 'row' });
+      for (const cell of terrainCells(view)) expect(['50%', '100%']).toContain(cell['width']);
+    });
+  });
+
+  it('cuts the terrains without squeezing the picture', () => {
+    const { width, height } = mockArt('terrain-atlas-cutout.png');
+    const images = imagesOf(renderAtlas(), 'art-terrains');
+
+    expect(images).toHaveLength(6);
+    expect(images.map((image) => styleOf(image)['left'])).toEqual(
+      ['0%', '-100%', '-200%', '0%', '-100%', '-200%'],
+    );
+    for (const image of images) {
+      expect(styleOf(image)).toMatchObject({
+        width: '300%',
+        height: 'auto',
+        aspectRatio: width / height,
+      });
     }
   });
 
-  it.each(['light', 'dark'] as const)('shows no box behind a cutout on the %s theme', (scheme) => {
-    mockScheme = scheme;
-    const { getByLabelText } = render(<WorldArtGallery open onClose={jest.fn()} />);
+  it('reads each text once: no picture has a description of its own', () => {
+    const view = renderAtlas();
+    for (const [id] of ART) {
+      for (const image of imagesOf(view, id)) {
+        expect(image.props['accessibilityLabel']).toBeUndefined();
+        let node = image.parent;
+        while (node && !node.props['aria-hidden']) node = node.parent;
+        expect(node).not.toBeNull();
+      }
+    }
+    for (const key of [...CAPTIONS, ...CASTLES, ...TERRAINS]) {
+      expect(view.getAllByText(mockText(key))).toHaveLength(1);
+      expect(view.queryByLabelText(mockText(key))).toBeNull();
+    }
+  });
 
-    for (const [label] of ART) {
-      const style = StyleSheet.flatten(getByLabelText(label).props['style']);
-      expect(style).not.toHaveProperty('backgroundColor');
+  it.each(['light', 'dark'] as const)('puts no frame or box on a picture, on %s', (scheme) => {
+    mockScheme = scheme;
+    const view = renderAtlas();
+
+    for (const [id] of ART) {
+      for (const node of [view.getByTestId(id), ...imagesOf(view, id)]) {
+        for (const key of ['borderWidth', 'padding', 'borderRadius', 'backgroundColor']) {
+          expect(styleOf(node)).not.toHaveProperty(key);
+        }
+      }
     }
   });
 
@@ -155,14 +249,15 @@ describe('the atlas', () => {
 
   it('gives the two of a tablet row one height, by sharing the width by their ratios', () => {
     mockWindow = TABLET;
-    const { getByLabelText, getByText } = render(<WorldArtGallery open onClose={jest.fn()} />);
+    const view = renderAtlas();
 
-    for (const [label, file] of ART) {
+    for (const [id, file] of ART) {
       const { width, height } = mockArt(file);
-      expect(getByLabelText(label).parent!.parent!).toHaveStyle({ flex: width / height });
-      // The caption of every tablet sheet.
-      expect(getByText(label)).toHaveStyle({ fontSize: 16 });
+      expect(view.getByTestId(id)).toHaveStyle({ flex: width / height });
     }
+    // The caption and the label of every tablet sheet.
+    expect(view.getByText(mockText(CAPTIONS[0]!))).toHaveStyle({ fontSize: 16 });
+    expect(view.getByText(mockText(TERRAINS[0]!))).toHaveStyle({ fontSize: 18 });
   });
 
   it('keeps the title and the way out off the part that scrolls', () => {
@@ -171,12 +266,12 @@ describe('the atlas', () => {
       <WorldArtGallery open onClose={onClose} />,
     );
 
-    expect(getByRole('header')).toHaveTextContent('world.art_title');
+    expect(getByRole('header')).toHaveTextContent(mockText('world.art_title'));
     const scroll = within(getByTestId('scroll'));
-    expect(scroll.queryByLabelText('common.close')).toBeNull();
-    expect(scroll.getByLabelText('world.art_terrain_atlas')).toBeTruthy();
+    expect(scroll.queryByLabelText(mockText('common.close'))).toBeNull();
+    expect(scroll.getByTestId('art-terrains')).toBeTruthy();
 
-    const close = getByLabelText('common.close');
+    const close = getByLabelText(mockText('common.close'));
     expect(close).toHaveStyle({ width: 44, height: 44 });
     fireEvent.press(close);
     expect(onClose).toHaveBeenCalledTimes(1);

@@ -27,6 +27,9 @@ python3 tools/blender/montagem.py mapa MAPA apps/mobile/assets/map   # map_sprit
 - O app põe cada peça na sua casa em `rendering/scenery.ts`. A posição depende só do terreno e das coordenadas.
 - O rio é uma curva que passa perto do centro de cada casa, carimbada com `shore` e `water` em tamanhos que variam pouco. O desvio, a largura e o corte dos cantos são as constantes `RIVER_*` de `scenery.ts`.
 - A mata usa `forest_*` só na casa cercada de mata. Na beira, cada quarto da casa recebe um arvoredo (`map_grove_*`) ou um grupo de quatro árvores (`map_copse_*`), que avança, recua ou falta. O espaço que as copas ocupam está em `WOODS`, em `scenery.ts`: mudou o tamanho da peça em `mapa.py`, mude lá, senão a árvore cobre água, estrada ou castelo.
+- Montanha e colina isoladas usam `map_mountains_*` e `map_hills_*`. Em bloco, `raise`, em `scenery.ts`, monta o maciço com três tamanhos: `map_range_*` e `map_downs_*` (2,5 casas) só por dentro, `map_crag_*` e `map_knoll_*` em cada casa e no encontro de quatro casas, e `map_spur_*` e `map_knoll_*` pequenos na beira. O pé dessas peças some no chão, para uma se emendar com a outra. O espaço de cada uma está em `RELIEF`: mudou a altura ou a largura em `mapa.py`, mude lá.
+- A estrada segue uma onda longa por fileira ou coluna (`ROAD_STRAY`), e a virada de uma casa é uma curva só. O ramo de um T abre ao encontrá-la, e a casa sozinha vira um trecho de trilha.
+- A margem de lago e de rio largo entra e sai por `LAKE_SHORE` e `LAKE_WAVE`. O chão de colina e de montanha encolhe na beira do bloco e transborda em manchas pequenas (`spread`).
 - `map_reeds_*` são os juncos da margem.
 - As manchas passam da casa e se desfazem, sem sombra (`plana=True`): a sombra escurecia a beira e mostrava cada carimbo.
 - O tamanho no mapa e o ponto do chão ficam em `MAPA`, em `montagem.py`.
