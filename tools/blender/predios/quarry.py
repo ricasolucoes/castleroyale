@@ -111,10 +111,10 @@ def ruido(P, s=0, oitavas=3):
 
 
 def celulas(P, s=0):
-    """Voronoi em P: distância à divisa com o bloco vizinho e o sorteio do bloco."""
+    """Voronoi em P: distância à divisa com o bloco vizinho, sorteio do bloco e uma rampa que inclina a face dele."""
     I = np.floor(P).astype(np.int64)
     d1 = np.full(len(P), 9.)
-    d2, quem = d1.copy(), np.zeros(len(P))
+    d2, quem, rampa = d1.copy(), np.zeros(len(P)), np.zeros(len(P))
     for a in (-1, 0, 1):
         for b in (-1, 0, 1):
             for c in (-1, 0, 1):
@@ -124,8 +124,10 @@ def celulas(P, s=0):
                 perto = d < d1
                 d2 = np.where(perto, d1, np.minimum(d2, d))
                 quem = np.where(perto, _hash(J[:, 0], J[:, 1], J[:, 2], s + 9), quem)
+                g = np.stack([_hash(J[:, 0], J[:, 1], J[:, 2], s + 20 + q) * 2 - 1 for q in range(3)], 1)
+                rampa = np.where(perto, ((P - C) * g).sum(1), rampa)
                 d1 = np.where(perto, d, d1)
-    return d2 - d1, quem
+    return d2 - d1, quem, rampa
 
 
 def solido(partes, voxel, alisa=0):
@@ -176,10 +178,11 @@ def cubo(x, y, z, sx, sy, sz, r=None, torto=0., afina=0.):
     return V, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
 
 
-def rocha(m, mat, partes, voxel=.05, s=1, cam=.36, mergulho=(0., 0.), amp=.06, bloco=(.7, .7, .55), fenda=.06, rugas=.035, broca=0., livre=None):
+def rocha(m, mat, partes, voxel=.05, s=1, cam=.36, mergulho=(0., 0.), amp=.06, bloco=(.7, .7, .55), fenda=.06, rugas=.035, broca=0., faceta=0., livre=None):
     """Rocha viva: une as partes e talha estratos (cam = espessura, mergulho = inclinação), blocos entre fendas e rugas.
 
-    broca = fundura das meias-canas de furo nas faces cortadas; livre(V) = pontos a tirar da malha (boca de túnel)."""
+    broca = fundura das meias-canas de furo nas faces cortadas; livre(V) = pontos a tirar da malha (boca de túnel);
+    faceta = quanto a face de cada bloco se inclina."""
     V, F, N = solido(partes, voxel)
     st = V[:, 2] + V[:, 0] * mergulho[0] + V[:, 1] * mergulho[1] + .22 * (ruido(V * .8, s, 2) - .5)
     q = st / cam + .30 * np.sin(st * 2.3 + s)
@@ -189,11 +192,11 @@ def rocha(m, mat, partes, voxel=.05, s=1, cam=.36, mergulho=(0., 0.), amp=.06, b
     lado = 1 - N[:, 2] ** 2
     junta = np.exp(-(np.minimum(f, 1 - f) * cam / .036) ** 2)
     B = np.stack([V[:, 0] / bloco[0] + hk * 5, V[:, 1] / bloco[1] + hk * 3, st / bloco[2]], 1) + .25 * (ruido(V * 2.1, s + 3, 2) - .5)[:, None]
-    div, quem = celulas(B, s)
+    div, quem, rampa = celulas(B, s)
     racha = np.exp(-(div * min(bloco) / .035) ** 2)
     corte = np.maximum(junta * .75, racha)
     miudo = ruido(V * 6.5, s + 5, 3) - .5
-    d = amp * (hk - .5) * 2 * lado + amp * 1.1 * (quem - .5) * 2 * (.35 + .65 * lado) + rugas * 2 * miudo - fenda * corte * (.35 + .65 * lado)
+    d = amp * (hk - .5) * 2 * lado + amp * 1.1 * (quem - .5) * 2 * (.35 + .65 * lado) + rugas * 2 * miudo + faceta * rampa - fenda * corte * (.35 + .65 * lado)
     tom = .5 + .62 * (hk - .5) + .46 * (quem - .5) + .25 * miudo - .42 * corte
     if broca:
         u = np.where(np.abs(N[:, 1]) > np.abs(N[:, 0]), V[:, 0], V[:, 1])
@@ -455,16 +458,16 @@ def chao(m, livre, montes=()):
     """Pó de pedra no piso, lascas, montes de cavaco e capim na beira. livre(x, y) = piso sem nada em cima."""
     R = m.r
     m.caixa("quarry_po", (0, 0, -.02), (5.9, 5.9, .05), .02)
-    L = []
-    for _ in range(120):
+    pedra = lambda x, y, z, r: pedregulho(m, x, y, z - r * .3, r, "quarry_talhado", R.uniform(.6, .9))
+    for _ in range(150):
         x, y = R.uniform(-2.6, 2.6), R.uniform(-2.6, 2.5)
         if livre(x, y):
-            L.append((x, y, 0, R.uniform(.03, .085)))
+            pedra(x, y, 0, R.uniform(.025, .075))
     for x, y, r in montes:
-        for _ in range(26):
-            t, a = R.random() ** .7, R.uniform(0, 6.28)
-            L.append((x + r * t * math.cos(a), y + r * t * math.sin(a), r * .55 * (1 - t), R.uniform(.05, .12)))
-    entulho(m, L, "quarry_talhado")
+        m.cil("quarry_po", (x, y, 0), r * .95, r * .1, r * .45, 12, tom=.6)
+        for _ in range(70):
+            t, a = R.random() ** .6, R.uniform(0, 6.28)
+            pedra(x + r * 1.1 * t * math.cos(a), y + r * 1.1 * t * math.sin(a), r * .5 * (1 - t), R.uniform(.035, .10))
     capim(m, 5.5, 170, lambda x, y: max(abs(x), abs(y)) < 2.25 or not livre(x, y))
     m.meio_fio(5.9)
 

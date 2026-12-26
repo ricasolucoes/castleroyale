@@ -75,8 +75,8 @@ def pedra(m, x, y, z, r, mat="mina_rocha", achata=.8):
 
 def materiais():
     """Penhasco e lascas de minério; os nomes antigos ficam para as peças da Pesquisa."""
-    material_rocha_viva("mina_penha", (.215, .198, .182), (.118, .108, .102), (.036, .032, .032), (.205, .062, .020), .95, poeira=(.20, .165, .13), verde=.8, base=(.05, .032, .02))
-    material_rocha_viva("mina_lasca", (.23, .10, .055), (.115, .046, .026), (.040, .022, .018), (.26, .075, .02), .8, base=(.04, .02, .012))
+    material_rocha_viva("mina_penha", (.235, .225, .215), (.118, .114, .113), (.032, .031, .034), (.20, .060, .020), .95, poeira=(.20, .165, .13), verde=.7, base=(.05, .032, .02))
+    material_rocha_viva("mina_lasca", (.20, .105, .075), (.090, .042, .030), (.034, .024, .024), (.20, .058, .018), .5, base=(.04, .02, .012))
 
 
 def morro(m, s, picos, frente, tunel, **talhe):
@@ -109,7 +109,7 @@ def morro(m, s, picos, frente, tunel, **talhe):
                       [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]))
     x0, x1, y1, h = tunel
     livre = lambda V: (V[:, 0] > x0) & (V[:, 0] < x1) & (V[:, 1] < y1) & (V[:, 2] < h)
-    a = dict(voxel=.055, cam=.40, mergulho=(.30, -.10), amp=.12, bloco=(.62, .62, .85), fenda=.085, rugas=.05)
+    a = dict(voxel=.055, cam=.34, mergulho=(.34, -.12), amp=.13, bloco=(1.15, 1.15, .95), fenda=.075, rugas=.045, faceta=.30)
     a.update(talhe)
     rocha(m, "mina_penha", P, s=s, livre=livre, **a)
 
@@ -166,11 +166,10 @@ def trilho(m, P, bitola=.62, e=.055):
 
 def monte(m, x, y, z, r, h, n, tam=.17):
     """Monte cônico de minério."""
-    L = [(x, y, z, r * .55)]
-    for i in range(n):
+    m.cil("mina_chao", (x, y, z), r * .95, r * .12, h * .8, 12)
+    for i in range(n * 3):
         a, t = m.r.uniform(0, 6.283), m.r.random() ** .6
-        L.append((x + r * t * math.cos(a), y + r * t * math.sin(a), z + h * (1 - t) * .85, tam * m.r.uniform(.45, .85)))
-    entulho(m, L, "mina_lasca")
+        pedra(m, x + r * 1.1 * t * math.cos(a), y + r * 1.1 * t * math.sin(a), z + h * (1 - t) * .85 - tam * .2, tam * m.r.uniform(.3, .75), "mina_lasca")
 
 
 def vagonete(m, x, y, rot, s=1.):
@@ -194,11 +193,10 @@ def vagonete(m, x, y, rot, s=1.):
         for t in (-.33, .33):
             for sy in (-1, 1):
                 m.viga("mina_ferro", (t * .72, sy * (b0 + .01), z0), (t, sy * (b1 + .01), z1), .05)
-        L = [(0, 0, z1 - .22, .36), (-.3, 0, z1 - .2, .3), (.3, 0, z1 - .2, .3)]
-        for i in range(30):
+        m.caixa("mina_chao", (0, 0, z1 - .12), (1.26, .9, .1), .02)
+        for i in range(70):
             u, v = m.r.uniform(-1, 1), m.r.uniform(-1, 1)
-            L.append((u * .52, v * .36, z1 - .04 + .26 * (1 - max(abs(u), abs(v)) ** 1.5), m.r.uniform(.07, .13)))
-        entulho(m, L, "mina_lasca")
+            pedra(m, u * .56, v * .39, z1 - .10 + .28 * (1 - max(abs(u), abs(v)) ** 1.5), m.r.uniform(.06, .14), "mina_lasca")
         for q in (-1, 1):
             m.viga("mina_ferro", (q * .6, 0, .26), (q * .8, 0, .26), .1)
 
@@ -216,12 +214,10 @@ def terreno(m, w, vb):
     m.caixa("mina_chao", (0, 0, -.02), (5.9, 5.9, .05), .02)
     m.meio_fio(5.9)
     capim(m, 5.4, 170, lambda x, y: max(abs(x), abs(y)) < 2.3)
-    A, B = [], []
-    for _ in range(130):
+    for _ in range(170):
         x, y = m.r.uniform(-2.6, 2.6), m.r.uniform(-2.6, vb + .2)
-        (B if m.r.random() < .35 else A).append((x, y, 0, m.r.uniform(.03, .08)))
-    entulho(m, A, "mina_penha")
-    entulho(m, B, "mina_lasca")
+        q = m.r.uniform(.025, .075)
+        pedra(m, x, y, -q * .3, q, "mina_lasca" if m.r.random() < .35 else "mina_penha")
 
 
 def roldana(m, x, y, z, r):
@@ -330,20 +326,20 @@ MX = .1                  # eixo da boca
 
 def mina_1():
     """Afloramento baixo de estratos inclinados, boca escorada escura, trilho e vagonete de minério cor de ferrugem."""
-    return mina(271, ((.9, 1.3, 2.75, 2.7, 2.6), (-1.5, 1.2, 2.2, 1.7, 2.8), (.1, .3, 2.05, 1.7, 5.)), 1.35, 1.35, .20, -.55, .72, (.5, .42, 34, .15), 1.15)
+    return mina(271, ((1.0, 1.4, 3.2, 2.7, 1.5), (-1.3, 1.5, 2.1, 1.9, 2.), (.1, .3, 1.95, 1.7, 5.)), 1.35, 1.35, .20, -.55, .72, (.5, .42, 34, .15), 1.15)
 
 
 def mina_2():
     """Penhasco mais alto com ombro à esquerda, boca escorada e sarilho coberto sobre o poço, à direita."""
-    m = mina(272, ((-.4, 1.5, 4.3, 2.3, 2.2), (-1.7, .9, 3.2, 1.5, 3.), (.2, .4, 2.5, 1.9, 5.), (1.7, 1.0, 2.35, 1.35, 6.)), 1.55, 1.6, .22, -.65, .78, (.55, .6, 44, .16), 1.25)
+    m = mina(272, ((-.75, 1.5, 4.7, 2.4, 1.3), (-1.8, .8, 2.9, 1.5, 2.2), (.1, .4, 2.35, 1.9, 5.), (1.7, 1.0, 2.35, 1.35, 6.)), 1.55, 1.6, .22, -.65, .78, (.55, .6, 44, .16), 1.25)
     sarilho(m, 1.62, .75, 2.5)
     return m
 
 
 def mina_3():
     """Maciço de três cumes com a boca escorada larga e a torre do poço com roldana num terraço à direita."""
-    m = mina(273, ((-.6, 1.7, 5.5, 2.2, 2.0), (-1.8, .8, 4.2, 1.5, 2.8), (.6, 1.9, 4.5, 1.6, 2.6), (.2, .4, 2.9, 1.9, 5.), (1.75, .9, 2.55, 1.35, 6.)), 1.75, 1.85, .24, -.65, .84, (.6, .8, 54, .17), 1.35)
-    torre_poco(m, 1.62, .55, 2.7, 2.1)
+    m = mina(273, ((-1.05, 1.6, 6.0, 2.3, 1.2), (-1.9, .6, 3.9, 1.4, 2.), (.45, 2.0, 4.0, 1.6, 1.8), (.1, .4, 2.75, 1.9, 5.), (1.75, .95, 2.65, 1.35, 7.)), 1.75, 1.85, .24, -.65, .84, (.6, .8, 54, .17), 1.35)
+    torre_poco(m, 1.66, .75, 2.75, 2.1)
     return m
 
 
