@@ -6,6 +6,7 @@ import type { WorldList } from '@castleroyale/contracts';
 import { authenticatedRequest } from '@/api/client';
 import { getTokens, SessionLockedError, unlockTokens } from '@/features/auth/SecureStorage';
 import { useTranslation } from '@/i18n/useTranslation';
+import { PALACE_ART } from '@/shared/components/buildingArt';
 import { Button } from '@/shared/components/Button';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
@@ -78,13 +79,14 @@ export default function Index() {
     case 'quiet':
       return null;
     case 'working':
-      return <SceneMessage tone="working" title={t('city.loading')} />;
+      return <SceneMessage tone="working" title={t('city.loading')} art={PALACE_ART} />;
     case 'ready':
       return <Redirect href={opening.href} />;
     case 'locked':
       return (
         <SceneMessage
           tone="problem"
+          art={PALACE_ART}
           title={t('auth.biometric_required')}
           detail={t('auth.session_locked')}
           action={
@@ -104,11 +106,12 @@ export default function Index() {
       return (
         <SceneMessage
           tone="problem"
+          art={PALACE_ART}
           title={t('auth.session_unreadable')}
           action={<Button isLarge={isTablet} title={t('common.retry')} onPress={retry} />}
         />
       );
     case 'failed':
-      return <FailureMessage error={opening.error} onRetry={retry} />;
+      return <FailureMessage error={opening.error} art={PALACE_ART} onRetry={retry} />;
   }
 }

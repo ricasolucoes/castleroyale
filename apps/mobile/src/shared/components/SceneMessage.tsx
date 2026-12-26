@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
+import { FittedArt, type Artwork } from '@/shared/components/FittedArt';
 import { LoadingMark } from '@/shared/components/LoadingMark';
 import { SpokenAlert } from '@/shared/components/SpokenAlert';
 import { Text } from '@/shared/components/Text';
@@ -17,6 +18,8 @@ export type SceneMessageProps = {
   detail?: string;
   /** Of a failure: see `SpokenAlert`. */
   attempt?: number;
+  /** The place the scene is about, over the message. */
+  art?: Artwork;
   /** What the player can do about it: one control, or a column of them. */
   action?: ReactNode;
 };
@@ -38,10 +41,10 @@ const ICONS = {
  * The spinner runs only while something genuinely is in flight; there is no
  * synthetic progress here, because none of these waits report progress.
  *
- * With an action, message and action are one centred group with a fixed gap. The
- * message is the taller part, so the action lands just below the middle, near the
- * thumb and clear of the bottom edge. The group scrolls when large text or a short
- * screen leaves it no room.
+ * Illustration, message and action are one centred group with fixed gaps. The
+ * action comes last, so it lands below the middle, near the thumb and clear of the
+ * bottom edge. On a short screen or with large text the illustration gives up its
+ * room first, until it goes; only then does the group scroll.
  *
  * On a screen wider than the app's reading column both ways, a tablet, icon and
  * text go up one token and the action stops at a width that still belongs to the
@@ -50,24 +53,29 @@ const ICONS = {
  * A problem is marked by the icon, not by a red title: `danger` does not reach
  * 4.5:1 as text on the dark theme.
  */
-export function SceneMessage({ tone, title, detail, attempt = 0, action }: SceneMessageProps) {
+export function SceneMessage({ tone, title, detail, attempt = 0, art, action }: SceneMessageProps) {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
   const hasAction = action !== undefined;
   const columnWidth = theme.spacing['3xl'] * 12;
   const isTablet = Math.min(width, height) > columnWidth;
-  const detailVariant = hasAction ? 'body' : 'caption';
-  const tabletDetailVariant = hasAction ? 'heading' : 'label';
+  const iconSize = theme.spacing[isTablet ? '3xl' : '2xl'];
 
   const messageStyle = { alignItems: 'center', gap: theme.spacing.md } as const;
   const content = (
     <>
-      {tone === 'working' && <LoadingMark color={theme.color.accent.bronze} />}
+      {tone === 'working' && (
+        <LoadingMark
+          color={theme.color.accent.bronze}
+          // On a tablet, as tall as the icon a failure puts in its place.
+          {...(isTablet && { size: iconSize })}
+        />
+      )}
       {tone !== 'working' && (
         <MaterialCommunityIcons
           aria-hidden
           name={ICONS[tone]}
-          size={theme.spacing[isTablet ? '3xl' : '2xl']}
+          size={iconSize}
           color={tone === 'problem' ? theme.color.danger : theme.color.text.secondary}
         />
       )}
@@ -76,10 +84,10 @@ export function SceneMessage({ tone, title, detail, attempt = 0, action }: Scene
       </Text>
       {detail !== undefined && (
         <Text
-          variant={isTablet ? tabletDetailVariant : detailVariant}
+          variant={isTablet ? 'heading' : 'body'}
           color={theme.color.text.secondary}
           // One size up, but still the weight of supporting text.
-          style={{ textAlign: 'center', fontWeight: theme.typography[detailVariant].weight }}
+          style={{ textAlign: 'center', fontWeight: theme.typography.body.weight }}
         >
           {detail}
         </Text>
@@ -100,24 +108,6 @@ export function SceneMessage({ tone, title, detail, attempt = 0, action }: Scene
     <View style={messageStyle}>{content}</View>
   );
 
-  if (!hasAction) {
-    return (
-      <View
-        testID="scene-message"
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          paddingVertical: theme.spacing.xl,
-          paddingHorizontal: theme.spacing.xl,
-          backgroundColor: theme.color.bg.base,
-        }}
-      >
-        {message}
-      </View>
-    );
-  }
-
   return (
     <ScrollView
       testID="scene-message"
@@ -129,16 +119,36 @@ export function SceneMessage({ tone, title, detail, attempt = 0, action }: Scene
         flexGrow: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        gap: theme.spacing['2xl'],
+        gap: theme.spacing.lg,
         paddingVertical: theme.spacing.xl,
         // The action lines up with the margins of the screens around it.
         paddingHorizontal: theme.spacing.lg,
       }}
     >
+      {art && (
+        <FittedArt
+          testID="scene-art"
+          art={art}
+          isCompact
+          style={{
+            alignSelf: 'stretch',
+            // A building throws its shadow to the right, past the drawing: the edge must not cut it.
+            marginHorizontal: theme.spacing[isTablet ? '3xl' : 'lg'],
+          }}
+        />
+      )}
       {message}
-      <View style={{ width: '100%', maxWidth: isTablet ? theme.spacing['3xl'] * 8 : columnWidth }}>
-        {action}
-      </View>
+      {hasAction && (
+        <View
+          style={{
+            width: '100%',
+            maxWidth: isTablet ? theme.spacing['3xl'] * 8 : columnWidth,
+            marginTop: theme.spacing.lg,
+          }}
+        >
+          {action}
+        </View>
+      )}
     </ScrollView>
   );
 }

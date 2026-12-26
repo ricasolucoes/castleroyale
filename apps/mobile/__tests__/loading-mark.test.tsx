@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccessibilityInfo, ActivityIndicator, StyleSheet } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Dimensions, StyleSheet } from 'react-native';
 import { act, render, screen } from '@testing-library/react-native';
 import { palette } from '@castleroyale/tooling/design-tokens';
 
@@ -27,6 +27,14 @@ const readSetting = jest.mocked(AccessibilityInfo.isReduceMotionEnabled);
 const hourglass = () => screen.queryByTestId('icon-timer-sand', { includeHiddenElements: true });
 const spinners = () => screen.UNSAFE_queryAllByType(ActivityIndicator);
 const { bronze } = palette.dark.accent;
+
+const initial = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+const showOn = (width: number, height: number) => {
+  const size = { width, height, scale: 1, fontScale: 1 };
+  Dimensions.set({ window: size, screen: size });
+};
+beforeEach(() => showOn(360, 800));
+afterAll(() => Dimensions.set(initial));
 
 describe.each([
   ['Button', <Button key="button" title="Go" loading />, palette.dark.text.inverse],
@@ -62,6 +70,21 @@ describe.each([
     expect(spinners()).toHaveLength(0);
     expect(hourglass()?.props).toMatchObject({ size: 20, color });
   });
+});
+
+it.each([
+  [false, 'large'],
+  [true, null],
+])('is as tall as the icon of a failure on a tablet, reduced motion %s', async (isReduced, spinner) => {
+  showOn(820, 1180);
+  readSetting.mockResolvedValue(isReduced);
+  render(<SceneMessage tone="working" title="Carregando" />);
+  await act(async () => undefined);
+
+  expect(spinners().map((mark) => mark.props['size'] as unknown)).toEqual(spinner ? [spinner] : []);
+  if (isReduced) expect(hourglass()?.props['size']).toBe(48);
+  expect(screen.UNSAFE_getByType(LoadingMark).props['size']).toBe(48);
+  readSetting.mockReset().mockResolvedValue(false);
 });
 
 it('holds its place, empty, until the system answers', async () => {

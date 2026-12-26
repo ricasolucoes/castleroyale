@@ -115,7 +115,7 @@ export function OnboardingScreen() {
   });
 
   if (!worldsQuery.data && !isOutdated) {
-    return <SceneMessage tone="working" title={t('auth.worlds_loading')} />;
+    return <SceneMessage tone="working" title={t('auth.worlds_loading')} art={REALM_ART} />;
   }
 
   const retry = (
@@ -130,7 +130,12 @@ export function OnboardingScreen() {
   // A failed refresh keeps the list already on screen; the server re-checks the choice anyway.
   if (!worldsQuery.data) {
     return (
-      <FailureMessage error={worldsQuery.error} isPaused={isPaused} onRetry={retryFirstLoad} />
+      <FailureMessage
+        error={worldsQuery.error}
+        isPaused={isPaused}
+        art={REALM_ART}
+        onRetry={retryFirstLoad}
+      />
     );
   }
 
@@ -141,6 +146,7 @@ export function OnboardingScreen() {
         tone="empty"
         title={t('auth.worlds_empty')}
         detail={t('auth.worlds_retry_later')}
+        art={REALM_ART}
         action={retry}
       />
     );

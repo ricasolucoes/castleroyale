@@ -19,6 +19,7 @@ import { TechnologyDetailSheet } from '@/features/technology/components/Technolo
 import { idleResearchHintFor, researchState } from '@/features/technology/researchState';
 import { useTechnologySelectionStore } from '@/features/technology/state/technologySelectionStore';
 import { useCardAboveSheet } from '@/features/technology/useCardAboveSheet';
+import { ACADEMY_ART } from '@/shared/components/buildingArt';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
@@ -166,10 +167,11 @@ export default function TechnologyTreeScreen() {
           <FailureMessage
             error={technologyQuery.error}
             isPaused={technologyQuery.isPaused}
+            art={ACADEMY_ART}
             onRetry={technologyQuery.retry}
           />
         ) : (
-          <SceneMessage tone="working" title={t('technology.loading')} />
+          <SceneMessage tone="working" title={t('technology.loading')} art={ACADEMY_ART} />
         )}
       </View>
     );
@@ -331,6 +333,7 @@ export default function TechnologyTreeScreen() {
           tone="empty"
           title={t('technology.tree_empty')}
           detail={t('technology.tree_empty_hint')}
+          art={ACADEMY_ART}
         />
       ) : (
         <View

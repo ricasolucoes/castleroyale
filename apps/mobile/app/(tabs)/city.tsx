@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useIsFocused } from 'expo-router';
 
+import { PALACE_ART } from '@/shared/components/buildingArt';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
@@ -34,9 +35,14 @@ export default function CityScreen() {
 
   if (!cityQuery.data) {
     return isOutdated ? (
-      <FailureMessage error={cityQuery.error} isPaused={isPaused} onRetry={retryFirstLoad} />
+      <FailureMessage
+        error={cityQuery.error}
+        isPaused={isPaused}
+        art={PALACE_ART}
+        onRetry={retryFirstLoad}
+      />
     ) : (
-      <SceneMessage tone="working" title={t('city.loading')} />
+      <SceneMessage tone="working" title={t('city.loading')} art={PALACE_ART} />
     );
   }
 

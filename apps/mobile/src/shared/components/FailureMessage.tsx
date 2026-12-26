@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { Button } from '@/shared/components/Button';
+import type { Artwork } from '@/shared/components/FittedArt';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { describeFailure } from '@/shared/utils/failure';
 import { useFailedAgain } from '@/shared/utils/useFailedAgain';
@@ -13,6 +14,8 @@ export type FailureMessageProps = {
   isPaused?: boolean;
   /** Names what failed, when the screen has more than one thing to load. */
   title?: string;
+  /** See `SceneMessage`. */
+  art?: Artwork;
   /** The button shows progress until the promise settles. */
   onRetry: () => Promise<void> | void;
 };
@@ -23,7 +26,7 @@ export type FailureMessageProps = {
  * It stays on screen through new attempts. One without data carries no error while
  * it runs, so the last known cause stays until the attempt brings another.
  */
-export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessageProps) {
+export function FailureMessage({ error, isPaused, title, art, onRetry }: FailureMessageProps) {
   const { t } = useTranslation();
   const isTablet = useIsTablet();
   const [isRetrying, setIsRetrying] = useState(false);
@@ -59,6 +62,7 @@ export function FailureMessage({ error, isPaused, title, onRetry }: FailureMessa
       title={isNamed ? title : t(failure.title)}
       detail={t(isNamed ? failure.message : failure.detail)}
       attempt={attempt}
+      {...(art && { art })}
       action={
         <Button
           isLarge={isTablet}

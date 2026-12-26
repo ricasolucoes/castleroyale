@@ -41,6 +41,7 @@ export default function AllianceScreen() {
           query={query}
           title={t('alliance.title')}
           loadingMessage={t('alliance.loading')}
+          art={EMBASSY_ART}
           staleMessage={t('alliance.stale')}
           fillsWidth={isTablet}
           scrollRef={scroll}

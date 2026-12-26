@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
 import { FailureMessage } from '@/shared/components/FailureMessage';
+import type { Artwork } from '@/shared/components/FittedArt';
 import { SceneMessage } from '@/shared/components/SceneMessage';
 import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { Text } from '@/shared/components/Text';
@@ -12,6 +13,8 @@ export type TabQueryScreenProps<TData> = {
   query: TabQuery<TData>;
   title: string;
   loadingMessage: string;
+  /** The place this tab is about, over the message while there is no data. */
+  art: Artwork;
   /** Says that this tab's data may be old. */
   staleMessage: string;
   scrollRef?: Ref<ScrollView>;
@@ -34,6 +37,7 @@ export function TabQueryScreen<TData>({
   query,
   title,
   loadingMessage,
+  art,
   staleMessage,
   scrollRef,
   onScrollLayout,
@@ -84,15 +88,19 @@ export function TabQueryScreen<TData>({
         <Text accessibilityRole="header" variant="display">
           {title}
         </Text>
-        {isLoading && <SceneMessage tone="working" title={loadingMessage} />}
-        {!hasData && !isLoading && (
+        {!hasData && (
           // The message brings its own margins.
           <View style={{ flex: 1, marginHorizontal: -theme.spacing.lg }}>
-            <FailureMessage
-              error={query.error}
-              isPaused={query.isPaused}
-              onRetry={query.retry}
-            />
+            {isLoading ? (
+              <SceneMessage tone="working" title={loadingMessage} art={art} />
+            ) : (
+              <FailureMessage
+                error={query.error}
+                isPaused={query.isPaused}
+                art={art}
+                onRetry={query.retry}
+              />
+            )}
           </View>
         )}
         {query.data !== undefined && children(query.data)}

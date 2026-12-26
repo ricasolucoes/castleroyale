@@ -4,6 +4,7 @@ import { LoadSkiaWeb } from '@shopify/react-native-skia/lib/module/web';
 import type { MapCanvasProps } from './MapCanvas';
 import { MapLoading } from './MapLoading';
 import { UnexpectedResponseError } from '@/api/client';
+import { REALM_ART } from '@/shared/components/buildingArt';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useIsOutdated } from '@/shared/utils/useIsOutdated';
@@ -73,6 +74,7 @@ export function WorldMap(props: MapCanvasProps) {
         error={map.error}
         isPaused={isPaused}
         title={t('world.map_error')}
+        art={REALM_ART}
         onRetry={retry}
       />
     );

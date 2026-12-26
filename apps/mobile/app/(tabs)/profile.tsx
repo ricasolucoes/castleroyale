@@ -306,6 +306,7 @@ export default function ProfileScreen() {
           query={profileQuery}
           title={t('profile.title')}
           loadingMessage={t('profile.loading')}
+          art={PALACE_ART}
           staleMessage={t('profile.stale')}
           fillsWidth={isTablet}
           // With a profile it goes under the account, in the same column.

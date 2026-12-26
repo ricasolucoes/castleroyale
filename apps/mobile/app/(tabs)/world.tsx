@@ -16,6 +16,7 @@ import { playerAllianceTag } from '@/features/world/rendering/castle';
 import { useCameraStore } from '@/features/world/state/cameraStore';
 import { WorldTileDetailSheet } from '@/features/world/components/WorldTileDetailSheet';
 import { BehindSheet } from '@/shared/components/BehindSheet';
+import { REALM_ART } from '@/shared/components/buildingArt';
 import { Button } from '@/shared/components/Button';
 import { FailureMessage } from '@/shared/components/FailureMessage';
 import { SceneMessage } from '@/shared/components/SceneMessage';
@@ -23,6 +24,7 @@ import { StaleDataNotice } from '@/shared/components/StaleDataNotice';
 import { useFocusReturn } from '@/shared/utils/useFocusReturn';
 import { useIsAwaitingConnection } from '@/shared/utils/useIsAwaitingConnection';
 import { useHasFailedRefresh } from '@/shared/utils/useIsOutdated';
+import { useIsTablet } from '@/shared/utils/useIsTablet';
 import { useScreenReader } from '@/shared/utils/useScreenReader';
 import { useTabQuery } from '@/shared/utils/useTabQuery';
 import { useTheme } from '@/theme';
@@ -39,6 +41,7 @@ const EXPECTED_RADIUS = 8;
 export default function WorldScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
+  const isTablet = useIsTablet();
   const [showAtlas, setShowAtlas] = useState(false);
   const [sheetHeight, setSheetHeight] = useState(0);
   const selectedX = useCameraStore((state) => state.selectedX);
@@ -113,6 +116,7 @@ export default function WorldScreen() {
       <FailureMessage
         error={worldQuery.error}
         isPaused={worldQuery.isPaused}
+        art={REALM_ART}
         onRetry={worldQuery.retry}
       />
     );
@@ -197,6 +201,7 @@ export default function WorldScreen() {
               error={viewportQuery.error}
               isPaused={isViewportPaused}
               title={t('world.map_error')}
+              art={REALM_ART}
               onRetry={viewportQuery.retry}
             />
           ) : (
@@ -204,8 +209,10 @@ export default function WorldScreen() {
               tone="empty"
               title={t('world.map_empty')}
               detail={t('world.map_empty_hint')}
+              art={REALM_ART}
               action={
                 <Button
+                  isLarge={isTablet}
                   title={t('world.refresh')}
                   disabled={viewportQuery.isFetching}
                   onPress={() => void viewportQuery.retry()}
