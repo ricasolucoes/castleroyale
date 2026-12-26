@@ -92,7 +92,7 @@ Recent decisions affecting current work:
 - [Phase 00]: Server-authoritative time via a `Clock` contract; game rules never call `now()` (ADR-006)
 - [Phase 00]: PHPStan analyses first-party code only — Laravel's stock config and Pest's fluent API are excluded (DEBT-002)
 - [Phase 00]: GSD `research` disabled — every phase ships with CONTEXT.md and canonical references
-- [Phase 01]: Repository will be published as **public** at `ricasolucoes/castleroyale`
+- [Phase 01]: Repository will be published as **public** at `ricagames-studio/castleroyale`
   (user decision, 2026-08-24). The publish is gated: gitleaks scan runs autonomously,
   then the executor STOPS and hands back for a live human go-ahead before
   `gh repo create`. Plan files are explicitly not authorization for this.
@@ -158,7 +158,7 @@ None yet.
   environment and CI runs migrations/seeds/PostGIS suite against `postgis/postgis:16-3.4`
   (evidence in `.planning/codebase/CONCERNS.md` § Environment). Never trust a host-only green suite.
 
-- [Phase 01 → done] `ricasolucoes/castleroyale` is PUBLIC with `origin` configured; the publish
+- [Phase 01 → done] `ricagames-studio/castleroyale` is PUBLIC with `origin` configured; the publish
   gate is closed. Auto-mode denies pushing new branches / opening PRs — plan negative CI checks as
   human checkpoints, not autonomous steps.
 
@@ -194,4 +194,4 @@ Wave plan for 10 (from each plan's depends_on frontmatter) — ALL DONE, Phase 1
   wave 4: 10-04 (mobile technology tree)                          — depends on 10-01, 10-03, 10-05 — DONE
 
 **Phase 01 evidence:** `01-VERIFICATION.md` (passed 5/5), four SUMMARY.md files, CI run
-https://github.com/ricasolucoes/castleroyale/actions/runs/32802315288 (green, 4 jobs).
+https://github.com/ricagames-studio/castleroyale/actions/runs/32802315288 (green, 4 jobs).
