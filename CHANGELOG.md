@@ -2,7 +2,7 @@
 
 ---
 
-## [Unreleased](https://github.com/example/castleroyale/compare/v0.1.0...develop)
+## [Unreleased](https://github.com/ricagames-studio/castleroyale/compare/f754f7f...develop)
 
 ### ✨ Novidades
 
@@ -94,7 +94,7 @@
 
 ---
 
-## [v0.1.0 (2026-08-24)](https://github.com/example/castleroyale/releases/tag/v0.1.0)
+## [v0.1.0 (2026-08-24)](https://github.com/ricagames-studio/castleroyale/commit/f754f7f)
 
 ### ✨ Novidades
 
