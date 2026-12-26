@@ -16,6 +16,7 @@ import { useTranslation } from '@/i18n/useTranslation';
 export type ConfirmSheetProps = {
   testID?: string;
   title: string;
+  titleIcon?: ReactNode;
   message: string;
   /** Why the last attempt failed, already translated. Shows under the message. */
   error?: string | undefined;
@@ -48,6 +49,7 @@ export type ConfirmSheetProps = {
 export function ConfirmSheet({
   testID,
   title,
+  titleIcon,
   message,
   error,
   blocked,
@@ -137,7 +139,16 @@ export function ConfirmSheet({
           </View>
         ) : (
           <>
-            <SheetTitle title={title} variant={titleVariant} />
+            {titleIcon ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+                {titleIcon}
+                <View style={{ flex: 1 }}>
+                  <SheetTitle title={title} variant={titleVariant} />
+                </View>
+              </View>
+            ) : (
+              <SheetTitle title={title} variant={titleVariant} />
+            )}
             <View
               testID="confirm-message"
               onLayout={({ nativeEvent }) => {

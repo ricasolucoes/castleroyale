@@ -71,7 +71,7 @@ export default function ProfileScreen() {
   const queryClient = useQueryClient();
   const profileQuery = useTabQuery(PROFILE_QUERY);
   const isTablet = useIsTablet();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   // What `describeFailure` calls offline. A server that fails is not.
   const isDeviceOffline = useIsDeviceOffline();
   const isOffline = isDeviceOffline || profileQuery.isPaused;
@@ -212,12 +212,14 @@ export default function ProfileScreen() {
   // lines leave empty, while a line of coordinates still fits the other half.
   const cardHalf = (Math.min(width, theme.spacing['3xl'] * 12) - theme.spacing.lg * 2 - theme.spacing.md * 3) / 2;
   const hasArtBeside = !isTablet && cardHalf >= theme.spacing['3xl'] * 2.5 * fontScale;
+  // Keep the guest's link button above the tab bar on short upright phones.
+  const compact = !isTablet && height > width && height <= 640;
 
   const styles = StyleSheet.create({
     // Side by side on a tablet; on a phone, one column in the same order.
-    columns: { flexDirection: isSplit ? 'row' : 'column', gap: theme.spacing.lg },
+    columns: { flexDirection: isSplit ? 'row' : 'column', gap: compact ? theme.spacing.sm : theme.spacing.lg },
     column: { gap: theme.spacing.lg, ...(isSplit && { flex: 1 }) },
-    card: { gap: theme.spacing.md },
+    card: { gap: compact ? theme.spacing.sm : theme.spacing.md },
     // Level with the account beside it, so both columns end on one line.
     placeCard: {
       gap: theme.spacing.md,
@@ -225,7 +227,7 @@ export default function ProfileScreen() {
     },
     playerCard: { gap: theme.spacing.xs },
     identityCard: { flexDirection: 'row', gap: theme.spacing.md },
-    identity: { flex: 1, gap: theme.spacing.sm },
+    identity: { flex: 1, gap: compact ? theme.spacing.xs : theme.spacing.sm },
     // Close to each other and apart from the place, whose first label is as grey as the rank.
     nameBeside: { marginBottom: theme.spacing.sm },
     // The palace throws its shadow to the right, past the drawing: the card must not cut it.

@@ -1,3 +1,5 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useTheme } from '@/theme';
 import { ConfirmSheet } from '@/shared/components/ConfirmSheet';
 import { LinkAccountButton } from '@/shared/components/LinkAccountButton';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -25,11 +27,20 @@ export function LogoutConfirm({
   onCancel,
 }: LogoutConfirmProps) {
   const { t } = useTranslation();
+  const theme = useTheme();
 
   return (
     <ConfirmSheet
       testID="logout-confirm"
       title={t('profile.logout_confirm_title')}
+      titleIcon={
+        <MaterialCommunityIcons
+          aria-hidden
+          name="shield-alert-outline"
+          size={theme.spacing.xl}
+          color={theme.name === 'light' ? theme.color.accent.bronze : theme.color.accent.gold}
+        />
+      }
       message={t(`profile.logout_confirm_${accountKind}`)}
       confirmTitle={t('profile.logout_anyway')}
       progress={

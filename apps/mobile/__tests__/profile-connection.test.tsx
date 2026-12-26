@@ -300,6 +300,18 @@ describe('the width of the profile', () => {
   const sizeOf = (text: string) => styleOf(text).fontSize;
   afterEach(() => act(() => Dimensions.set(initial)));
 
+  it('tightens the space between cards on short upright phones without shrinking text', async () => {
+    showOn(320, 568);
+    open();
+    await screen.findByText('Aureliano');
+    const spacing = () => StyleSheet.flatten(screen.getByTestId('profile-columns').props['style']).gap;
+    const compactGap = spacing();
+    const nameSize = sizeOf('Aureliano');
+    act(() => showOn(390, 844));
+    expect(spacing()).toBeGreaterThan(compactGap);
+    expect(sizeOf('Aureliano')).toBe(nameSize);
+  });
+
   it.each([
     ['a phone', 360, 800],
     ['a phone on its side', 915, 412],
@@ -384,6 +396,7 @@ describe('the width of the profile', () => {
 
     fireEvent.press(button('Sair da conta'));
     expect(sizeOf('Sair da conta?')).toBe(title);
+    expect(sheet().getByRole('header', { name: 'Sair da conta?' })).toBeTruthy();
     expect(sizeOf('Sair mesmo assim')).toBe(action);
     expect(sizeOf('Cancelar')).toBe(action);
     fireEvent.press(button('Cancelar'));
