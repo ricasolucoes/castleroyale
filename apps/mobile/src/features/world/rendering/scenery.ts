@@ -590,6 +590,58 @@ export function buildScenery(input: {
     else lowAt.set(name, [{ x, y, radius }]);
   };
   for (const { x, y, scale } of water) keepClear(x, y, scale * WATER_RADIUS);
+  // Join a castle to the actual bend of a neighbouring road. Only index
+  // original stamps so a second city cannot extend another city's driveway.
+  if (cities.length && road.length) {
+    const lanes = new Map<number, Placement[]>();
+    for (const stamp of road) {
+      const key = lowKey(Math.floor(stamp.x) + bounds.minX, Math.floor(stamp.y) + bounds.minY);
+      const lane = lanes.get(key);
+      if (lane) lane.push(stamp);
+      else lanes.set(key, [stamp]);
+    }
+    for (const { x, y } of cities) {
+      if (!terrainAt(x, y) || isRiver(x, y) || isRoad(x, y)) continue;
+      const gate = place('road', x - 0.12, y + CASTLE_DROP + 0.14);
+      let nearest: Placement | undefined;
+      let best = 1.6;
+      for (const [dx, dy] of SIDES) {
+        const tx = x + dx;
+        const ty = y + dy;
+        if (!isRoad(tx, ty) || bridgeAt(tx, ty) || isTaken(tx, ty)) continue;
+        for (const point of lanes.get(lowKey(tx, ty)) ?? []) {
+          const distance = Math.hypot(point.x - gate.x, point.y - gate.y);
+          if (distance < best) {
+            best = distance;
+            nearest = point;
+          }
+        }
+      }
+      if (!nearest) continue;
+      const steps = Math.ceil(best * 11);
+      const access: Placement[] = [];
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const px = gate.x + (nearest.x - gate.x) * t;
+        const py = gate.y + (nearest.y - gate.y) * t + 0.32 * t * (1 - t);
+        const wx = px + bounds.minX - 0.5;
+        const wy = py + bounds.minY - 0.5;
+        let wet = false;
+        for (let row = Math.round(wy) - 1; row <= Math.round(wy) + 1; row++) {
+          for (let col = Math.round(wx) - 1; col <= Math.round(wx) + 1; col++) {
+            const bank = lowAt.get(lowKey(col, row));
+            if (bank?.some((w) => Math.hypot(w.x - wx, w.y - wy) < w.radius + ROAD_RADIUS)) {
+              wet = true;
+            }
+          }
+        }
+        if (wet) break;
+        access.push({ sprite: 'road', x: px, y: py, scale: 0.72 + 0.14 * t });
+      }
+      if (access.length === steps) road.push(...access);
+    }
+  }
+
   for (const { x, y } of road) {
     keepClear(x + bounds.minX - 0.5, y + bounds.minY - 0.5, ROAD_RADIUS);
   }

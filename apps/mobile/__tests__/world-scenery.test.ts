@@ -272,6 +272,15 @@ describe('the scenery of the map', () => {
     expect(wet(['.....', '~=...', '.....', '.....', '.....'], 1.5, 1.5)).toBe(false);
   });
 
+  it('connects the gate to adjacent dry roads without crossing a river or a bridge', () => {
+    const cities = [{ x: 12, y: 22, is_player_city: true }];
+    const roadCount = (tiles: WorldTile[]) =>
+      only(build(tiles, cities).ground, 'road').length - only(build(tiles).ground, 'road').length;
+    expect(roadCount(land('.=...', '.=...', '.=...', '.=...', '.=...'))).toBeGreaterThan(0);
+    expect(roadCount(land('=~...', '=~...', '=~...', '=~...', '=~...'))).toBe(0);
+    expect(roadCount(land('.....', '.~...', '==...', '.~...', '.....'))).toBe(0);
+  });
+
   it('meets the next tile of road in the middle of the edge', () => {
     const road = only(build(land('.=...', '.=...', '.....', '.....', '.....')).ground, 'road');
     const onEdge = road.filter(({ y }) => Math.abs(y - 1) < 0.001);
