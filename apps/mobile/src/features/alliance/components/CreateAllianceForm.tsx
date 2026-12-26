@@ -62,10 +62,10 @@ function describeFailure(error: unknown): FormErrors {
 
 type CreateAllianceFormProps = {
   tagInput: RefObject<TextInput | null>;
-  onTagFocus: () => void;
+  showAction: () => void;
 };
 
-export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormProps) {
+export function CreateAllianceForm({ tagInput, showAction }: CreateAllianceFormProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const isTablet = useIsTablet();
@@ -76,6 +76,20 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
   const [errors, setErrors] = useState<FormErrors>({});
   const { isPending } = createAlliance;
   const missing = missingKey(name.trim(), tag.trim());
+  function counter(value: string, max: number) {
+    if (!value) return null;
+    const count = lengthOf(value);
+    return (
+      <Text
+        variant={isTablet ? 'body' : 'caption'}
+        color={count >= max ? theme.color.text.primary : theme.color.text.secondary}
+        style={{ marginEnd: theme.spacing.md, fontVariant: ['tabular-nums'] }}
+      >
+        {`${count}/${max}`}
+      </Text>
+    );
+  }
+
   const styles = StyleSheet.create({
     form: { gap: isTablet ? theme.spacing.lg : theme.spacing.md },
     // Side by side on a tablet: the tag holds five characters, the name up to 32.
@@ -126,6 +140,7 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
             autoCorrect={false}
             editable={!isPending}
             maxLength={NAME.max}
+            trailing={counter(name, NAME.max)}
             onChangeText={(value) => {
               setName(value);
               keepError('tag');
@@ -149,11 +164,12 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
             autoCorrect={false}
             editable={!isPending}
             maxLength={TAG.max}
+            trailing={counter(tag, TAG.max)}
             onChangeText={(value) => {
               setTag(value.toUpperCase());
               keepError('name');
             }}
-            onFocus={onTagFocus}
+            onFocus={showAction}
             onSubmitEditing={found}
             placeholder={t('alliance.tag_placeholder')}
             returnKeyType="done"
@@ -162,7 +178,11 @@ export function CreateAllianceForm({ tagInput, onTagFocus }: CreateAllianceFormP
         </View>
       </View>
       <View style={styles.action}>
-        {errors.form && <ActionError isLarge={isTablet} message={t(errors.form)} />}
+        {errors.form && (
+          <View onLayout={showAction}>
+            <ActionError isLarge={isTablet} message={t(errors.form)} />
+          </View>
+        )}
         {missing && (
           <Text
             variant={isTablet ? 'heading' : 'label'}

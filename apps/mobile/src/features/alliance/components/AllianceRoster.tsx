@@ -31,6 +31,7 @@ type AllianceRosterProps = {
  */
 export function AllianceRoster({ alliance, members, playerId }: AllianceRosterProps) {
   const theme = useTheme();
+  const playerAccent = theme.name === 'light' ? theme.color.accent.bronze : theme.color.accent.gold;
   const { t, locale } = useTranslation();
   const isTablet = useIsTablet();
   // One size up on a tablet, but still the weight of running text.
@@ -84,6 +85,15 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
       paddingVertical: isRoomy ? theme.spacing.xl : isTablet ? theme.spacing.md : theme.spacing.sm,
     },
     name: { ...textStyle, flex: 1 },
+    playerMarker: {
+      position: 'absolute',
+      start: theme.spacing.xs,
+      top: theme.spacing.sm,
+      bottom: theme.spacing.sm,
+      width: theme.spacing.xs,
+      borderRadius: theme.radius.md,
+      backgroundColor: playerAccent,
+    },
     role: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
   });
 
@@ -106,10 +116,18 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
         aria-label={[member.player_name, you, role].filter(Boolean).join(', ')}
         style={isAlone ? styles.loneMember : styles.member}
       >
+        {you && (
+          <View
+            testID="alliance-player-marker"
+            aria-hidden
+            pointerEvents="none"
+            style={styles.playerMarker}
+          />
+        )}
         <Text variant={isAlone ? 'title' : textVariant} style={!isAlone && styles.name}>
           {member.player_name}
           {you && (
-            <Text variant={isAlone ? 'title' : textVariant} color={theme.color.text.secondary} style={textStyle}>
+            <Text variant={isAlone ? 'title' : textVariant} color={playerAccent} style={textStyle}>
               {' '}
               ({you})
             </Text>

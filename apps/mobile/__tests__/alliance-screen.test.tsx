@@ -103,6 +103,14 @@ describe('typing the tag', () => {
 
     fireEvent(screen.getByLabelText('Sigla'), 'focus');
     expect(scrollToEnd).toHaveBeenCalledWith({ animated });
+    scrollToEnd.mockClear();
+    type('Nome', 'Guardiões');
+    type('Sigla', 'AUR');
+    request.mockRejectedValueOnce(apiError('ALLIANCE_NAME_TAKEN'));
+    fireEvent.press(cta());
+    const refusal = await screen.findByText('Nome ou sigla já em uso. Troque um deles.');
+    fireEvent(refusal, 'layout', { nativeEvent: { layout: { width: 288, height: 40, x: 0, y: 0 } } });
+    expect(scrollToEnd).toHaveBeenCalledWith({ animated });
   });
 });
 
@@ -116,6 +124,10 @@ describe('alliance roster', () => {
     const rows = screen.UNSAFE_getAllByProps({ role: 'listitem', accessible: true });
     const labels = [...new Set(rows.map((row) => row.props['aria-label'] as string))];
     expect(labels).toEqual(['Beatriz, Líder', 'Aureliano, você, Membro', 'Ysolda, Membro']);
+    const marker = screen.getByTestId('alliance-player-marker', HIDDEN);
+    const playerRow = rows.find((row) => row.props['aria-label'] === 'Aureliano, você, Membro')!;
+    expect(within(playerRow).getByTestId('alliance-player-marker', HIDDEN)).toBe(marker);
+    expect(StyleSheet.flatten(marker.props['style']).position).toBe('absolute');
     expect(screen.getAllByTestId('icon-crown', HIDDEN)).toHaveLength(1);
     expect(screen.getAllByText('Líder')).toHaveLength(1);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
@@ -130,6 +142,7 @@ describe('alliance roster', () => {
     });
     open();
     expect(await screen.findByText('Ainda não é possível receber outros membros.')).toBeTruthy();
+    expect(screen.getByTestId('alliance-player-marker', HIDDEN)).toBeTruthy();
 
     request.mockResolvedValueOnce(JOINED);
     await act(() => client.refetchQueries({ queryKey: ['game', 'alliance'] }));
@@ -178,6 +191,7 @@ describe('founding an alliance', () => {
     };
     expectReason('Digite o nome e a sigla.');
     type('Nome', '  Ab  ');
+    expect(screen.getByText('6/32')).toBeTruthy();
     expectReason('O nome precisa ter pelo menos 3 caracteres.');
     type('Nome', 'Abc');
     type('Sigla', 'a');
@@ -185,6 +199,11 @@ describe('founding an alliance', () => {
     type('Sigla', 'a-b');
     expectReason('A sigla só aceita letras e números.');
     type('Sigla', 'ção1');
+    expect(screen.getByText('4/5')).toBeTruthy();
+    expect(screen.getByText('3/32')).toBeTruthy();
+    type('Sigla', 'ção12');
+    expect(screen.getByText('5/5')).toBeTruthy();
+    expect(screen.queryByText('4/5')).toBeNull();
     expect(cta()).toBeEnabled();
   });
 

@@ -66,7 +66,7 @@ export default function AllianceScreen() {
                   {t(can_create ? 'alliance.none' : 'alliance.cannot_create')}
                 </Text>
                 <FittedArt testID="alliance-art" art={EMBASSY_ART} isCompact={!isTablet} />
-                {can_create && <CreateAllianceForm tagInput={tagInput} onTagFocus={showAction} />}
+                {can_create && <CreateAllianceForm tagInput={tagInput} showAction={showAction} />}
               </>
             )
           }
