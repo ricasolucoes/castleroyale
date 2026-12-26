@@ -1,6 +1,7 @@
 import type { WorldTile } from '@castleroyale/contracts';
 
 import {
+  cityBearing,
   clampCamera,
   homeCamera,
   mapOrigin,
@@ -23,6 +24,18 @@ import {
 const HOME = { minX: 20, maxX: 28, minY: 14, maxY: 22 };
 const EXTENT = { minX: 12, maxX: 36, minY: 6, maxY: 30 };
 const REST: MapCamera = { x: 0, y: 0, zoom: 1 };
+
+it('points back to the city from the viewport centre independently of zoom', () => {
+  expect(cityBearing({ ...REST, zoom: 2 })).toBeNull();
+  expect(cityBearing({ ...REST, x: 0.1 })).toBeNull();
+  for (const zoom of [0.75, 1, 2]) {
+    for (const [x, y] of [[1, 0], [-1, 0], [0, -1], [0, 1], [-3, -4]] as const) {
+      const angle = cityBearing({ x, y, zoom })!;
+      expect(Math.cos(angle)).toBeCloseTo(-x / Math.hypot(x, y));
+      expect(Math.sin(angle)).toBeCloseTo(-y / Math.hypot(x, y));
+    }
+  }
+});
 
 function viewFor(width: number, height: number, overrides: Partial<MapView> = {}): MapView {
   const frame = { width, height };

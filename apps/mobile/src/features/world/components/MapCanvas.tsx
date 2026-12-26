@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   Canvas,
   Group,
@@ -11,9 +12,10 @@ import {
   type SkPath,
 } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import {
+import Animated, {
   runOnJS,
   runOnUI,
+  useAnimatedStyle,
   useAnimatedReaction,
   useDerivedValue,
   useSharedValue,
@@ -26,6 +28,7 @@ import { CityPlates, type NamedMarker } from '@/features/world/components/CityPl
 import { useMapArt } from '@/features/world/components/useMapArt';
 import { ZoomControls } from '@/features/world/components/ZoomControls';
 import {
+  cityBearing,
   clampCamera,
   homeCamera,
   isAwayFromHome,
@@ -372,6 +375,10 @@ function MapScene({
   // crossed or the camera leaves or reaches home or a zoom limit, never per pan or zoom frame.
   const [initialCamera] = useState<MapCamera>(() => homeCamera(view));
   const camera = useSharedValue<MapCamera>(initialCamera);
+  const directionStyle = useAnimatedStyle(() => {
+    const angle = cityBearing(camera.value);
+    return { opacity: angle === null ? 0 : 1, transform: [{ rotate: `${angle ?? 0}rad` }] };
+  });
   /** Where an animation is taking the camera, or null when none is running. */
   const destination = useSharedValue<MapCamera | null>(null);
   const [lod, setLod] = useState(() => lodForTileSize(tileSize));
@@ -772,21 +779,34 @@ function MapScene({
         >
           {actions}
           {isAway && (
-            <Button
-              title={t('world.reset_to_city')}
-              accessibilityLabel={t('world.reset_to_city')}
-              variant="secondary"
-              isLarge={isTablet}
-              style={{
-                minWidth: theme.minTouchTarget,
-                minHeight: theme.minTouchTarget,
-                marginLeft: 'auto',
-              }}
-              onPress={() => {
-                selectionFeedback();
-                resetTo(playerX, playerY);
-              }}
-            />
+            <View style={{ marginLeft: 'auto', maxWidth: '100%', justifyContent: 'center' }}>
+              <Button
+                title={t('world.reset_to_city')}
+                accessibilityLabel={t('world.reset_to_city')}
+                variant="secondary"
+                isLarge={isTablet}
+                style={{
+                  minWidth: theme.minTouchTarget,
+                  minHeight: theme.minTouchTarget,
+                }}
+                onPress={() => {
+                  selectionFeedback();
+                  resetTo(playerX, playerY);
+                }}
+              />
+              <Animated.View
+                aria-hidden
+                pointerEvents="none"
+                style={[{ position: 'absolute', left: theme.spacing.xs }, directionStyle]}
+              >
+                <MaterialCommunityIcons
+                  name="arrow-right-thick"
+                  size={theme.spacing.lg}
+                  allowFontScaling={false}
+                  color={theme.name === 'light' ? theme.color.accent.bronze : theme.color.accent.gold}
+                />
+              </Animated.View>
+            </View>
           )}
         </View>
       )}

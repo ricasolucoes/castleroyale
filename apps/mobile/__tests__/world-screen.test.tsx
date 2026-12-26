@@ -265,7 +265,8 @@ describe('world screen', () => {
       viewport(state);
       const view = render(<WorldScreen />);
       expect(seen(view)).toEqual([line]);
-      expect(within(view.getByTestId('world-band')).getByText('world.your_city_at')).toBeTruthy();
+      const home = within(view.getByTestId('world-band')).getByTestId('world-home-coordinates');
+      expect(within(home).getByText('world.your_city_at')).toBeTruthy();
     });
 
     it('keeps every line laid out, uncut, so its height never depends on which one is seen', () => {
@@ -309,6 +310,7 @@ describe('world screen', () => {
       expect([backgroundColor, borderBottomColor]).toEqual(Array(2).fill(palette.light.bg.sunken));
       expect(seen(view)).toEqual(['name']);
       expect(view.queryByText('world.your_city_at')).toBeNull();
+      expect(view.queryByTestId('world-home-coordinates')).toBeNull();
 
       mockWorldQuery.mockReturnValue({ ...waiting, data: world });
       view.rerender(<WorldScreen />);

@@ -134,7 +134,11 @@ export function WorldTileDetailSheet({
           style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.lg }}
         >
           {city?.is_player_city && <SheetText variant="label">{t(city.name_key)}</SheetText>}
-          <SheetText variant="label" onLayout={measure('coordinates')}>
+          <SheetText
+            variant="label"
+            color={theme.color.accent.bronze}
+            onLayout={measure('coordinates')}
+          >
             {t('world.coordinates', { x: tile.x, y: tile.y })}
           </SheetText>
           {away && (
@@ -162,7 +166,28 @@ export function WorldTileDetailSheet({
           effect
         )}
       </View>
-      {city && !city.is_player_city && <SheetText>{t('world.city_no_actions')}</SheetText>}
+      {city && !city.is_player_city && (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.spacing.sm,
+            borderTopWidth: 1,
+            borderTopColor: theme.color.border.subtle,
+            paddingTop: theme.spacing.sm,
+          }}
+        >
+          <MaterialCommunityIcons
+            aria-hidden
+            name="information-outline"
+            size={isTablet ? theme.spacing.xl : theme.spacing.lg}
+            color={theme.color.text.secondary}
+          />
+          <SheetText color={theme.color.text.secondary} style={{ flex: 1 }}>
+            {t('world.city_no_actions')}
+          </SheetText>
+        </View>
+      )}
     </>
   );
 

@@ -1,4 +1,5 @@
 import { useWindowDimensions, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { Text } from '@/shared/components/Text';
 import { useIsTablet } from '@/shared/utils/useIsTablet';
@@ -94,9 +95,24 @@ export function WorldBand({ worldName, city, note }: WorldBandProps) {
         ))}
       </View>
       {city && (
-        <Text variant={detailVariant} color={theme.color.text.secondary}>
-          {t('world.your_city_at', city)}
-        </Text>
+        <View
+          testID="world-home-coordinates"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs, maxWidth: '100%' }}
+        >
+          <MaterialCommunityIcons
+            aria-hidden
+            name="crown"
+            size={theme.typography[detailVariant].size}
+            color={theme.name === 'light' ? theme.color.accent.bronze : theme.color.accent.gold}
+          />
+          <Text
+            variant={detailVariant}
+            color={theme.color.text.primary}
+            style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
+          >
+            {t('world.your_city_at', city)}
+          </Text>
+        </View>
       )}
     </View>
   );

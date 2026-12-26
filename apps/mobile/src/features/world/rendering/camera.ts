@@ -99,6 +99,13 @@ export function homeCamera(view: MapView): MapCamera {
 const HOME_OFFSET_TOLERANCE = 0.25;
 const HOME_ZOOM_TOLERANCE = 0.05;
 
+/** Clockwise from screen right. Camera offsets are in tiles from the player's city. */
+export function cityBearing(camera: MapCamera): number | null {
+  'worklet';
+  if (Math.hypot(camera.x, camera.y) <= HOME_OFFSET_TOLERANCE) return null;
+  return Math.atan2(-camera.y, -camera.x);
+}
+
 /** Whether the map has left the framing it opened with. */
 export function isAwayFromHome(camera: MapCamera, view: MapView): boolean {
   'worklet';
