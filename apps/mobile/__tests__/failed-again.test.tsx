@@ -103,7 +103,8 @@ describe('with a real query', () => {
       />
     );
   }
-  const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+  // Flush query notifications after their promise callbacks, independent of host load.
+  const settle = () => act(async () => jest.advanceTimersByTimeAsync(20));
   const end = async (error: Error) => {
     answer.reject(error);
     await settle();
@@ -118,11 +119,13 @@ describe('with a real query', () => {
   };
 
   beforeEach(() => {
+    jest.useFakeTimers();
     client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   });
   afterEach(() => {
     screen.unmount();
     client.clear();
+    jest.useRealTimers();
   });
   const open = async () => {
     render(
