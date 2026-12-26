@@ -56,6 +56,39 @@ function Piece({ testID, source, rect }: PieceProps) {
   );
 }
 
+/** Footings in the 1640 × 246 wall artwork. Leave the cobbled entrance in sunlight. */
+function WallContact({ wall }: { wall: Rect }) {
+  const scale = wall.width / 1640;
+  const footing = (left: number, bottom: number, width: number) => (
+    <View
+      key={left}
+      style={{
+        position: 'absolute',
+        left: left * scale,
+        top: (bottom - 24) * scale,
+        width: width * scale,
+        height: 29 * scale,
+        borderRadius: 14 * scale,
+        backgroundColor: 'rgba(25, 20, 13, 0.46)',
+        boxShadow: [{
+          offsetX: 9 * scale,
+          offsetY: 3 * scale,
+          blurRadius: 13 * scale,
+          color: 'rgba(26, 19, 11, 0.62)',
+        }],
+      }}
+    />
+  );
+  return (
+    <View style={{ position: 'absolute', ...wall, overflow: 'hidden' }}>
+      {footing(0, 205, 722)}
+      {footing(918, 205, 722)}
+      {[230, 488, 1152, 1410].map((x) => footing(x - 47, 220, 99))}
+      {[710, 930].map((x) => footing(x - 45, 225, 90))}
+    </View>
+  );
+}
+
 export type CitySceneProps = {
   city: CityData;
   /** Device time at which `city` arrived. A cached city keeps its original one. */
@@ -277,6 +310,34 @@ export function CityScene({ city, receivedAt, notice, isRefreshing, isInView = t
               {layout.plaza !== null && (
                 <Piece testID="city-plaza" source={PLAZA} rect={layout.plaza} />
               )}
+              {/* A staggered tree line behind the parapet. Scale with the masonry,
+                  keeping the centre clear for the road and the gate towers. */}
+              {layout.plots.length > 0 &&
+                [
+                  { x: 0.085, size: 0.63, source: EDGES.left, aspect: 0.5 },
+                  { x: 0.237, size: 1.14, source: GROVE, aspect: 1 },
+                  { x: 0.313, size: 0.79, source: EDGES.left, aspect: 0.5 },
+                  { x: 0.696, size: 0.96, source: EDGES.right, aspect: 0.5 },
+                  { x: 0.77, size: 0.89, source: GROVE, aspect: 1 },
+                  { x: 0.944, size: 0.81, source: EDGES.left, aspect: 0.5 },
+                ].map(({ x, size, source, aspect }) => {
+                  const height = layout.wall.height * size;
+                  const width = height * aspect;
+                  return (
+                    <Piece
+                      key={x}
+                      testID="city-rampart-trees"
+                      source={source}
+                      rect={{
+                        left: layout.wall.width * x - width / 2,
+                        top: layout.wall.top + layout.wall.height * 0.49 - height * 0.8,
+                        width,
+                        height,
+                      }}
+                    />
+                  );
+                })}
+              <WallContact wall={layout.wall} />
               <Piece testID="city-wall" source={WALL} rect={layout.wall} />
               {layout.edges.map(({ side, rect }, index) => (
                 <Piece

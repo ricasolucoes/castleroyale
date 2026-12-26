@@ -236,6 +236,28 @@ export function CitySlotArt({
       testID="city-slot-picture"
       style={{ position: 'absolute', ...picture, opacity: isPressed ? 0.75 : 1 }}
     >
+      {/* Low, diffuse contact under the baked sunlight. Keep the kerb above it. */}
+      {artwork != null && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: side * 0.14,
+            top: side * (LOT.middle - 0.16),
+            width: side * 0.76,
+            height: side * 0.37,
+            borderRadius: side * 0.19,
+            backgroundColor: 'rgba(31, 24, 16, 0.22)',
+            boxShadow: [{
+              offsetX: side * 0.025,
+              offsetY: side * 0.012,
+              blurRadius: side * 0.064,
+              spreadDistance: side * 0.024,
+              color: 'rgba(28, 21, 15, 0.42)',
+            }],
+          }}
+        />
+      )}
       {isSelected && (
         <>
           {lozenge(edge * 4, edge * 4, selection.stroke)}
