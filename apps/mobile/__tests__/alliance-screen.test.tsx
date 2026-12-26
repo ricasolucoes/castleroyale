@@ -393,8 +393,8 @@ describe('the alliance on a tablet', () => {
     // As tall as the room, less the air above and below the drawing.
     const { height, top } = StyleSheet.flatten(screen.UNSAFE_getByType(Image).props['style']);
     const scale = height / 1152;
-    expect((1039 - 245) * scale).toBeCloseTo(554 - 32 * 2);
-    expect(top + 245 * scale).toBeCloseTo(32);
+    expect((1039 - 240) * scale).toBeCloseTo(554 - 32 * 2);
+    expect(top + 240 * scale).toBeCloseTo(32);
 
     act(() => showOn(360, 800));
     expect(screen.queryByTestId('alliance-art')).toBeNull();
@@ -403,9 +403,9 @@ describe('the alliance on a tablet', () => {
     });
     // Only half the gap of the column above and below, and never wider than the column.
     const phone = StyleSheet.flatten(screen.UNSAFE_getByType(Image).props['style']);
-    expect((1039 - 245) * (phone.height / 1152)).toBeCloseTo(160 - 8 * 2);
+    expect((1039 - 240) * (phone.height / 1152)).toBeCloseTo(160 - 8 * 2);
     const box = StyleSheet.flatten(screen.getByTestId('alliance-art', HIDDEN_ART).props['style']);
-    expect(box.maxHeight).toBeCloseTo((328 * (1039 - 245)) / (1062 - 90) + 8 * 2);
+    expect(box.maxHeight).toBeCloseTo((328 * (1039 - 240)) / (1062 - 90) + 8 * 2);
   });
 
   /** What the column of the tab and the members in it measure. */
@@ -494,7 +494,7 @@ describe('the alliance on a tablet', () => {
     open();
     await screen.findByText('Membros');
     const art = StyleSheet.flatten(screen.getByTestId('alliance-art', HIDDEN_ART).props['style']);
-    expect(art.maxHeight).toBe((1039 - 245) / 2 + 32 * 2);
+    expect(art.maxHeight).toBe((1039 - 240) / 2 + 32 * 2);
   });
 
   it('starts a full roster right after the name, with no room kept for the embassy', async () => {

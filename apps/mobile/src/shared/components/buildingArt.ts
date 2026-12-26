@@ -6,7 +6,7 @@ export const EMBASSY_ART: Artwork = {
   source: require('../../../assets/city/illustrations/embassy.png'),
   width: 1152,
   height: 1152,
-  drawing: { left: 90, top: 245, right: 1062, bottom: 1039 },
+  drawing: { left: 90, top: 240, right: 1062, bottom: 1039 },
 };
 
 export const PALACE_ART: Artwork = {
