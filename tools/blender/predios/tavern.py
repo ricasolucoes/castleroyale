@@ -180,7 +180,7 @@ def placa(m, e=1., comp=.98):
         m.prisma("tav_placa", fora, -.030, .030, tom=.4)
         for a, b in zip(fora, fora[1:] + fora[:1]):      # moldura
             m.viga("tav_tampo", (a[0], 0, a[1]), (b[0], 0, b[1]), .078)
-        with m.em(x - .03, -.030, z - h * .76):          # caneca em relevo
+        with m.em(x - .035, -.030, z - h * .80, 0, 1.25):          # caneca em relevo
             m.prisma("ouro_pano", [(-.125, 0), (.125, 0), (.115, .27), (-.115, .27)], -.035, .01, tom=.6)
             for k in (.05, .19):
                 m.caixa("tav_placa", (0, -.036, k), (.245, .012, .022), .002)
@@ -253,8 +253,8 @@ def taverna_1():
             lanterna(m, -.62, .72)
         with m.em(W / 2, .30, .45, 90):
             janela(m, .34, .40)
-        with m.em(-W / 2 - j, -D / 2 - .06, 1.98):
-            placa(m, 1.12)
+        with m.em(-W / 2 - j, -D / 2 - .06, 1.64):
+            placa(m, 1.25)
     lajes(m, -1.55, -.45, -2.98, -.75)
     lajes(m, .75, 2.65, -2.35, -.35)
     mesa(m, 1.70, -1.05, 0)
@@ -298,8 +298,8 @@ def taverna_2():
         with m.em(W / 2 + .02, -.35, 2.52, 90):
             trapeira(m)
         chamine(m, .55, 1.35, 3.0, 4.75, .46)
-        with m.em(-W / 2 - j, -D / 2 - .06, 2.32):
-            placa(m, 1.22)
+        with m.em(-W / 2 - j, -D / 2 - .06, 1.96):
+            placa(m, 1.35)
     lajes(m, -1.7, -.5, -2.98, -1.45)
     lajes(m, .55, 2.75, -2.6, .1)
     mesa(m, 2.05, -.55, 0)
@@ -361,7 +361,7 @@ def taverna_3():
             janela(m, .36, .46)
         chamine(m, .55, 1.30, 4.0, 5.75, .46)
         with m.em(-W2 / 2, -D2 / 2 - .06, 2.25):
-            placa(m, 1.28)
+            placa(m, 1.45)
     lajes(m, -1.75, -.5, -2.98, -1.4)
     lajes(m, .5, 2.78, -2.75, .5)
     mesa(m, 1.60, -.02, 0)

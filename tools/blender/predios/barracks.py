@@ -285,7 +285,7 @@ def patio(m, x, y, rx, ry):
 
 
 def boneco(m, x, y, rot=0, e=1., escudo=False):
-    """Alvo de treino do tamanho de um homem: poste fincado, tronco de estopa recheado, gibão de couro e elmo amassado."""
+    """Alvo de treino do tamanho de um homem: poste fincado, tronco de estopa recheado, túnica com cinto e elmo amassado."""
     with m.em(x, y, 0, rot, e):
         m.cil("bloco_escuro", (0, 0, 0), .15, .11, .07, 9)
         m.viga("madeira", (0, 0, 0), (0, 0, 1.0), .075)
@@ -296,9 +296,9 @@ def boneco(m, x, y, rot=0, e=1., escudo=False):
         P = ((.44, .105), (.52, .155), (.66, .165), (.80, .180), (.89, .12), (.93, .06))
         for (a, r), (b, q) in zip(P, P[1:]):
             m.cil("barracks_estopa", (0, 0, a), r, q, b - a, 14, tom=.5)
-        for a, r, b, q in ((.60, .178, .68, .182), (.68, .182, .80, .196), (.80, .196, .88, .135)):
-            m.cil("barracks_couro", (0, 0, a), r, q, b - a, 14, False, tom=.4)
-        m.cil("madeira", (0, 0, .565), .176, .180, .035, 14, False)
+        for a, r, b, q in ((.42, .215, .58, .172), (.58, .172, .68, .180), (.68, .180, .80, .196), (.80, .196, .89, .125)):
+            m.cil("barracks_vermelho", (0, 0, a), r, q, b - a, 20, False, tom=.4)
+        m.cil("barracks_couro", (0, 0, .56), .182, .182, .045, 20, False)
         for s in (-1, 1):                                # mangas de estopa amarradas na travessa
             with m.em(s * .20, 0, .815):
                 m.bola("barracks_estopa", (0, 0, 0), (.13, .075, .075), 12, .5)
@@ -313,7 +313,7 @@ def boneco(m, x, y, rot=0, e=1., escudo=False):
         m.bola("barracks_aco_velho", (0, 0, 1.10), (.112, .112, .10), 16, .5)
         m.cil("barracks_aco_velho", (0, 0, 1.03), .165, .118, .025, 16)
         if escudo:
-            with m.em(-.36, -.07, .78):
+            with m.em(-.25, -.15, .74):
                 redondo(m, .20)
 
 
@@ -426,7 +426,7 @@ def quartel_1():
                     lanterna(m, s * .50, .88)
             with m.em(0, -.25):
                 bandeira(m, 2.50)
-        chamine(m, -1.35, .30, 1.7, 2.65)
+        chamine(m, -1.70, .30, 1.7, 2.65)
     boneco(m, .55, -1.35, 40, 1.05, True)
     boneco(m, 1.60, -.95, 60, 1.05)
     lancas(m, -1.85, -1.35, 90, 7)
@@ -487,7 +487,7 @@ def quartel_2():
                 m.janela(.32, .52)
             with m.em(0, 0, 2.78):
                 armas(m, .33)
-        with m.em(0, -.95):
+        with m.em(0, .88):
             bandeira(m, 3.62, 1.05)
     boneco(m, .35, -1.50, 35, 1.05, True)
     boneco(m, 1.55, -1.30, 55, 1.05)

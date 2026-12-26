@@ -11,3 +11,4 @@ Moinho de vento de quatro pás, celeiro grande de colmo, meda de feno e lavoura 
 - **Saída:** 512x512 RGBA, renderizado em 1024x1024 e reduzido; sombra no alfa
 - **Tempo do render:** 35.8 s
 - **Pós-processamento:** `tools/blender/montagem.py` regrava o PNG otimizado; acima de 240 KB arredonda a cor para 6 bits por canal, sem mexer no alfa
+- **Sombra:** em 2026-12-26 a sombra projetada passou a se desfazer aos poucos antes da borda, sem render novo: o alfa foi refeito com `esvair` e `suave` de `tools/blender/castelo.py`, sobre a máscara do objeto renderizada com `castelo.py` de SHA-256 `5e10760e9be34f76`, que dá a mesma forma (1024x1024, 12 amostras, CPU). Os pixels opacos não mudaram

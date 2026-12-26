@@ -1,13 +1,14 @@
 # academy-level-1.png
 
-Observatório térreo: um só corpo baixo e redondo, cúpula pequena com luneta e esfera armilar no jardim.
+Observatório térreo de pedra: cúpula de cobre com pátina, luneta na abertura, pórtico e esfera armilar no jardim.
 
 - **Origem:** modelo e materiais procedurais, sem imagem gerada por IA, sem malha nem textura de terceiros
-- **Script:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `169c11a5b90eaa02`), `CastleRoyale/tools/blender/predios/academy.py` (SHA-256 começa em `c51ca8d1bceb3df6`)
-- **Commit:** `6c38bfb` mais alterações ainda não commitadas nesses scripts; vale o SHA-256
+- **Script:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `54d88cf64b702b72`), `CastleRoyale/tools/blender/predios/academy.py` (SHA-256 começa em `578d76356dc4bdf9`)
+- **Também usa:** materiais de `CastleRoyale/tools/blender/predios/barracks.py` (SHA-256 começa em `9a0b5364108ebfc8`) e peças de `CastleRoyale/tools/blender/predios/embassy.py` (SHA-256 começa em `a0b7ca5f6bbb3499`)
+- **Commit:** o que adicionou este arquivo
 - **Blender:** 5.2.1 LTS, Cycles na GPU, denoise OpenImageDenoise
-- **Data:** 2026-12-25
+- **Data:** 2026-12-26
 - **Parâmetros:** `academy-level-1 --res 512 --super 2 --amostras 24 --saida PASTA`
 - **Saída:** 512x512 RGBA, renderizado em 1024x1024 e reduzido; sombra no alfa
-- **Tempo do render:** 34.9 s
+- **Tempo do render:** 51.2 s
 - **Pós-processamento:** `tools/blender/montagem.py` regrava o PNG otimizado; acima de 240 KB arredonda a cor para 6 bits por canal, sem mexer no alfa

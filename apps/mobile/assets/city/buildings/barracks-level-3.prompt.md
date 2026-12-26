@@ -1,13 +1,14 @@
 # barracks-level-3.png
 
-Alas baixas em U com telhado de grafite, pátio com bonecos de treino e brasão gigante com espadas cruzadas.
+Três alas em U e, no canto, torre de menagem com ameias, telhado grafite de quatro águas, brasão e dois estandartes longos.
 
 - **Origem:** modelo e materiais procedurais, sem imagem gerada por IA, sem malha nem textura de terceiros
-- **Script:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `169c11a5b90eaa02`), `CastleRoyale/tools/blender/predios/barracks.py` (SHA-256 começa em `34be4ff5da0b6c30`)
-- **Commit:** `a0c1963`
+- **Script:** `CastleRoyale/tools/blender/castelo.py` (SHA-256 começa em `54d88cf64b702b72`), `CastleRoyale/tools/blender/predios/barracks.py` (SHA-256 começa em `9a0b5364108ebfc8`)
+- **Também usa:** `CastleRoyale/tools/blender/predios/embassy.py` (SHA-256 começa em `a0b7ca5f6bbb3499`)
+- **Commit:** o que adicionou este arquivo
 - **Blender:** 5.2.1 LTS, Cycles na GPU, denoise OpenImageDenoise
-- **Data:** 2026-12-25
+- **Data:** 2026-12-26
 - **Parâmetros:** `barracks-level-3 --res 512 --super 2 --amostras 24 --saida PASTA`
 - **Saída:** 512x512 RGBA, renderizado em 1024x1024 e reduzido; sombra no alfa
-- **Tempo do render:** 43.5 s
+- **Tempo do render:** 26.6 s
 - **Pós-processamento:** `tools/blender/montagem.py` regrava o PNG otimizado; acima de 240 KB arredonda a cor para 6 bits por canal, sem mexer no alfa

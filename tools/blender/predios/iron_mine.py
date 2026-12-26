@@ -2,11 +2,10 @@
 import math
 
 import bpy
-import numpy as np
 from mathutils import Vector
 
 from castelo import Malha, Nos, capim, esc
-from predios.quarry import entulho, material_rocha_viva, rocha, ruido
+from predios.quarry import cubo, entulho, material_rocha_viva, rocha
 
 COR = {
     "mina_rocha": (.112, .114, .122),
@@ -75,41 +74,45 @@ def pedra(m, x, y, z, r, mat="mina_rocha", achata=.8):
 
 def materiais():
     """Penhasco e lascas de minério; os nomes antigos ficam para as peças da Pesquisa."""
-    material_rocha_viva("mina_penha", (.235, .225, .215), (.118, .114, .113), (.032, .031, .034), (.20, .060, .020), .95, poeira=(.20, .165, .13), verde=.7, base=(.05, .032, .02))
+    material_rocha_viva("mina_penha", (.285, .28, .275), (.150, .148, .150), (.040, .039, .044), (.20, .060, .020), .95, poeira=(.20, .165, .13), verde=.7, base=(.05, .032, .02))
     material_rocha_viva("mina_lasca", (.20, .105, .075), (.090, .042, .030), (.034, .024, .024), (.20, .058, .018), .5, base=(.04, .02, .012))
 
 
 def morro(m, s, picos, frente, tunel, **talhe):
-    """Penhasco: soma dos picos (x, y, altura, raio, dureza) sobre uma grade, cortado a prumo em y = frente e nos lados do lote,
-    e talhado por quarry.rocha. tunel = (x0, x1, y1, h), vão que fica livre."""
-    n = 46
-    e = 2 * LADO / n
-    G = np.array([(-LADO + i * e, -LADO + j * e, 0.) for j in range(n + 1) for i in range(n + 1)])
-    x, y = G[:, 0], G[:, 1]
-    onda = ruido(G * .9 + s, s, 3) - .5
-    z = np.zeros(len(G))
-    for px, py, h, r, q in picos:
-        d = np.hypot(x - px, y - py) / r * (1 + .55 * onda)
-        z = np.maximum(z, h * (1 - np.clip(d, 0, 1) ** q))
-    beira = np.minimum(np.minimum(LADO - .12 - np.abs(x), LADO - .12 - y), y - frente) + .30 * (ruido(G * 1.6, s + 4, 2) - .5)
-    z = np.minimum(z, np.clip(beira, 0, 9) * 9)
-    z = np.where(z > .12, z + .5 * onda, 0)
-    cheio = z > .08
-    k = lambda i, j: j * (n + 1) + i
-    P = []
-    # uma coluna por quadro cheio: o voxel une tudo num sólido só
-    for j in range(n):
-        for i in range(n):
-            q = [k(i, j), k(i + 1, j), k(i + 1, j + 1), k(i, j + 1)]
-            if sum(cheio[a] for a in q) < 3:
-                continue
-            f = .01
-            c = [(x[a] + (f if b in (1, 2) else -f), y[a] + (f if b > 1 else -f)) for b, a in enumerate(q)]
-            P.append(([(*p, -.12) for p in c] + [(*p, max(.1, float(z[a]))) for p, a in zip(c, q)],
-                      [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]))
+    """Penhasco de camadas quebradas: em cada estrato, lajes desencontradas onde o morro (picos = x, y, altura, raio, dureza)
+    ainda passa daquela cota; as camadas mergulham para a esquerda. Nada passa de y = frente nem dos lados do lote.
+    tunel = (x0, x1, y1, h), vão que fica livre."""
+    R, P, c = m.r, [], .62
+    mx, my = .20, .06                              # mergulho das camadas
+    def alto(x, y):
+        q = 0
+        for px, py, h, r, d in picos:
+            q = max(q, h * (1 - min(1, math.hypot(x - px, y - py) / r) ** d))
+        return q
+    z = -.9
+    while z < 7:
+        t = R.choice((.22, .30, .38, .52))
+        ox, oy = R.uniform(0, c), R.uniform(0, c)
+        for i in range(-1, 10):
+            for j in range(-1, 10):
+                x, y = -LADO + i * c + ox, -LADO + j * c + oy
+                la, lb = c * R.uniform(1.10, 1.55), c * R.uniform(1.10, 1.55)
+                recuo = R.uniform(0, .26) + .06 * max(0, z)       # a parede deita um pouco e o canto da frente é quebrado
+                canto = max(0, .9 - (y - frente)) * R.uniform(.1, .75)
+                x = max(-LADO + .1 + recuo + la / 2, min(LADO - .1 - recuo - canto - la / 2, x))
+                if y - lb / 2 < frente - .3:
+                    continue
+                y = max(frente + recuo + lb / 2, min(LADO - .1 - recuo - lb / 2, y))
+                base = z + mx * x + my * y
+                if alto(x, y) + R.uniform(-.16, .16) < base + t * .6 or base + t < 0:
+                    continue
+                V, F = cubo(0, 0, 0, la, lb, t + .04, R, .05)
+                g = R.uniform(-.22, .22)
+                P.append(([(x + p * math.cos(g) - q * math.sin(g), y + p * math.sin(g) + q * math.cos(g), base + h + mx * p + my * q) for p, q, h in V], F))
+        z += t
     x0, x1, y1, h = tunel
     livre = lambda V: (V[:, 0] > x0) & (V[:, 0] < x1) & (V[:, 1] < y1) & (V[:, 2] < h)
-    a = dict(voxel=.055, cam=.34, mergulho=(.34, -.12), amp=.13, bloco=(1.15, 1.15, .95), fenda=.075, rugas=.045, faceta=.30)
+    a = dict(voxel=.05, cam=.27, mergulho=(-mx, -my), amp=.045, bloco=(.95, .95, .8), fenda=.05, rugas=.045)
     a.update(talhe)
     rocha(m, "mina_penha", P, s=s, livre=livre, **a)
 
@@ -318,6 +321,8 @@ def mina(semente, picos, w, h, e, vb, vag, mt, lan, **talhe):
     for k in range(4):                       # escoras de reserva
         m.viga("mina_lenho_claro", (1.0 + k * .02, -2.35 - .13 * (k % 3), .05 + .11 * (k == 3)), (2.2 + k * .03, -2.45 - .13 * (k % 3), .05 + .11 * (k == 3)), .10)
     lanterna(m, -2.45, vb - .1, lan)
+    m.arbusto(2.5, vb - .15, .2, "folha_escura")
+    m.arbusto(-2.45, vb + .45, .17)
     return m
 
 
@@ -326,7 +331,7 @@ MX = .1                  # eixo da boca
 
 def mina_1():
     """Afloramento baixo de estratos inclinados, boca escorada escura, trilho e vagonete de minério cor de ferrugem."""
-    return mina(271, ((1.0, 1.4, 3.2, 2.7, 1.5), (-1.3, 1.5, 2.1, 1.9, 2.), (.1, .3, 1.95, 1.7, 5.)), 1.35, 1.35, .20, -.55, .72, (.5, .42, 34, .15), 1.15)
+    return mina(271, ((.65, 1.25, 3.5, 2.15, 1.15), (-1.3, 1.3, 2.0, 1.5, 1.8), (.1, .3, 1.95, 1.55, 5.), (1.7, .5, 1.5, 1.2, 3.)), 1.35, 1.35, .20, -.55, .72, (.5, .42, 34, .15), 1.15)
 
 
 def mina_2():
@@ -338,7 +343,7 @@ def mina_2():
 
 def mina_3():
     """Maciço de três cumes com a boca escorada larga e a torre do poço com roldana num terraço à direita."""
-    m = mina(273, ((-1.05, 1.6, 6.0, 2.3, 1.2), (-1.9, .6, 3.9, 1.4, 2.), (.45, 2.0, 4.0, 1.6, 1.8), (.1, .4, 2.75, 1.9, 5.), (1.75, .95, 2.65, 1.35, 7.)), 1.75, 1.85, .24, -.65, .84, (.6, .8, 54, .17), 1.35)
+    m = mina(273, ((-1.05, 1.6, 5.7, 2.3, 1.2), (-1.9, .6, 3.9, 1.4, 2.), (.45, 2.0, 4.0, 1.6, 1.8), (.1, .4, 2.75, 1.9, 5.), (1.75, .95, 2.65, 1.35, 7.)), 1.75, 1.85, .24, -.65, .84, (.6, .8, 54, .17), 1.35)
     torre_poco(m, 1.66, .75, 2.75, 2.1)
     return m
 

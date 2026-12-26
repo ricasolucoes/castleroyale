@@ -172,9 +172,9 @@ def armilar(m, x, y, R=.38):
         p = [(x + r * math.cos(a), y + r * math.sin(a), h) for r, h in ((.08, .66), (R * .62, .74 + R * .22), (R * .98, .74 + R * .98))]
         m.viga("academy_latao_escuro", p[0], p[1], .038)
         m.viga("academy_latao_escuro", p[1], p[2], .034)
-    anel(m, "academy_latao", c, R, (0, 0, 1), .060)
-    anel(m, "academy_latao", c, R * .95, (.707, -.707, .12), .055)
-    anel(m, "academy_latao", c, R * .90, (-.42, -.42, .80), .055)
+    anel(m, "academy_latao", c, R, (0, 0, 1), .048)
+    anel(m, "academy_latao", c, R * .97, (.62, -.62, .30), .080)
+    anel(m, "academy_latao", c, R * .90, (.30, .62, .62), .070)
     anel(m, "academy_latao_escuro", c, R * .84, (.55, .55, .35), .035)
     eixo = Vector((-.35, -.35, .87)).normalized()
     m.viga("academy_latao_escuro", c - eixo * R * 1.10, c + eixo * R * 1.10, .028)
@@ -294,7 +294,7 @@ def academia_1():
             for s in (-1, 1):
                 with m.em(s * .56, -.24):
                     lanterna(m, 0, .78)
-    armilar(m, 1.75, -1.65, .36)
+    armilar(m, 1.75, -1.65, .44)
     m.arbusto(-2.3, -1.9, .28, flores=8)
     m.arbusto(-2.35, -.9, .24, "folha_escura")
     m.arbusto(2.3, .1, .28, flores=8)
@@ -329,7 +329,7 @@ def academia_2():
             for s in (-1, 1):
                 with m.em(s * .56, -.24):
                     lanterna(m, 0, .78)
-    armilar(m, 1.80, -1.70, .42)
+    armilar(m, 1.80, -1.70, .48)
     m.arbusto(-2.5, -2.0, .28, flores=9)
     m.arbusto(-2.6, -1.3, .22, "folha_escura")
     m.arbusto(.80, -.75, .24, flores=6)
@@ -380,7 +380,7 @@ def academia_3():
             for s in (-1, 1):
                 with m.em(s * .56, -.24):
                     lanterna(m, 0, .78)
-    armilar(m, 1.90, -1.75, .46)
+    armilar(m, 1.90, -1.75, .52)
     m.arbusto(-2.55, -2.05, .28, flores=9)
     m.arbusto(-2.65, -1.4, .22, "folha_escura")
     m.arbusto(.85, -.90, .22, flores=6)

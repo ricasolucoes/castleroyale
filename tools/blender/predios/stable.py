@@ -365,7 +365,7 @@ def pisado(m, x0, x1, y0, y1, n=60):
 
 
 def estabulo_1():
-    """Baia única de tábuas com telhado gasto, ferradura na placa e um cavalo castanho no cercado."""
+    """Baia única de tábuas com telhado gasto, ferradura na placa e um cavalo tordilho no cercado."""
     m = Malha(402)
     materiais()
     m.caixa("stable_chao", (0, 0, -.02), (6.0, 6.0, .05), .02)
@@ -385,7 +385,7 @@ def estabulo_1():
             m.caixa("stable_viga", (0, -.05, 1.2), (.98, .11, .11), .015)
             with m.em(.0, 0, 0):
                 placa(m, 1.38, .66, .64)
-    cavalo(m, 1.25, -1.05, 38, .90, "castanho", passo=.35, meias=True, estrela=True)
+    cavalo(m, 1.15, -1.05, 42, 1.0, "tordilho", passo=.35)
     s = 2.72
     cerca(m, (-.45, -s), (s, -s))
     cerca(m, (s, -s), (s, 1.1))
