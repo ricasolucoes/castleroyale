@@ -1,10 +1,11 @@
-"""Pedreira: cava em degraus de pedra clara e guindaste de madeira com bloco suspenso."""
+"""Pedreira: frente de corte em bancadas de calcário, blocos lavrados com marcas de broca e pó, e guindaste de madeira.
+
+Também tem o talhe de rocha (solido, rocha) que a Mina de ferro usa."""
 import math
-import random
 
 import bpy
-from mathutils import Vector
-from mathutils.geometry import delaunay_2d_cdt
+import numpy as np
+from mathutils import Matrix, Vector
 
 from castelo import Malha, Nos, capim, esc
 
@@ -17,8 +18,14 @@ COR = {
     "quarry_ferro": (.07, .07, .08),
     "quarry_furo": (.27, .20, .125),
     "quarry_terra": (.16, .095, .045),
+    "quarry_calcario": (.44, .36, .25),
+    "quarry_talhado": (.62, .54, .41),
+    "quarry_relva": (.105, .15, .04),
+    "quarry_po": (.33, .255, .165),
+    "quarry_lenho": (.15, .085, .045),
+    "quarry_lenho_claro": (.27, .165, .085),
 }
-TIPO = {"quarry_viga": "madeira", "quarry_terra": "terra"}
+TIPO = {"quarry_viga": "madeira", "quarry_terra": "terra", "quarry_po": "terra", "quarry_lenho": "madeira", "quarry_lenho_claro": "madeira"}
 
 
 def _material_rocha(nome):
@@ -59,437 +66,463 @@ def pedregulho(m, x, y, z, r, mat="quarry_rocha", achata=.75):
     m.faces(mat, V, F)
 
 
-def bloco(m, x, y, z, s, rot=0, mat="quarry_bloco"):
-    with m.em(x, y, z, rot):
-        m.caixa(mat, (0, 0, 0), s, .045)
-
-
-def picareta(m, a, b, e=.085):
-    """Cabo de a (chão) até b (cabeça), cabeça de ferro no plano da tela."""
-    a, b = Vector(a), Vector(b)
-    m.viga("madeira_clara", a, b, e)
-    l = (b - a).normalized().cross(Vector((1, -1, 0)).normalized()).normalized()
-    c = (b - a).normalized()
-    for s in (-1, 1):
-        m.viga("quarry_ferro", b - c * .06, b + l * s * .27 - c * .1, .11)
-        m.viga("quarry_ferro", b + l * s * .25 - c * .09, b + l * s * .5 - c * .24, .07)
-
-
-# contornos em planta: a = distância do lado -X, b = distância do lado +Y; cantos retos de corte
-BANCADAS = [
-    [(0, 0), (3.6, 0), (3.55, 1.0), (2.62, 1.04), (2.58, 2.3), (1.95, 2.34), (1.92, 3.75), (1.5, 3.78), (1.46, 5.05), (0, 5.1)],
-    [(0, 0), (2.75, 0), (2.7, .72), (1.85, .76), (1.82, 1.6), (1.28, 1.64), (1.24, 3.85), (0, 3.9)],
-    [(0, 0), (1.95, 0), (1.9, .8), (.78, .84), (.74, 2.75), (0, 2.8)],
-]
-MORRO = [(0, 0), (1.8, 0), (1.7, .42), (1.1, .5), (.62, .55), (.5, 1.2), (.52, 1.9), (.34, 2.4), (0, 2.45)]
-
-
-def dentro(a, b, P):
-    r = False
-    for (x0, y0), (x1, y1) in zip(P, P[1:] + P[:1]):
-        if (y0 > b) != (y1 > b) and a < (x1 - x0) * (b - y0) / (y1 - y0) + x0:
-            r = not r
-    return r
-
-
-def prisma_planta(m, mat, P, z0, z1, ch=.05, tom=None):
-    """Contorno em planta extrudado na vertical, com a aresta de cima chanfrada."""
-    Q = [Vector((a - 2.8, 2.8 - b)) for a, b in P]
-    if sum(p.x * q.y - q.x * p.y for p, q in zip(Q, Q[1:] + Q[:1])) < 0:
-        Q.reverse()
-    n, I = len(Q), []
-    for i in range(n):
-        u, v = (Q[i] - Q[i - 1]).normalized(), (Q[(i + 1) % n] - Q[i]).normalized()
-        w = Vector((-u.y - v.y, u.x + v.x))
-        I.append(Q[i] + w * ch / max(.35, 1 + u.dot(v)))
-    V = [(*p, z0) for p in Q] + [(*p, z1 - ch) for p in Q] + [(*p, z1) for p in I]
-    F = [tuple(range(2 * n, 3 * n))]
-    for i in range(n):
-        l = (i + 1) % n
-        F += [(i, l, l + n, i + n), (i + n, l + n, l + 2 * n, i + 2 * n)]
-    m.faces(mat, V, F, tom=tom)
-
-
-def torto(P, r, q=.13):
-    """Entorta o contorno de corte: cada canto livre sai um pouco do esquadro."""
-    return [(a + r.uniform(-q, q) * (a > 0), b + r.uniform(-q, q) * (b > 0)) for a, b in P]
-
-
-def alturas(D):
-    """Cota do piso de cada bancada, e do alto da última."""
-    return [sum(D[:k]) for k in range(len(D) + 1)]
-
-
-def bancada(m, P, z, d, k):
-    """Um piso da cava: face cortada a prumo, juntas soltas e linha de furos rente à borda."""
-    prisma_planta(m, "quarry_rocha", P, z, z + d, .045, .45 + .15 * k)
-    for (a0, b0), (a1, b1) in zip(P, P[1:]):
-        p, q = Vector((a0 - 2.8, 2.8 - b0)), Vector((a1 - 2.8, 2.8 - b1))
-        L = (q - p).length
-        if L < .4 or a0 == a1 == 0 or b0 == b1 == 0:
-            continue
-        u = (q - p) / L
-        fora = Vector((u.y, -u.x))
-        if dentro((p.x + q.x) / 2 + fora.x * .05 + 2.8, 2.8 - (p.y + q.y) / 2 - fora.y * .05, P):
-            fora = -fora
-        with m.em(p.x, p.y, 0, math.degrees(math.atan2(u.y, u.x))):
-            lado = 1 if fora.dot(Vector((-u.y, u.x))) > 0 else -1
-            x, zj = m.r.uniform(.3, .8), d * m.r.uniform(.35, .7)
-            while x < L - .2:            # juntas verticais, inteiras ou só acima/abaixo do veio
-                b, t = m.r.choice(((.02, d - .04), (.02, zj), (zj, d - .04)))
-                m.caixa("quarry_furo", (x, lado * .003, z + b), (.022, .014, t - b), .003)
-                x += m.r.uniform(.5, 1.25)
-            if m.r.random() < .6:        # veio: nem toda face tem, e nem sempre de ponta a ponta
-                w = L * m.r.uniform(.55, 1) - .02
-                m.caixa("quarry_furo", (w / 2 if m.r.random() < .5 else L - w / 2, lado * .003, z + zj), (w, .014, .02), .003)
-            x = m.r.uniform(.15, .6)     # furos de cunha: grupos curtos, com passo, recuo e tamanho variados
-            while x < L - .15:
-                y = m.r.uniform(.12, .24)
-                for _ in range(m.r.randint(2, 4)):
-                    if x < L - .12:
-                        q = m.r.uniform(.017, .032)
-                        m.cil("quarry_furo", (x, -lado * (y + m.r.uniform(-.025, .025)), z + d - .01), q, q, .014, 7)
-                    x += m.r.uniform(.10, .19)
-                x += m.r.uniform(.5, 1.3)
-
-
-def relva(m, P, z, n=3):
-    """Terra e capim sobre um trecho de bancada; a relva cobre a borda."""
-    with m.em(z=z):
-        prisma_planta(m, "quarry_terra", P, 0, .1, .03)
-        prisma_planta(m, "grama_chao", [(a * 1.02, b * 1.02) for a, b in P], .07, .24, .07)
-        ca, cb = sum(a for a, _ in P) / len(P), sum(b for _, b in P) / len(P)
-        for _ in range(n):
-            a, b = m.r.choice(P)
-            t = m.r.uniform(.2, .7)
-            with m.em(ca + (a - ca) * t - 2.8, 2.8 - cb - (b - cb) * t, .22):
-                capim(m, .34, 9)
-
-
-def _passos(P, passo):
-    """Contorno fechado P dividido em trechos de até passo."""
-    r = []
-    for p, q in zip(P, P[1:] + P[:1]):
-        p, q = Vector(p), Vector(q)
-        n = max(1, math.ceil((q - p).length / passo))
-        r += [p + (q - p) * i / n for i in range(n)]
-    return r
-
-
-def capa(m, P, borda, z):
-    """Grama baixa sobre o trecho P do bloco de contorno borda: beira irregular na rocha e franjas que escorrem pela face do bloco."""
-    R = random.Random(round(sum(a + 7 * b for a, b in P) * 100))      # não mexe no sorteio do resto
-    f = [R.uniform(0, 6.28) for _ in range(6)]
-    onda = lambda s, k: math.sin(s * 5.1 + f[k]) * .5 + math.sin(s * 11.7 + f[k + 1]) * .3 + math.sin(s * 23. + f[k + 2]) * .2
-    c = sum((Vector(p) for p in P), Vector((0, 0))) / len(P)
-    A = [p + (p - c).normalized() * .09 * onda(p.x + 1.7 * p.y, 0) for p in _passos(P, .07)]
-    B = _passos(borda, .07)
-    solto = [Vector((R.uniform(min(p.x for p in A), max(p.x for p in A)), R.uniform(min(p.y for p in A), max(p.y for p in A)))) for _ in range(90)]
-    na, nb = len(A), len(B)
-    V, _, F, _, _, FO = delaunay_2d_cdt(A + B + solto, [], [list(range(na)), list(range(na, na + nb))], 0, 1e-5)
-    F = [t for t, o in zip(F, FO) if 0 in o and 1 in o]
-    arestas = {(t[i], t[(i + 1) % 3]) for t in F for i in range(3)}
-    fora = [(i, j) for i, j in arestas if (j, i) not in arestas]
-    if not fora:
-        return
-    prox = {i: j for i, j in fora}
-    ant = {j: i for i, j in fora}
-
-    def no_corte(p):                      # o ponto está na beira livre do bloco?
-        if p.x < .02 or p.y < .02:
-            return False
-        for a, b in zip(borda, borda[1:] + borda[:1]):
-            a, b = Vector(a), Vector(b)
-            t = max(0, min(1, (p - a).dot(b - a) / (b - a).length_squared))
-            if (p - a - (b - a) * t).length < .012:
-                return True
-        return False
-    mundo = lambda p, h: (p.x - 2.8, 2.8 - p.y, z + h)
-    alto = {i: .055 if i in prox else .1 + R.uniform(-.02, .035) for t in F for i in t}
-    for t in F:                           # planta espelhada em b: inverte a ordem
-        m.faces("grama_chao", [mundo(V[i], alto[i]) for i in reversed(t)], [(0, 1, 2)], tom=R.uniform(.35, .65))
-    pe = {}
-    for i, j in fora:
-        for k in (i, j):
-            if k in pe:
-                continue
-            d = V[prox.get(k, k)] - V[ant.get(k, k)]
-            n = Vector((d.y, -d.x)).normalized() if d.length > 1e-6 else Vector((0, 0))
-            if no_corte(V[k]):
-                q = max(0, onda((V[k].x - V[k].y) * 1.3, 3))
-                pe[k] = [(V[k] + n * .05, .01), (V[k] + n * .055, -.09 - .34 * q)]
-            else:
-                pe[k] = [(V[k] + n * .02, .02), (V[k] + n * .03, -.01)]
-        a, b = pe[i], pe[j]
-        for (p, hp), (q, hq), (r, hr), (s, hs) in (((V[i], alto[i]), (V[j], alto[j]), b[0], a[0]), (a[0], b[0], b[1], a[1])):
-            m.faces("grama_chao", [mundo(p, hp), mundo(q, hq), mundo(r, hr), mundo(s, hs)], [(0, 1, 2, 3)], tom=R.uniform(.25, .6))
-
-
-def desmonte(m, Z, L):
-    """Rocha bruta caída nos cantos dos degraus: (a, b, bancada, raio)."""
-    for a, b, k, r in L:
-        for q, dx, dy in ((r, 0, 0), (r * .55, r * .95, -r * .3), (r * .4, r * .1, -r * 1.05)):
-            pedregulho(m, a - 2.8 + dx, 2.8 - b + dy, Z[k] - .04, q)
-
-
-def pedreira_1():
-    """Cava em degraus de rocha clara, guindaste de madeira com bloco suspenso, blocos cortados e trenó."""
-    m = Malha(71)
-    for n in ("quarry_rocha", "quarry_bloco"):
-        _material_rocha(n)
-    m.caixa("terra", (0, 0, -.02), (5.9, 5.9, .05), .02)
-    # cava: três bancadas em L contra os lados do fundo, mais baixas nas pontas
-    D = (.74, .52, .66)
-    Z = alturas(D)
-    for k, P in enumerate(BANCADAS):
-        bancada(m, torto(P, m.r), Z[k], D[k], k)
-    desmonte(m, Z, ((2.0, 1.75, 1, .3), (.95, 3.0, 2, .24)))
-    with m.em(z=Z[3]):                  # o morro original: terra e capim por cima da rocha
-        prisma_planta(m, "quarry_terra", MORRO, 0, .2, .04)
-        prisma_planta(m, "grama_chao", [(a * 1.03, b * 1.03) for a, b in MORRO], .16, .36, .09)
-        for a, b in ((.25, 1.7), (.3, .9), (1.2, .25), (1.7, .22), (.6, .35)):
-            with m.em(a - 2.8, 2.8 - b, .35):
-                capim(m, .5, 12)
-        m.arbusto(-2.55, 1.2, .24, "folha_escura", z=.25)
-        m.arbusto(-1.2, 2.55, .22, z=.25)
-    for a, b, k, s, r in ((1.55, 3.1, 1, (.42, .5, .36), 14), (.75, 4.45, 1, (.62, .46, .36), -9), (2.95, .45, 1, (.46, .42, .34), -14)):
-        bloco(m, a - 2.8, 2.8 - b, Z[k], s, r)   # blocos já soltos nas bancadas
-
-    def nivel(x, y):
-        return any(dentro(x + 2.8, 2.8 - y, P) for P in BANCADAS[:1])
-    # guindaste no plano da tela, com o bloco sobre o canto direito, livre
-    with m.em(.3, -.75, 0, 45):
-        guindaste(m, 4.4, 2.95, 1.1, 1.95, .38, pe=1.08)
-    # blocos prontos e trenó
-    bloco(m, -.9, -1.95, 0, (.76, .62, .52), 4)
-    bloco(m, -.1, -2.05, 0, (.7, .6, .5), -6)
-    bloco(m, -.55, -2.0, .51, (.7, .54, .46), 9)
-    with m.em(1.65, -1.55, 0, 90):
-        for y in (-.32, .32):
-            m.caixa("madeira", (0, y, 0), (1.5, .13, .15), .03)
-        for x in (-.5, 0, .5):
-            m.caixa("madeira_clara", (x, 0, .15), (.2, .86, .08), .02)
-        m.caixa("quarry_bloco", (0, 0, .23), (.98, .66, .6), .05, .7)
-        m.viga("quarry_corda", (.72, -.3, .1), (1.2, 0, .04), .05)
-        m.viga("quarry_corda", (.72, .3, .1), (1.2, 0, .04), .05)
-    picareta(m, (.1, -2.62, .02), (.12, -2.0, 1.22), .1)
-    # escada de mão até o segundo degrau
-    for y in (-.17, .17):
-        m.viga("madeira_clara", (.32 + y, 1.3, 0), (.32 + y, 1.73, .98), .07)
-    for i in range(5):
-        t = (i + .6) / 5.2
-        m.viga("madeira_clara", (.11, 1.3 + .43 * t, .98 * t), (.53, 1.3 + .43 * t, .98 * t), .055)
-    for _ in range(46):                  # cascalho
-        x, y = m.r.uniform(-2.6, 2.6), m.r.uniform(-2.6, 2.5)
-        if not nivel(x, y):
-            pedregulho(m, x, y, -.02, m.r.uniform(.05, .13))
-    for x, y, r in ((1.75, 2.55, .2), (2.5, .1, .2), (-2.45, -2.45, .3), (2.45, -2.45, .26)):
-        pedregulho(m, x, y, -.05, r)
-    m.arbusto(1.1, 2.45, .24)
-    m.arbusto(-2.5, -1.9, .2)
-    capim(m, 5.4, 120, lambda x, y: abs(x) < 2.1 and abs(y) < 2.1 or nivel(x, y))
-    m.meio_fio(5.9)
-    return m
-
-
 def anel(m, mat, x, y, z, r, e, n=22):
     for i in range(n):
         a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
         m.viga(mat, (x + r * math.cos(a), y, z + r * math.sin(a)), (x + r * math.cos(b), y, z + r * math.sin(b)), e, .5)
 
 
-def roda_tracao(m, x, z, r, larg=.6):
+
+def picareta(m, a, b, e=.085, t=1.):
+    """Cabo de a (chão) até b (cabeça), cabeça de ferro no plano da tela, de tamanho t."""
+    a, b = Vector(a), Vector(b)
+    m.viga("madeira_clara", a, b, e)
+    l = (b - a).normalized().cross(Vector((1, -1, 0)).normalized()).normalized()
+    c = (b - a).normalized()
+    for s in (-1, 1):
+        m.viga("quarry_ferro", b - c * .06 * t, b + l * s * .27 * t - c * .1 * t, .11 * t)
+        m.viga("quarry_ferro", b + l * s * .25 * t - c * .09 * t, b + l * s * .5 * t - c * .24 * t, .07 * t)
+
+
+# ------------------------------------------------------------------ talhe de rocha
+def _hash(i, j, k, s=0):
+    """Sorteio fixo de 0 a 1 por célula inteira."""
+    n = (i * 73856093 ^ j * 19349663 ^ k * 83492791 ^ (s + 7) * 2654435761) & 0xffffffff
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xffffffff
+    return ((n ^ (n >> 16)) & 0xffff) / 65535
+
+
+def ruido(P, s=0, oitavas=3):
+    """Ruído de valor de 0 a 1 nos pontos P (n, 3)."""
+    r, peso, total = 0, 1., 0
+    for o in range(oitavas):
+        Q = P * 2 ** o + 13.7 * o
+        I = np.floor(Q).astype(np.int64)
+        f = Q - I
+        f = f * f * (3 - 2 * f)
+        v = 0
+        for a in (0, 1):
+            for b in (0, 1):
+                for c in (0, 1):
+                    w = np.where(a, f[:, 0], 1 - f[:, 0]) * np.where(b, f[:, 1], 1 - f[:, 1]) * np.where(c, f[:, 2], 1 - f[:, 2])
+                    v = v + w * _hash(I[:, 0] + a, I[:, 1] + b, I[:, 2] + c, s + o)
+        r, total, peso = r + v * peso, total + peso, peso * .5
+    return r / total
+
+
+def celulas(P, s=0):
+    """Voronoi em P: distância à divisa com o bloco vizinho e o sorteio do bloco."""
+    I = np.floor(P).astype(np.int64)
+    d1 = np.full(len(P), 9.)
+    d2, quem = d1.copy(), np.zeros(len(P))
+    for a in (-1, 0, 1):
+        for b in (-1, 0, 1):
+            for c in (-1, 0, 1):
+                J = I + (a, b, c)
+                C = J + np.stack([.12 + .76 * _hash(J[:, 0], J[:, 1], J[:, 2], s + q) for q in range(3)], 1)
+                d = np.linalg.norm(P - C, axis=1)
+                perto = d < d1
+                d2 = np.where(perto, d1, np.minimum(d2, d))
+                quem = np.where(perto, _hash(J[:, 0], J[:, 1], J[:, 2], s + 9), quem)
+                d1 = np.where(perto, d, d1)
+    return d2 - d1, quem
+
+
+def solido(partes, voxel, alisa=0):
+    """Une sólidos fechados (vértices, faces) numa malha só, de quadros do tamanho do voxel. Devolve V, F e normais."""
+    V, F = [], []
+    for v, f in partes:
+        F += [tuple(len(V) + i for i in q) for q in f]
+        V += [tuple(p) for p in v]
+    me = bpy.data.meshes.new("talhe")
+    me.from_pydata(V, [], F)
+    ob = bpy.data.objects.new("talhe", me)
+    bpy.context.collection.objects.link(ob)
+    r = ob.modifiers.new("une", "REMESH")
+    r.mode, r.voxel_size, r.adaptivity = "VOXEL", voxel, 0
+    if alisa:
+        a = ob.modifiers.new("alisa", "SMOOTH")
+        a.factor, a.iterations = .5, alisa
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    q = ev.to_mesh()
+    P, N = np.empty(len(q.vertices) * 3), np.empty(len(q.vertices) * 3)
+    q.vertices.foreach_get("co", P)
+    q.vertices.foreach_get("normal", N)
+    F = [tuple(p.vertices) for p in q.polygons]
+    ev.to_mesh_clear()
+    bpy.data.objects.remove(ob)
+    bpy.data.meshes.remove(me)
+    return P.reshape(-1, 3), F, N.reshape(-1, 3)
+
+
+def por(m, mat, V, F, tons):
+    """Põe na Malha uma peça já pronta, com um tom por vértice."""
+    v0, fs, uvs, ts = m.g.setdefault(mat, ([], [], [], []))
+    base = len(v0)
+    M = np.array(m.M)
+    v0.extend(map(tuple, V @ M[:3, :3].T + M[:3, 3]))
+    for f in F:
+        fs.append(tuple(base + i for i in f))
+        uvs.extend((V[i][0], V[i][1]) for i in f)
+        ts.append(float(sum(tons[i] for i in f) / len(f)))
+
+
+def cubo(x, y, z, sx, sy, sz, r=None, torto=0., afina=0.):
+    """Paralelepípedo para solido(): (x, y, z) = centro da base; torto desloca cada canto, afina estreita o alto."""
+    j = (lambda: r.uniform(-torto, torto)) if r else (lambda: 0)
+    V = [(x + a * sx / 2 * (1 - afina * c) + j(), y + b * sy / 2 * (1 - afina * c) + j(), z + c * sz + (j() if c else 0))
+         for c in (0, 1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    return V, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+
+
+def rocha(m, mat, partes, voxel=.05, s=1, cam=.36, mergulho=(0., 0.), amp=.06, bloco=(.7, .7, .55), fenda=.06, rugas=.035, broca=0., livre=None):
+    """Rocha viva: une as partes e talha estratos (cam = espessura, mergulho = inclinação), blocos entre fendas e rugas.
+
+    broca = fundura das meias-canas de furo nas faces cortadas; livre(V) = pontos a tirar da malha (boca de túnel)."""
+    V, F, N = solido(partes, voxel)
+    st = V[:, 2] + V[:, 0] * mergulho[0] + V[:, 1] * mergulho[1] + .22 * (ruido(V * .8, s, 2) - .5)
+    q = st / cam + .30 * np.sin(st * 2.3 + s)
+    k = np.floor(q).astype(np.int64)
+    f = q - k
+    hk = _hash(k, k * 0, k * 0, s)
+    lado = 1 - N[:, 2] ** 2
+    junta = np.exp(-(np.minimum(f, 1 - f) * cam / .036) ** 2)
+    B = np.stack([V[:, 0] / bloco[0] + hk * 5, V[:, 1] / bloco[1] + hk * 3, st / bloco[2]], 1) + .25 * (ruido(V * 2.1, s + 3, 2) - .5)[:, None]
+    div, quem = celulas(B, s)
+    racha = np.exp(-(div * min(bloco) / .035) ** 2)
+    corte = np.maximum(junta * .75, racha)
+    miudo = ruido(V * 6.5, s + 5, 3) - .5
+    d = amp * (hk - .5) * 2 * lado + amp * 1.1 * (quem - .5) * 2 * (.35 + .65 * lado) + rugas * 2 * miudo - fenda * corte * (.35 + .65 * lado)
+    tom = .5 + .34 * (hk - .5) + .42 * (quem - .5) + .25 * miudo - .42 * corte
+    if broca:
+        u = np.where(np.abs(N[:, 1]) > np.abs(N[:, 0]), V[:, 0], V[:, 1])
+        cana = (1 - np.abs(np.sin(np.pi * u / .15))) ** 1.5 * lado * (quem > .38)
+        d -= broca * cana
+        tom -= .30 * cana
+    V = V + N * d[:, None]
+    if livre is not None:
+        fora = livre(V)
+        F = [t for t in F if not any(fora[i] for i in t)]
+    por(m, mat, V, F, np.clip(tom, 0, 1))
+
+
+def material_rocha_viva(nome, claro, medio, escuro, mancha, forca=.35, poeira=None, verde=0., base=(.05, .036, .024)):
+    """Rocha: tom por estrato e bloco, faixas finas, escorridos da cor mancha, pó (ou relva, verde = 0 a 1) no que olha para cima e pé escurecido."""
+    if nome in bpy.data.materials:
+        return
+    mat = bpy.data.materials.new(nome)
+    mat.use_nodes = True
+    N = Nos(mat)
+    geo = N.n("NewGeometry")
+    pos = geo.outputs["Position"]
+    tom = N.n("Attribute", {"attribute_name": "tom"}).outputs["Fac"]
+    rd = lambda e, d=3., sc=(1., 1., 1.): N.n("TexNoise", Vector=N.n("Mapping", i0=pos, Scale=sc).outputs[0], Scale=e, Detail=d, Roughness=.62).outputs[0]
+    c = N.mistura(N.faixa(tom, .05, .5), escuro, medio)
+    c = N.mistura(N.faixa(tom, .5, .95), c, claro)
+    faixa = rd(1.6, 4., (.7, .7, 7.))                      # estratos finos
+    c = N.mistura(N.faixa(faixa, .50, .66, 0, .5), c, escuro)
+    c = N.mistura(N.faixa(rd(9., 5.), .50, .72, 0, .45), c, esc(medio, .5))
+    c = N.mistura(N.faixa(rd(13., 4.), .56, .72, 0, .4), c, claro)
+    escorre = N.conta("MULTIPLY", N.faixa(rd(2.4, 4., (1., 1., .22)), .48, .66), N.faixa(rd(.8, 2.), .42, .60))
+    c = N.mistura(N.conta("MULTIPLY", escorre, forca), c, mancha)
+    sep = N.n("SeparateXYZ", i0=geo.outputs["Normal"]).outputs[2]
+    z = N.n("SeparateXYZ", i0=pos).outputs[2]
+    if poeira:
+        c = N.mistura(N.conta("MULTIPLY", N.faixa(sep, .55, .95), N.faixa(rd(3.2, 4.), .32, .62, .25, .8)), c, poeira)
+    if verde:
+        g = N.mistura(N.faixa(rd(4., 4.), .35, .65), (.045, .068, .018), (.135, .155, .045))
+        c = N.mistura(N.conta("MULTIPLY", N.faixa(sep, .45, .8), N.faixa(rd(1.5, 5.), .46, .56, 0, verde)), c, g)
+    c = N.mistura(N.conta("MULTIPLY", N.faixa(z, 0., .55, .7, 0.), N.faixa(rd(3.), .3, .6, .4, 1.)), c, base)
+    ao = N.n("AmbientOcclusion", {"samples": 6}, Distance=.4).outputs["AO"]
+    c = N.mistura(N.faixa(ao, .2, .85, .85, 0.), c, esc(escuro, .22))
+    alt = N.conta("ADD", N.conta("MULTIPLY", faixa, .7), rd(12., 6.))
+    b = N.n("BsdfPrincipled", Base_Color=c, Roughness=.93, Specular_IOR_Level=.2, Normal=N.n("Bump", Strength=.55, Distance=.05, Height=alt).outputs[0])
+    N.n("OutputMaterial", i0=b.outputs[0])
+
+
+def material_relva():
+    """Torrão: relva em cima, terra com raízes na beira."""
+    if "quarry_relva" in bpy.data.materials:
+        return
+    mat = bpy.data.materials.new("quarry_relva")
+    mat.use_nodes = True
+    N = Nos(mat)
+    geo = N.n("NewGeometry")
+    rd = lambda e, d=4.: N.n("TexNoise", Vector=geo.outputs["Position"], Scale=e, Detail=d).outputs[0]
+    g = N.mistura(N.faixa(rd(2.2, 5.), .35, .65), (.05, .078, .02), (.14, .175, .05))
+    g = N.mistura(N.faixa(rd(9.), .5, .75, 0, .5), g, (.17, .15, .06))
+    t = N.mistura(rd(7.), (.075, .045, .024), (.20, .125, .065))
+    c = N.mistura(N.faixa(N.n("SeparateXYZ", i0=geo.outputs["Normal"]).outputs[2], .25, .6), t, g)
+    b = N.n("BsdfPrincipled", Base_Color=c, Roughness=.95, Specular_IOR_Level=.1, Normal=N.n("Bump", Strength=.8, Distance=.05, Height=rd(13., 6.)).outputs[0])
+    N.n("OutputMaterial", i0=b.outputs[0])
+
+
+# ------------------------------------------------------------------ pedreira
+def materiais():
+    material_rocha_viva("quarry_calcario", (.56, .475, .345), (.40, .325, .225), (.17, .125, .08), (.30, .155, .055), .6, poeira=(.62, .54, .41))
+    material_rocha_viva("quarry_talhado", (.72, .64, .50), (.60, .515, .385), (.34, .27, .185), (.42, .28, .14), .3, poeira=(.74, .67, .54), base=(.20, .145, .09))
+    material_relva()
+
+
+def pedra_lavrada(m, x, y, z, s, rot=0, broca=.022):
+    """Bloco tirado da frente: arestas lascadas, meias-canas da broca e face áspera."""
+    a, b, c = s
+    n = m.r.randrange(999)
+    P = [cubo(0, 0, 0, a, b, c, m.r, .035)]
+    V, F, N = solido(P, .034)
+    lado = 1 - N[:, 2] ** 2
+    u = np.where(np.abs(N[:, 1]) > np.abs(N[:, 0]), V[:, 0], V[:, 1])
+    cana = (1 - np.abs(np.sin(np.pi * u / .125))) ** 1.5 * lado * (V[:, 2] > c * .35)
+    aresta = (np.abs(V[:, 0]) > a / 2 - .09).astype(int) + (np.abs(V[:, 1]) > b / 2 - .09) + (V[:, 2] > c - .09)
+    lasca = np.where(aresta >= 2, np.clip(ruido(V * 4.5, n, 2) - .45, 0, 1), 0)
+    miudo = ruido(V * 8, n + 3, 3) - .5
+    largo = ruido(V * 2.2, n + 5, 2) - .5
+    V = V + N * (miudo * .05 + largo * .09 - broca * cana - .22 * lasca)[:, None]
+    with m.em(x, y, z, rot):
+        por(m, "quarry_talhado", V, F, np.clip(.55 + miudo * .5 + largo * .5 - .30 * cana + m.r.uniform(-.15, .15), 0, 1))
+
+
+def frente(m, pisos, s, topo=()):
+    """Frente de corte. pisos = retângulos (a0, a1, b0, b1, z0, z1), a = distância do lado -X e b = do lado +Y;
+    cada um vira blocos de altura desencontrada, com alguns já tirados da beira. topo = torrões de relva (a, b, la, lb, z)."""
+    R, P = m.r, []
+    for a0, a1, b0, b1, z0, z1 in pisos:
+        P.append(cubo((a0 + a1) / 2 - 2.8, 2.8 - (b0 + b1) / 2, z0 - .1 * (z0 > 0), a1 - a0 - .06, b1 - b0 - .06, z1 - z0 - .1, R, .05))
+        na, nb = max(1, round((a1 - a0) / .62)), max(1, round((b1 - b0) / .62))
+        for i in range(na):
+            for j in range(nb):
+                h = z1 - z0 + R.choice((0, 0, .05, -.07, .1))
+                if (i == na - 1 or j == nb - 1) and R.random() < .28:     # bloco já tirado: fica o degrau
+                    h *= R.uniform(.45, .7)
+                la, lb = (a1 - a0) / na, (b1 - b0) / nb
+                P.append(cubo(a0 + (i + .5) * la - 2.8 + R.uniform(0, .07), 2.8 - b0 - (j + .5) * lb - R.uniform(0, .07), z0 - .05, la + .02, lb + .02, h + .05, R, .025))
+    rocha(m, "quarry_calcario", P, .05, s, cam=.42, amp=.035, bloco=(.85, .85, .6), fenda=.055, rugas=.03, broca=.028)
+    T = []
+    for a, b, la, lb, z in topo:
+        T.append(cubo(a + la / 2 - 2.8, 2.8 - b - lb / 2, z - .1, la, lb, .3, R, .07, .06))
+    if T:
+        V, F, N = solido(T, .06, 1)
+        onda = ruido(V * 1.7, s + 20, 3) - .5
+        por(m, "quarry_relva", V + N * (onda * .3 + (ruido(V * 7, s, 2) - .5) * .09)[:, None], F, np.full(len(V), .5))
+        for a, b, la, lb, z in topo:
+            for _ in range(int(26 * la * lb) + 4):
+                with m.em(a + R.uniform(.05, la - .05) - 2.8, 2.8 - b - R.uniform(.05, lb - .05), z + .17, 0, R.uniform(1., 1.7)):
+                    capim(m, .2, 2)
+
+
+def entulho(m, L, mat="quarry_calcario"):
+    """Pedras irregulares caídas (x, y, z, raio)."""
+    P = [cubo(x, y, z - r * .3, r * 1.7 * m.r.uniform(.8, 1.2), r * 1.5 * m.r.uniform(.8, 1.2), r * 1.4 * m.r.uniform(.8, 1.2), m.r, r * .35, .25) for x, y, z, r in L]
+    V, F, N = solido(P, .04)
+    miudo = ruido(V * 5, len(L), 3) - .5
+    por(m, mat, V + N * (miudo * .09)[:, None], F, np.clip(.55 + miudo, 0, 1))
+
+
+def tora(m, mat, a, b, r=.07, tom=None):
+    """Pau roliço entre dois pontos, mais fino na ponta."""
+    a, b = Vector(a), Vector(b)
+    antes = m.M
+    m.M = antes @ Matrix.Translation(a) @ (b - a).to_track_quat("Z", "Y").to_matrix().to_4x4()
+    m.cil(mat, (0, 0, 0), r, r * .82, (b - a).length, 9, tom=tom)
+    m.M = antes
+
+
+def corda(m, a, b, e=.03):
+    tora(m, "quarry_corda", a, b, e)
+
+
+def lingada(m, x, z, s, topo):
+    """Bloco pendurado em (x, z) por duas lingas que se juntam no gancho, e o cabo até topo."""
+    a, b, c = s
+    pedra_lavrada(m, x, 0, z, s, 8)
+    g = z + c + .42
+    for q in (-.27, .27):
+        m.caixa("quarry_corda_escura", (x + q * a, 0, z - .03), (.05, b + .09, c + .06), .01)
+        for y in (-b * .47, b * .47):
+            corda(m, (x + q * a, y, z + c), (x, 0, g), .022)
+    m.bola("quarry_ferro", (x, 0, g + .02), .07, 8)
+    corda(m, (x, 0, g), (x, 0, topo), .028)
+
+
+def cabrilha(m, h=2.5):
+    """Tripé de paus roliços com moitão e sarilho: o guindaste do nível 1."""
+    L = "quarry_lenho_claro"
+    for x, y in ((-1.05, -.55), (1.05, -.55), (.0, .95)):
+        tora(m, L, (x, y, 0), (-x * .07, -y * .07, h + .12), .085)
+    for z in (h - .12, h - .04, h + .03):
+        m.cil("quarry_corda", (0, 0, z), .13, .13, .055, 10)
+    t = .30
+    tora(m, "quarry_lenho", (-1.05 * (1 - t) - .16, -.55 * (1 - t), h * t), (1.05 * (1 - t) + .16, -.55 * (1 - t), h * t), .085)
+    m.cil("quarry_corda", (0, 0, h - .34), .08, .08, .2, 10)
+    for q in (-1, 1):                          # manivelas do sarilho
+        x = q * (1.05 * (1 - t) + .13)
+        m.viga("quarry_lenho", (x, -.55 * (1 - t) - .24, h * t - .1), (x, -.55 * (1 - t) + .24, h * t + .1), .05)
+    corda(m, (0, -.38, h * t), (0, 0, h - .3), .022)
+    lingada(m, 0, .5, (.74, .56, .48), h - .3)
+
+
+def grua(m, alt, alcance, esp, s, zb, roda=0.):
+    """Guindaste de lança no plano XZ: soleira em cruz, mastro com escoras, lança inclinada, e sarilho ou roda de tração."""
+    v, c = "quarry_lenho", "quarry_lenho_claro"
+    for rot in (0, 90):                        # soleira em cruz e escoras
+        with m.em(rot=rot):
+            m.caixa(v, (0, 0, .02 + .001 * rot), (2.1, esp * .95, esp * .85), .03)
+            for q in (-1, 1):
+                m.viga(v, (q * .9, 0, esp * .8), (q * esp * .3, 0, alt * .36), esp * .52)
+    m.caixa(v, (0, 0, .1), (esp, esp, alt), .03)
+    for z in (alt * .36, alt * .70, alt - .05):
+        m.caixa("quarry_ferro", (0, 0, z), (esp + .05, esp + .05, .07), .012)
+    z0, z1, ca = alt * .74, alt + .30, -.62
+    Z = lambda x: z0 + (z1 - z0) * x / alcance
+    for y in (-1, 1):
+        y *= esp / 2 + .055
+        m.viga(c, (ca, y, Z(ca)), (alcance + .16, y, Z(alcance + .16)), esp * .55)
+        m.viga(v, (0, y, alt * .46), (alcance * .55, y, Z(alcance * .55)), esp * .42)
+    for x in (ca + .08, alcance * .55, alcance * .8):
+        m.caixa(v, (x, 0, Z(x) - .05), (.1, esp + .28, .1), .015)
+    corda(m, (0, 0, alt + .08), (alcance, 0, z1 + .06), .026)
+    corda(m, (0, 0, alt + .08), (ca, 0, Z(ca) + .06), .026)
+    anel(m, "quarry_ferro", alcance, 0, z1 - .02, .12, .055, 12)
+    lingada(m, alcance, zb, s, z1 - .1)
+    if roda:
+        x, z = -esp / 2 - roda * .35, roda + .14
+        with m.em(0, -.62, 0):
+            roda_tracao(m, x, z, roda, .5, v)
+        corda(m, (x, -.2, z + .1), (alcance * .5, 0, Z(alcance * .5) + .1), .026)
+    else:
+        z = .82                                # sarilho preso ao mastro
+        tora(m, c, (-.0, -.62, z), (0, .62, z), .10)
+        for y in (-.5, .5):
+            for a in (.5, 2.07):
+                m.viga(c, (-.3 * math.cos(a), y, z - .3 * math.sin(a)), (.3 * math.cos(a), y, z + .3 * math.sin(a)), .045)
+        corda(m, (.09, -.25, z), (alcance * .5, 0, Z(alcance * .5) + .1), .022)
+
+
+def roda_tracao(m, x, z, r, larg=.6, v="quarry_viga"):
     """Roda em que se anda por dentro: dois aros, travessas e raios, entre dois cavaletes."""
-    v = "quarry_viga"
     for s in (-1, 1):
         y = s * larg / 2
-        anel(m, v, x, y, z, r, .13)
+        anel(m, v, x, y, z, r, .085)
         for i in range(4):
             a = math.pi * i / 4 + .2
-            m.viga(v, (x - r * math.cos(a), y, z - r * math.sin(a)), (x + r * math.cos(a), y, z + r * math.sin(a)), .085)
+            m.viga(v, (x - r * math.cos(a), y, z - r * math.sin(a)), (x + r * math.cos(a), y, z + r * math.sin(a)), .06)
         for q in (-1, 1):
-            m.viga(v, (x + q * r * .62, y + s * .17, 0), (x, y + s * .17, z + .1), .13)
+            m.viga(v, (x + q * r * .62, y + s * .17, 0), (x, y + s * .17, z + .1), .10)
     n = 26
     for i in range(n):                   # piso da roda
         a = 2 * math.pi * i / n
-        m.viga(v, (x + r * .97 * math.cos(a), -larg / 2, z + r * .97 * math.sin(a)), (x + r * .97 * math.cos(a), larg / 2, z + r * .97 * math.sin(a)), .1)
-    m.viga(v, (x, -larg / 2 - .28, z), (x, larg / 2 + .28, z), .2)
+        m.viga(v, (x + r * .97 * math.cos(a), -larg / 2, z + r * .97 * math.sin(a)), (x + r * .97 * math.cos(a), larg / 2, z + r * .97 * math.sin(a)), .065)
+    m.viga(v, (x, -larg / 2 - .28, z), (x, larg / 2 + .28, z), .13)
 
 
-def guindaste(m, alt, alcance, bl, zb, esp, roda=0, pe=1.25):
-    """No plano XZ: mastro sobre base clara de pedra de lado pe, lança dupla para +X e bloco suspenso."""
-    v = "quarry_viga"
-    m.caixa("quarry_bloco", (0, 0, 0), (pe, pe, .3), .05, .7)
-    m.caixa("quarry_bloco", (0, 0, .28), (pe - .33, pe - .33, .28), .05, .9)
-    m.caixa(v, (0, 0, .5), (esp, esp, alt - .5), .04)
-    for z in (.56, alt - 1.75, alt - .66):
-        m.caixa("quarry_ferro", (0, 0, z), (esp + .07, esp + .07, .11), .02)
-    z0, z1 = alt - .55, alt + .15
-    inc, y0 = (z1 - z0) / alcance, esp / 2 + .08
-    ca = -1.45                            # cauda da lança
-    Z = lambda x: z0 + x * inc
-    for y in (-y0, y0):
-        m.viga(v, (ca, y, Z(ca)), (alcance + .24, y, Z(alcance + .24)), .32)
-        m.viga(v, (0, y, alt - 2.1), (alcance * .56, y, Z(alcance * .56)), .19)
-        m.viga(v, (0, y, alt - 1.55), (ca * .7, y, Z(ca * .7)), .17)
-    for x in (ca + .12, -.45, alcance * .56, alcance + .1):
-        m.caixa(v, (x, 0, Z(x) - .07), (.14, 2 * y0 + .1, .14), .02)
-    m.caixa(v, (0, 0, alt - .05), (esp * .8, esp * .8, .62), .04)
-    topo = alt + .5
-    m.viga("quarry_corda", (0, 0, topo), (alcance, 0, z1 + .08), .09)
-    m.viga("quarry_corda", (0, 0, topo), (ca + .12, 0, Z(ca + .12) + .1), .08)
-    if roda:                              # corda da roda até a cauda da lança
-        roda_tracao(m, ca - .15, roda + .22, roda)
-        semente = m.r.getstate()          # o tambor não muda o sorteio do cascalho
-        xr, zr, yt = ca - .15, roda + .22, -.80
-        disco = lambda r: [(xr + r * math.cos(math.pi * k / 10), zr + r * math.sin(math.pi * k / 10)) for k in range(20)]
-        m.prisma(v, disco(.13), yt - .30, -.5)
-        for y in (yt - .24, yt + .24):    # abas do tambor
-            m.prisma("madeira_clara", disco(.33), y - .035, y + .035, tom=.4)
-        for k in range(5):                # voltas da corda
-            m.prisma("quarry_corda", disco(.27 if k % 2 else .285), yt - .205 + k * .082, yt - .123 + k * .082, tom=.2 + .6 * (k % 2))
-        m.viga("quarry_corda", (xr + .25, yt, zr), (ca + .1, -y0, Z(ca + .1) - .1), .09)
-        m.r.setstate(semente)
-        m.r.random()                      # o tom que a corda antiga sorteava
-    else:                                 # contrapeso: caixa com pedras, pendurada na lança por hastes à vista
-        x, zc = ca + .2, Z(ca + .2)
-        zt = zc - .6 - .12 * alt                  # borda da caixa: folga bem abaixo da lança
-        for y in (-y0, y0):
-            for q in (-.3, .3):
-                m.viga(v, (x + q * .35, y, zc - .05), (x + q, y * .93, zt - .3), .1)
-        m.caixa(v, (x, 0, zt - .6), (.84, .76, .6), .03)
-        for q in (-.3, .3):
-            m.caixa("quarry_ferro", (x + q, 0, zt - .61), (.08, .8, .62), .01)
-        for i in range(6):
-            pedregulho(m, x + m.r.uniform(-.24, .24), m.r.uniform(-.2, .2), zt - .1, .2)
-    # roldana, corda e bloco
-    anel(m, "quarry_ferro", alcance, 0, z1 - .16, .23, .1, 14)
-    m.caixa("quarry_ferro", (alcance, 0, z1 - .22), (.12, .36, .12), .02)
-    tb = zb + bl * .82
-    m.viga("quarry_corda", (alcance, 0, tb + .55), (alcance, 0, z1 - .2), .15)
-    m.bola("quarry_ferro", (alcance, 0, tb + .55), .14, 8)
-    with m.em(alcance, 0, zb, -30):
-        m.caixa("quarry_bloco", (0, 0, 0), (bl, bl * .86, bl * .82), .06, .75)
-        for x in (-.3 * bl, .3 * bl):
-            m.caixa("quarry_corda_escura", (x, 0, -.025), (.09, bl * .86 + .06, bl * .82 + .05), .01)
-            for y in (-.4 * bl, .4 * bl):
-                m.viga("quarry_corda", (x, y, bl * .82), (0, 0, bl * .82 + .55), .06)
-
-
-BANCADAS_2 = [
-    [(0, 0), (3.9, 0), (3.85, 1.0), (2.8, 1.04), (2.75, 2.2), (2.05, 2.24), (2.0, 3.6), (1.55, 3.64), (1.5, 4.85), (0, 4.9)],
-    [(0, 0), (3.1, 0), (3.05, .74), (2.1, .78), (2.05, 1.62), (1.45, 1.66), (1.4, 3.8), (0, 3.85)],
-    [(0, 0), (2.35, 0), (2.3, .68), (1.4, .72), (1.36, 1.3), (.95, 1.34), (.9, 2.85), (0, 2.9)],
-    [(0, 0), (1.6, 0), (1.55, .6), (.72, .64), (.68, 1.85), (0, 1.9)],
-]
-BANCADAS_3 = [
-    [(0, 0), (4.3, 0), (4.25, .98), (3.1, 1.02), (3.05, 2.0), (2.3, 2.04), (2.25, 3.0), (1.75, 3.04), (1.7, 4.4), (0, 4.45)],
-    [(0, 0), (3.6, 0), (3.55, .8), (2.5, .84), (2.45, 1.55), (1.8, 1.59), (1.75, 2.6), (1.35, 2.64), (1.3, 3.7), (0, 3.75)],
-    [(0, 0), (2.95, 0), (2.9, .72), (1.95, .76), (1.9, 1.25), (1.35, 1.29), (1.3, 2.05), (.98, 2.09), (.94, 3.0), (0, 3.05)],
-    [(0, 0), (2.25, 0), (2.2, .64), (1.4, .68), (1.35, 1.0), (.8, 1.04), (.76, 2.25), (0, 2.3)],
-    [(0, 0), (1.5, 0), (1.45, .52), (.62, .56), (.58, 1.45), (0, 1.5)],
-]
-
-
-def cava(m, bancadas, D, morro, soltos, caidas=(), verdes=(), soltas=()):
-    """Chão, bancadas de alturas D, morro no alto, blocos soltos (a, b, bancada, tamanho, giro), rocha caída e verde (bancada, contorno): relva em placa ou, em soltas, capa que escorre pela borda do bloco."""
-    Z = alturas(D)
-    for n in ("quarry_rocha", "quarry_bloco"):
-        _material_rocha(n)
-    m.caixa("terra", (0, 0, -.02), (5.9, 5.9, .05), .02)
-    cortes = []
-    for k, P in enumerate(bancadas):
-        cortes.append(torto(P, m.r))
-        bancada(m, cortes[k], Z[k], D[k], k)
-    desmonte(m, Z, caidas)
-    for k, P in verdes:
-        relva(m, P, Z[k])
-    for k, P in soltas:
-        capa(m, P, cortes[k - 1], Z[k])
-    ka, kb = morro
-    M = [(a * ka, b * kb) for a, b in MORRO]
-    with m.em(z=Z[-1]):
-        prisma_planta(m, "quarry_terra", M, 0, .2, .04)
-        prisma_planta(m, "grama_chao", [(a * 1.03, b * 1.03) for a, b in M], .16, .36, .07)
-        for a, b in ((.25, 1.7), (.3, .9), (1.2, .25), (.5, .35)):
-            with m.em(a * ka - 2.8, 2.8 - b * kb, .35):
-                capim(m, .4, 10)
-        m.arbusto(.3 * ka - 2.8, 2.8 - 1.5 * kb, .22, "folha_escura", z=.25)
-    for a, b, k, s, r in soltos:
-        bloco(m, a - 2.8, 2.8 - b, Z[k], s, r)
-
-
-def no_chao(m, P, evitar, n=46):
-    """Cascalho, pedras e capim no piso livre."""
-    livre = lambda x, y: not dentro(x + 2.8, 2.8 - y, P) and not evitar(x, y)
-    for _ in range(n):
-        x, y = m.r.uniform(-2.6, 2.6), m.r.uniform(-2.6, 2.5)
-        if livre(x, y):
-            pedregulho(m, x, y, -.02, m.r.uniform(.05, .13))
-    capim(m, 5.4, 120, lambda x, y: abs(x) < 2.1 and abs(y) < 2.1 or not livre(x, y))
+def treno(m, x, y, rot, s=(.8, .56, .46)):
+    """Trenó de arrasto com um bloco lavrado."""
+    with m.em(x, y, 0, rot):
+        for q in (-.26, .26):
+            m.caixa("quarry_lenho", (0, q, 0), (1.35, .1, .13), .025)
+        for q in (-.42, 0, .42):
+            m.caixa("quarry_lenho_claro", (q, 0, .13), (.15, .72, .06), .015)
+        pedra_lavrada(m, 0, 0, .19, s, 3)
+        for q in (-.24, .24):
+            corda(m, (.64, q, .1), (1.1, 0, .03), .022)
 
 
 def escada(m, x, y, z0, d):
     """Escada de mão encostada na face de uma bancada em y, virada para -Y."""
-    p = lambda t: (y - .42 + .42 * t, z0 + d * t)
-    for q in (-.17, .17):
-        m.viga("madeira_clara", (x + q, *p(0)), (x + q, *p(1.35)), .07)
-    for i in range(6):
-        t = (i + .6) / 6 * 1.3
-        m.viga("madeira_clara", (x - .21, *p(t)), (x + .21, *p(t)), .055)
+    p = lambda t: (y - .36 + .36 * t, z0 + d * t)
+    for q in (-.14, .14):
+        tora(m, "quarry_lenho_claro", (x + q, *p(0)), (x + q, *p(1.18)), .034)
+    n = max(4, round(d / .2))
+    for i in range(n):
+        t = (i + .6) / n * 1.1
+        tora(m, "quarry_lenho_claro", (x - .18, *p(t)), (x + .18, *p(t)), .024)
 
 
-def treno(m, x, y, rot, s=1.):
-    with m.em(x, y, 0, rot, s):
-        for q in (-.32, .32):
-            m.caixa("madeira", (0, q, 0), (1.5, .13, .15), .03)
-        for q in (-.5, 0, .5):
-            m.caixa("madeira_clara", (q, 0, .15), (.2, .86, .08), .02)
-        m.caixa("quarry_bloco", (0, 0, .23), (.98, .66, .6), .05, .7)
-        for q in (-.3, .3):
-            m.viga("quarry_corda", (.72, q, .1), (1.2, 0, .04), .05)
+def ferramentas(m, x, y):
+    """Picareta e alavanca encostadas num bloco em (x, y), do lado -Y."""
+    picareta(m, (x - .1, y - .42, .02), (x - .02, y - .02, .74), .045, .55)
+    m.viga("quarry_ferro", (x + .22, y - .4, .02), (x + .16, y + .02, .8), .035)
+
+
+def chao(m, livre, montes=()):
+    """Pó de pedra no piso, lascas, montes de cavaco e capim na beira. livre(x, y) = piso sem nada em cima."""
+    R = m.r
+    m.caixa("quarry_po", (0, 0, -.02), (5.9, 5.9, .05), .02)
+    L = []
+    for _ in range(120):
+        x, y = R.uniform(-2.6, 2.6), R.uniform(-2.6, 2.5)
+        if livre(x, y):
+            L.append((x, y, 0, R.uniform(.03, .085)))
+    for x, y, r in montes:
+        for _ in range(26):
+            t, a = R.random() ** .7, R.uniform(0, 6.28)
+            L.append((x + r * t * math.cos(a), y + r * t * math.sin(a), r * .55 * (1 - t), R.uniform(.05, .12)))
+    entulho(m, L, "quarry_talhado")
+    capim(m, 5.5, 170, lambda x, y: max(abs(x), abs(y)) < 2.25 or not livre(x, y))
+    m.meio_fio(5.9)
+
+
+def fora_de(pisos, mais=()):
+    """livre(x, y) para chao(): fora dos pisos da frente e dos círculos mais (x, y, raio)."""
+    return lambda x, y: not any(a0 - .1 < x + 2.8 < a1 + .15 and b0 - .1 < 2.8 - y < b1 + .15 for a0, a1, b0, b1, *_ in pisos) and all(math.hypot(x - p, y - q) > r for p, q, r in mais)
+
+
+def pedreira_1():
+    """Frente baixa de calcário em duas bancadas, tripé de paus roliços com um bloco içado, trenó e cavacos de lavra."""
+    m = Malha(71)
+    materiais()
+    A = [(0, 4.3, 0, 1.25, 0, 1.0), (0, 1.35, 0, 3.6, 0, .8), (0, 2.6, 0, .75, .95, 1.75), (0, .75, 0, 1.9, .75, 1.5)]
+    chao(m, fora_de(A), ((-1.9, -1.35, .4),))
+    frente(m, A, 11, ((0, 0, 2.4, .5, 1.75), (0, .5, .55, 1.2, 1.5)))
+    entulho(m, [(-1.2, 1.35, 0, .2), (-.95, 1.2, 0, .13), (1.55, 1.45, 0, .17), (1.8, 1.35, 0, .1), (-1.3, -.7, 0, .16)])
+    with m.em(.75, -.25, 0, 45):
+        cabrilha(m, 2.45)
+    treno(m, 1.75, -1.75, 90)
+    pedra_lavrada(m, -.55, -1.95, 0, (.74, .58, .46), 6)
+    pedra_lavrada(m, .3, -2.15, 0, (.66, .54, .42), -9)
+    ferramentas(m, -.55, -2.25)
+    escada(m, .15, 1.5, 0, 1.0)
+    return m
 
 
 def pedreira_2():
-    """Cava com quatro degraus de rocha clara e guindaste mais alto, de contrapeso, com bloco maior suspenso."""
+    """Frente de corte com três bancadas altas, guindaste de lança com sarilho e blocos empilhados."""
     m = Malha(72)
-    D = (.84, .56, .76, .52)
-    cava(m, BANCADAS_2, D, (.84, .74), ((1.78, 3.0, 1, (.42, .5, .36), 5), (.75, 4.35, 1, (.62, .5, .38), -4), (1.15, 3.35, 2, (.36, .5, .32), 6), (2.75, .36, 2, (.42, .4, .32), 14)),
-         ((2.3, 1.75, 1, .3), (1.15, 2.7, 2, .24)),
-         ((3, [(1.4, 0), (2.36, 0), (2.3, .3), (2.0, .52), (1.4, .56)]), (3, [(0, 1.75), (.6, 1.75), (.72, 2.3), (.5, 2.86), (0, 2.92)])))
-    with m.em(.3, -.75, 0, 45):
-        guindaste(m, 6.05, 2.95, 1.34, 2.3, .44)
-    for x, y, z, s, r in ((-1.0, -2.1, 0, (.78, .62, .54), 4), (-.15, -2.15, 0, (.74, .6, .52), -5), (-.6, -2.12, .53, (.74, .56, .48), 7)):
-        bloco(m, x, y, z, s, r)
-    treno(m, 1.75, -1.5, 90)
-    escada(m, .55, 1.72, 0, D[0])
-    picareta(m, (.02, -2.70, .02), (.02, -2.23, 1.2), .1)    # cabo apoiado na aresta do bloco da frente
-    no_chao(m, BANCADAS_2[0], lambda x, y: math.hypot(x - .3, y + .75) < .95)
-    m.arbusto(1.6, 2.45, .24)
-    m.arbusto(-2.5, -2.35, .2)
-    m.meio_fio(5.9)
+    materiais()
+    A = [(0, 4.7, 0, 1.55, 0, 1.15), (0, 1.6, 0, 4.2, 0, 1.0), (0, 3.5, 0, 1.0, 1.1, 2.15), (0, 1.05, 0, 2.9, .95, 1.95), (0, 2.1, 0, .6, 2.1, 3.0), (0, .6, 0, 1.6, 1.9, 2.8)]
+    chao(m, fora_de(A, ((1.0, -.5, .5),)), ((-1.5, -1.75, .42),))
+    frente(m, A, 23, ((0, 0, 1.9, .42, 3.0), (0, .4, .45, 1.0, 2.8), (2.35, 0, 1.0, .5, 2.15), (0, 2.05, .6, .7, 1.95)))
+    entulho(m, [(-.9, 1.0, 0, .22), (-.65, .85, 0, .14), (1.95, 1.15, 0, .18), (-1.0, -1.0, 0, .17), (-1.55, 1.6, 1.0, .17)])
+    with m.em(.75, -.45, 0, 45):
+        grua(m, 3.7, 1.95, .24, (.86, .64, .56), 1.15)
+    for x, y, z, s, r in ((-.75, -2.15, 0, (.76, .58, .46), 5), (.1, -2.2, 0, (.72, .56, .44), -6), (-.35, -2.17, .45, (.7, .54, .42), 8)):
+        pedra_lavrada(m, x, y, z, s, r)
+    treno(m, 2.1, -1.9, 90)
+    ferramentas(m, .1, -2.5)
+    escada(m, .2, 1.22, 0, 1.15)
+    escada(m, -.3, 1.78, 1.12, 1.0)
+    pedra_lavrada(m, 1.35, 1.75, 1.13, (.55, .46, .38), 12)
     return m
 
 
 def pedreira_3():
-    """Cava com cinco degraus altos, guindaste grande movido por roda de tração humana e bloco enorme suspenso."""
+    """Paredão de cinco bancadas com relva no alto, guindaste grande movido por roda de tração e pátio de blocos lavrados."""
     m = Malha(73)
-    D = (.94, .6, .84, .56, .62)
-    cava(m, BANCADAS_3, D, (.82, .6), ((2.05, 2.6, 1, (.42, .5, .36), 5), (.8, 4.08, 1, (.7, .46, .4), -4), (3.25, .38, 2, (.46, .4, .34), 14)),
-         ((2.65, 1.45, 1, .34), (1.5, 2.2, 2, .26), (2.2, 1.0, 2, .24)),
-         soltas=((4, [(1.3, 0), (2.5, 0), (2.5, .42), (2.2, .5), (1.9, .85), (1.3, .6)]), (4, [(0, 1.35), (.56, 1.35), (1.0, 1.7), (.95, 2.1), (.6, 2.55), (0, 2.55)]),
-          (3, [(0, 2.2), (.6, 2.2), (1.2, 2.5), (1.2, 2.8), (.7, 3.3), (0, 3.3)]), (3, [(2.2, 0), (3.2, 0), (3.2, .45), (2.8, .6), (2.6, .98), (2.2, .6)]),
-          (5, [(0, 0), (1.7, 0), (1.7, .45), (1.0, .8), (.8, 1.2), (.4, 1.7), (0, 1.7)])))
-    with m.em(.3, -.75, 0, 45):
-        guindaste(m, 7.2, 2.95, 1.55, 2.35, .52, roda=1.2)
-    for x, y, z, s, r in ((1.0, -2.2, 0, (.74, .66, .54), 4), (1.82, -2.25, 0, (.74, .64, .52), -5), (1.42, -2.22, .53, (.74, .58, .48), 7)):
-        bloco(m, x, y, z, s, r)
-    treno(m, 2.15, -.75, 90, .9)
-    escada(m, .85, 1.72, 0, D[0])
-    no_chao(m, BANCADAS_3[0], lambda x, y: math.hypot(x - .3, y + .75) < .95 or abs(x - y - 1.05) < .8 and x < .3)
-    m.arbusto(1.95, 2.45, .22)
-    m.arbusto(-2.5, -2.3, .22)
-    m.meio_fio(5.9)
+    materiais()
+    A = [(0, 5.0, 0, 1.75, 0, 1.2), (0, 1.8, 0, 4.7, 0, 1.1), (0, 4.1, 0, 1.25, 1.15, 2.3), (0, 1.3, 0, 3.6, 1.05, 2.1),
+         (0, 3.0, 0, .85, 2.25, 3.4), (0, .9, 0, 2.5, 2.05, 3.2), (0, 1.9, 0, .55, 3.35, 4.4), (0, .55, 0, 1.4, 3.15, 4.2)]
+    chao(m, fora_de(A, ((1.0, -.6, .6),)), ((-1.0, -2.3, .36),))
+    frente(m, A, 37, ((0, 0, 1.7, .4, 4.4), (0, .4, .4, .85, 4.2), (2.05, 0, .85, .45, 3.4), (3.15, 0, .85, .7, 2.3), (0, 1.7, .5, .7, 3.2), (0, 2.75, .7, .75, 2.1)))
+    entulho(m, [(-.7, .85, 0, .24), (-.4, .7, 0, .15), (2.2, .9, 0, .2), (-.85, -1.4, 0, .18), (-1.35, 1.35, 1.1, .2), (.9, 1.75, 1.2, .16)])
+    with m.em(.7, -.7, 0, 45):
+        grua(m, 4.6, 2.2, .28, (1.0, .74, .62), 1.35, roda=.82)
+    for x, y, z, s, r in ((1.0, -2.25, 0, (.76, .6, .46), 4), (1.85, -2.25, 0, (.72, .58, .46), -5), (1.42, -2.24, .45, (.74, .56, .44), 7)):
+        pedra_lavrada(m, x, y, z, s, r)
+    treno(m, 2.25, -.95, 90, (.78, .52, .44))
+    ferramentas(m, 1.0, -2.57)
+    escada(m, .5, 1.02, 0, 1.2)
+    escada(m, .1, 1.52, 1.18, 1.1)
     return m
 
 
