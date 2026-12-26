@@ -362,7 +362,7 @@ describe('the alliance on a tablet', () => {
   it.each([
     ['the roster', JOINED, 'Membros'],
     ['the founding form', NONE, 'Fundar uma aliança'],
-  ])('draws the embassy above %s, for the eye only and never on a phone', async (_name, data, title) => {
+  ])('draws the embassy above %s, for the eye only, and closer to the text on a phone', async (_name, data, title) => {
     showOn(820, 1180);
     request.mockResolvedValue(data);
     open();
@@ -378,7 +378,30 @@ describe('the alliance on a tablet', () => {
     expect(top + 245 * scale).toBeCloseTo(32);
 
     act(() => showOn(360, 800));
-    expect(screen.queryByTestId('alliance-art', HIDDEN_ART)).toBeNull();
+    expect(screen.queryByTestId('alliance-art')).toBeNull();
+    fireEvent(screen.getByTestId('alliance-art', HIDDEN_ART), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 160 } },
+    });
+    // Only half the gap of the column above and below, and never wider than the column.
+    const phone = StyleSheet.flatten(screen.UNSAFE_getByType(Image).props['style']);
+    expect((1039 - 245) * (phone.height / 1152)).toBeCloseTo(160 - 8 * 2);
+    const box = StyleSheet.flatten(screen.getByTestId('alliance-art', HIDDEN_ART).props['style']);
+    expect(box.maxHeight).toBeCloseTo((328 * (1039 - 245)) / (1062 - 90) + 8 * 2);
+  });
+
+  it.each([
+    ['an upright phone', 360, 800, 1, 144],
+    ['a phone with larger text', 360, 800, 2, undefined],
+    ['a phone on its side', 800, 360, 1, undefined],
+    ['a tablet', 820, 1180, 1, undefined],
+  ])('over a full roster, on %s, keeps this height for the embassy', async (_name, width, height, fontScale, expected) => {
+    const size = { width, height, scale: 1, fontScale };
+    Dimensions.set({ window: size, screen: size });
+    request.mockResolvedValue(withMembers(50));
+    open();
+    await screen.findByText('Membros');
+    const art = StyleSheet.flatten(screen.getByTestId('alliance-art', HIDDEN_ART).props['style']);
+    expect(art.minHeight).toBe(expected);
   });
 
   it('gives a lone member half the width and says in the other why nobody else is there', async () => {

@@ -35,7 +35,8 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
   const half = Math.ceil(members.length / 2);
   const isRoomy = isTablet && half <= SHORT_COLUMN;
   const isAlone = isTablet && members.length === 1;
-  const hasLargeText = useWindowDimensions().fontScale > 1;
+  const { width, height, fontScale } = useWindowDimensions();
+  const hasLargeText = fontScale > 1;
   const display = theme.typography.display;
   const styles = StyleSheet.create({
     // The height the embassy cannot use is shared above it, and above and below the name.
@@ -44,6 +45,9 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
     allianceName: isRoomy && !hasLargeText
       ? { fontSize: display.size * 1.5, lineHeight: display.lineHeight * 1.5 }
       : {},
+    // An upright phone keeps room for the embassy even over a list that scrolls. Larger
+    // text needs that room more.
+    art: !isTablet && !hasLargeText && height > width ? { minHeight: theme.spacing['3xl'] * 3 } : {},
     section: { gap: theme.spacing.sm },
     columns: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.lg },
     column: { flex: 1 },
@@ -115,9 +119,13 @@ export function AllianceRoster({ alliance, members, playerId }: AllianceRosterPr
 
   return (
     <>
-      {isTablet && (
-        <FittedArt testID="alliance-art" art={EMBASSY_ART} isFeatured={isRoomy} />
-      )}
+      <FittedArt
+        testID="alliance-art"
+        art={EMBASSY_ART}
+        isFeatured={isRoomy}
+        isCompact={!isTablet}
+        style={styles.art}
+      />
 
       <View accessible style={styles.identity}>
         <Text variant="title" style={styles.allianceName}>
